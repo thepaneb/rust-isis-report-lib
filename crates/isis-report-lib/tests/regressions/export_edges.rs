@@ -1,0 +1,181 @@
+//! Table collection and workbook edge cases ported from the Python export tests.
+
+use isis_report_lib::{collect_tables, prepare_report, Value};
+use serde_json::json;
+
+fn prepared(payload: serde_json::Value) -> (Value, Value) {
+    let payload = Value::from_json(payload);
+    let report = prepare_report(&payload, None).unwrap();
+    (report.dataset, report.layout)
+}
+
+#[test]
+fn collect_tables_from_sections() {
+    let payload = json!({
+        "meta": {"title": "Board Pack", "mode": "exact"},
+        "sections": [
+            {"type": "text", "title": "Intro", "paragraphs": ["Hello."]},
+            {
+                "type": "table",
+                "title": "Sales",
+                "layout": {"product": {"label": "Product", "format_mask": "str", "alignment": "left"}},
+                "data": [{"product": "Pen"}]
+            },
+            {"type": "kpi", "title": "Totals", "items": [{"label": "Orders", "value": 42}]},
+            {"type": "chart", "title": "Trend", "chart": {"kind": "bar", "labels": ["Jan", "Feb"], "values": [10, 20]}}
+        ]
+    });
+    let (dataset, layout) = prepared(payload);
+    let (tables, _) = collect_tables(&dataset, &layout, None);
+    let by_key: std::collections::HashMap<&str, &isis_report_lib::Table> = tables.iter().map(|table| (table.key.as_str(), table)).collect();
+    assert_eq!(by_key.len(), 4, "{:?}", tables.iter().map(|table| &table.key).collect::<Vec<_>>());
+    assert_eq!(by_key["Sales"].rows[0].get("product"), Some(&Value::String("Pen".into())));
+    assert_eq!(by_key["Intro"].rows[0].get("text"), Some(&Value::String("Hello.".into())));
+    assert_eq!(by_key["Totals"].rows[0].get("value"), Some(&Value::Int(42)));
+    let chart = by_key["Trend"].chart.as_ref().unwrap();
+    assert_eq!(chart.get("kind").and_then(Value::as_str), Some("bar"));
+    assert_eq!(chart.get("title").and_then(Value::as_str), Some("Trend"));
+}
+
+#[test]
+fn collect_tables_skips_non_dict_items_and_missing_tables() {
+    let dataset = Value::from_json(json!({
+        "groups": ["nope", {"fields": {"a": 1}}],
+        "summary": null
+    }));
+    let layout = Value::from_json(json!({
+        "groups": {"header": [{"name": "a", "label": "A", "format_mask": "str", "alignment": "left"}]}
+    }));
+    let (tables, summaries) = collect_tables(&dataset, &layout, None);
+    assert_eq!(tables.iter().map(|table| table.key.as_str()).collect::<Vec<_>>(), ["data"]);
+    assert!(summaries.is_empty());
+
+    let dataset = Value::from_json(json!({
+        "groups": [{"fields": {"company": "ACME"}, "groups": [{"fields": {"order": 1}}]}],
+        "summary": null
+    }));
+    let layout = Value::from_json(json!({
+        "groups": {
+            "header": [{"name": "company", "label": "Company", "format_mask": "str", "alignment": "left"}],
+            "groups": {
+                "header": [{"name": "order", "label": "Code", "format_mask": "int", "alignment": "right"}],
+                "details": {"items": [{"name": "qty", "label": "Qty", "format_mask": "int", "alignment": "right"}]}
+            }
+        }
+    }));
+    let (tables, summaries) = collect_tables(&dataset, &layout, None);
+    assert_eq!(tables.iter().map(|table| table.key.as_str()).collect::<Vec<_>>(), ["data"]);
+    assert!(summaries.is_empty());
+}
+
+#[test]
+fn collect_tables_keeps_footer_only_tables() {
+    let dataset = Value::from_json(json!({
+        "groups": [{
+            "fields": {"company": "ACME"},
+            "groups": [{"fields": {"order": 1}, "details": {"items": {"rows": [], "footer": {"qty": 3}}}}]
+        }],
+        "summary": null
+    }));
+    let layout = Value::from_json(json!({
+        "groups": {
+            "header": [{"name": "company", "label": "Company", "format_mask": "str", "alignment": "left"}],
+            "groups": {
+                "header": [{"name": "order", "label": "Code", "format_mask": "int", "alignment": "right"}],
+                "details": {"items": [{"name": "qty", "label": "Qty", "format_mask": "int", "alignment": "right"}]}
+            }
+        }
+    }));
+    let (tables, _) = collect_tables(&dataset, &layout, None);
+    assert_eq!(tables.iter().map(|table| table.key.as_str()).collect::<Vec<_>>(), ["items"]);
+    assert_eq!(tables[0].rows, vec![indexmap::IndexMap::from([("qty".to_string(), Value::Int(3))])]);
+}
+
+#[cfg(feature = "xlsx")]
+#[test]
+fn empty_workbook_gets_a_title() {
+    use std::io::{Cursor, Read};
+
+    let meta = Value::from_json(json!({"title": "T"}));
+    let bytes = isis_report_lib::build_workbook(&[], &[], Some(&meta)).unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut shared = String::new();
+    archive
+        .by_name("xl/sharedStrings.xml")
+        .unwrap()
+        .read_to_string(&mut shared)
+        .unwrap();
+    assert!(shared.contains("<t>T</t>"), "{shared}");
+}
+
+#[cfg(feature = "xlsx")]
+#[test]
+fn sheet_names_are_sanitized_and_deduped() {
+    let payload = Value::from_json(json!({
+        "meta": {"title": "T"},
+        "sections": [
+            {"type": "text", "title": "a/b:c*d?e[f]g", "paragraphs": ["x"]},
+            {"type": "text", "title": "items", "paragraphs": ["x"]},
+            {"type": "text", "title": format!("{}A", "x".repeat(40)), "paragraphs": ["x"]},
+            {"type": "text", "title": format!("{}B", "x".repeat(40)), "paragraphs": ["x"]}
+        ]
+    }));
+    let expected = payload.clone();
+    let bytes = isis_report_lib::generate_xlsx(&expected, None).unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut workbook = String::new();
+    {
+        use std::io::Read;
+        archive.by_name("xl/workbook.xml").unwrap().read_to_string(&mut workbook).unwrap();
+    }
+    let document = roxmltree::Document::parse(&workbook).unwrap();
+    let names: Vec<String> = document
+        .descendants()
+        .filter(|node| node.has_tag_name("sheet"))
+        .filter_map(|node| node.attribute("name").map(str::to_string))
+        .collect();
+    assert!(names.contains(&"a-b-c-d-e-f-g".to_string()), "{names:?}");
+    assert!(names.contains(&"items".to_string()), "{names:?}");
+    assert!(names.iter().filter(|name| name.starts_with('x')).count() >= 2, "{names:?}");
+    assert!(names.iter().all(|name| name.chars().count() <= 31), "{names:?}");
+    assert_eq!(names.len(), 4, "{names:?}");
+    assert_eq!(
+        names.len(),
+        names.iter().collect::<std::collections::HashSet<_>>().len(),
+        "{names:?}"
+    );
+}
+
+#[cfg(feature = "xlsx")]
+#[test]
+fn native_charts_match_the_requested_kind() {
+    use std::io::{Cursor, Read};
+
+    let cases = [
+        ("bar", "<c:barChart>"),
+        ("line", "<c:lineChart>"),
+        ("pie", "<c:pieChart>"),
+        ("donut", "<c:doughnutChart>"),
+    ];
+    for (kind, tag) in cases {
+        let payload = Value::from_json(json!({
+            "meta": {"title": "T"},
+            "sections": [{"type": "chart", "title": "C", "chart": {"kind": kind, "labels": ["A"], "values": [1]}}]
+        }));
+        let bytes = isis_report_lib::generate_xlsx(&payload, None).unwrap();
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let mut chart = String::new();
+        archive.by_name("xl/charts/chart1.xml").unwrap().read_to_string(&mut chart).unwrap();
+        assert!(chart.contains(tag), "{kind}: {chart}");
+    }
+
+    let payload = Value::from_json(json!({
+        "meta": {"title": "T"},
+        "sections": [{"type": "chart", "title": "C", "chart": {"kind": "bar", "orientation": "horizontal", "labels": ["A"], "values": [1]}}]
+    }));
+    let bytes = isis_report_lib::generate_xlsx(&payload, None).unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut chart = String::new();
+    archive.by_name("xl/charts/chart1.xml").unwrap().read_to_string(&mut chart).unwrap();
+    assert!(chart.contains("<c:barDir val=\"bar\"/>"), "{chart}");
+}

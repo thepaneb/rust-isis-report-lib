@@ -17,6 +17,7 @@ pub mod export;
 pub mod formatting;
 pub mod inputs;
 pub mod layout;
+pub mod logging;
 pub mod media;
 pub mod payload;
 #[cfg(feature = "pdf")]

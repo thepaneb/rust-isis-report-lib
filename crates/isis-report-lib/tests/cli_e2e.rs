@@ -82,3 +82,227 @@ fn binary_reports_invalid_input_with_exit_code_two() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("isis-report: error:"), "stderr: {stderr}");
 }
+
+#[test]
+fn binary_csv_flags_bom_locale_and_max_rows() {
+    let directory = tempfile::tempdir().unwrap();
+    let input = directory.path().join("payload.json");
+    std::fs::write(
+        &input,
+        r#"{"meta":{"title":"T","locale":"pt-BR"},"layout":{"n":{"label":"N","format_mask":"float"}},"data":[{"n":1234.5},{"n":2}]}"#,
+    )
+    .unwrap();
+
+    let csv = directory.path().join("report.csv");
+    let output = Command::new(binary())
+        .args([
+            "generate",
+            input.to_str().unwrap(),
+            "--format",
+            "csv",
+            "--bom",
+            "--locale",
+            "en-US",
+            "--output",
+            csv.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let bytes = std::fs::read(&csv).unwrap();
+    assert!(bytes.starts_with(&[0xEF, 0xBB, 0xBF]), "{bytes:?}");
+    let text = String::from_utf8(bytes).unwrap();
+    assert!(text.contains("1,234.50"), "{text}");
+
+    let output = Command::new(binary())
+        .args([
+            "generate",
+            input.to_str().unwrap(),
+            "--format",
+            "csv",
+            "--max-rows",
+            "1",
+            "--output",
+            directory.path().join("too-many.csv").to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("max_rows"),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn binary_renders_text_inline_css_and_custom_templates() {
+    let directory = tempfile::tempdir().unwrap();
+    let input = payload_file(&directory);
+
+    let text = directory.path().join("report.txt");
+    let output = Command::new(binary())
+        .args([
+            "render",
+            input.to_str().unwrap(),
+            "--format",
+            "text",
+            "--output",
+            text.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let text = std::fs::read_to_string(&text).unwrap();
+    assert!(text.contains("CLI Report"), "{text}");
+    assert!(text.contains("A"), "{text}");
+
+    let inline = directory.path().join("inline.html");
+    let output = Command::new(binary())
+        .args([
+            "render",
+            input.to_str().unwrap(),
+            "--format",
+            "html",
+            "--inline-css",
+            "--output",
+            inline.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let inline = std::fs::read_to_string(&inline).unwrap();
+    assert!(!inline.contains("var("), "{inline}");
+
+    let templates = directory.path().join("templates");
+    std::fs::create_dir(&templates).unwrap();
+    std::fs::write(templates.join("custom.jinja"), "<html><body>CUSTOM:{{ meta.title }}</body></html>").unwrap();
+    let custom = directory.path().join("custom.html");
+    let output = Command::new(binary())
+        .args([
+            "render",
+            input.to_str().unwrap(),
+            "--format",
+            "html",
+            "--template-dir",
+            templates.to_str().unwrap(),
+            "--template-name",
+            "custom.jinja",
+            "--output",
+            custom.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(std::fs::read_to_string(&custom).unwrap().contains("CUSTOM:CLI Report"));
+}
+
+#[test]
+fn binary_reads_jsonl_and_writes_schema_files() {
+    let directory = tempfile::tempdir().unwrap();
+    let input = directory.path().join("data.jsonl");
+    std::fs::write(&input, "{\"name\":\"A\",\"total\":1}\n\n{\"name\":\"B\",\"total\":2}\n").unwrap();
+    let csv = directory.path().join("data.csv");
+    let output = Command::new(binary())
+        .args([
+            "generate",
+            input.to_str().unwrap(),
+            "--input-format",
+            "jsonl",
+            "--format",
+            "csv",
+            "--output",
+            csv.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let text = std::fs::read_to_string(&csv).unwrap();
+    assert!(text.contains("A") && text.contains("B"), "{text}");
+
+    let schema_path = directory.path().join("schema.json");
+    let output = Command::new(binary())
+        .args(["schema", "--output", schema_path.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let schema: serde_json::Value = serde_json::from_slice(&std::fs::read(&schema_path).unwrap()).unwrap();
+    assert_eq!(schema["title"], "ReportPayload");
+}
+
+#[test]
+fn binary_reports_its_version() {
+    let output = Command::new(binary()).arg("--version").output().unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("isis-report"), "{stdout}");
+    assert!(stdout.contains(env!("CARGO_PKG_VERSION")), "{stdout}");
+}
+
+#[cfg(feature = "sign")]
+#[test]
+fn binary_keygen_ed25519_writes_public_key() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private.pem");
+    let public = directory.path().join("public.pem");
+    let output = Command::new(binary())
+        .args([
+            "keygen",
+            "--kind",
+            "ed25519",
+            "--output",
+            private.to_str().unwrap(),
+            "--public-out",
+            public.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(std::fs::read_to_string(&private).unwrap().contains("PRIVATE KEY"));
+    assert!(std::fs::read_to_string(&public).unwrap().contains("PUBLIC KEY"));
+}
+
+#[cfg(all(unix, feature = "sign"))]
+#[test]
+fn binary_warns_about_world_readable_keys_and_can_require_strict_modes() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let directory = tempfile::tempdir().unwrap();
+    let key = directory.path().join("key.bin");
+    let output = Command::new(binary())
+        .args(["keygen", "--kind", "hmac", "--output", key.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+    let pdf = directory.path().join("input.pdf");
+    std::fs::write(&pdf, b"%PDF-1.4\ntrailer\n%%EOF\n").unwrap();
+    let signed = directory.path().join("signed.pdf");
+    let output = Command::new(binary())
+        .args([
+            "sign",
+            pdf.to_str().unwrap(),
+            "--key-file",
+            key.to_str().unwrap(),
+            "--output",
+            signed.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("chmod 600"));
+
+    let output = Command::new(binary())
+        .args([
+            "sign",
+            pdf.to_str().unwrap(),
+            "--key-file",
+            key.to_str().unwrap(),
+            "--require-key-permissions",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("readable by group/others"));
+}

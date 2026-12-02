@@ -142,7 +142,7 @@
 {% endmacro %}
 {% macro render_image(src, alt, width, align, caption) %}
     <figure class="report-image" style="text-align: {{ text_align(align) }};">
-        <img src="{{ src }}" alt="{{ alt }}"{% if width %} width="{{ width }}"{% endif %}/>
+        <img src="{{ src | safe }}" alt="{{ alt }}"{% if width %} width="{{ width }}"{% endif %}/>
         {% if caption %}<figcaption>{{ caption }}</figcaption>{% endif %}
     </figure>
 {% endmacro %}

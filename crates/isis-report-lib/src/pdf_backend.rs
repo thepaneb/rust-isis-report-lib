@@ -528,7 +528,10 @@ async fn configure_page(page: &Page, allowed_hosts: Option<&[String]>) -> Result
                     .ok()
                     .and_then(|url| url.host_str().map(ToOwned::to_owned))
                     .unwrap_or_else(|| "?".to_string());
-                log::warn!("Blocked outbound request to {host} (not in allowed_hosts).");
+                log::warn!(
+                    "Blocked outbound request to {} (not in allowed_hosts).",
+                    crate::logging::log_value(&host)
+                );
                 if let Ok(params) = FailRequestParams::builder()
                     .request_id(event.request_id.clone())
                     .error_reason(ErrorReason::BlockedByClient)
@@ -799,6 +802,26 @@ mod tests {
     }
 
     #[test]
+    fn debug_dir_validation_and_size_limit() {
+        let options = PdfOptions {
+            debug_dir: Some(std::path::PathBuf::new()),
+            ..PdfOptions::default()
+        };
+        assert!(options.validate().is_err());
+
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("not-a-directory");
+        std::fs::write(&file, b"x").unwrap();
+        assert!(write_debug_html(&file, "<html></html>").is_err());
+
+        let oversized = "x".repeat(DEBUG_MAX_BYTES as usize + 1);
+        assert!(write_debug_html(directory.path(), &oversized).is_err());
+
+        write_debug_html(directory.path(), "<html>ok</html>").unwrap();
+        assert!(directory.path().join("report.html").exists());
+    }
+
+    #[test]
     fn outbound_policy_is_fail_closed() {
         let hosts = validate_allowed_hosts(&["Example.COM.".to_string()]).unwrap();
         assert_eq!(hosts, vec!["example.com".to_string()]);
@@ -808,6 +831,64 @@ mod tests {
         assert!(is_host_allowed("data:image/png;base64,AA==", None));
         assert!(validate_allowed_hosts(&["https://example.com".to_string()]).is_err());
         assert!(validate_allowed_hosts(&["*.example.com".to_string()]).is_err());
+    }
+
+    #[cfg(feature = "weasyprint-cli")]
+    #[tokio::test]
+    async fn weasyprint_rejections_are_fail_closed() {
+        let base = PdfOptions {
+            backend: PdfBackend::ExternalWeasyPrint,
+            display_header_footer: false,
+            ..PdfOptions::default()
+        };
+        let cases: Vec<(PdfOptions, &str, &str)> = vec![
+            (base.clone(), "<html dir=\"rtl\"></html>", "right-to-left"),
+            (
+                PdfOptions {
+                    allowed_hosts: Some(vec!["example.com".to_string()]),
+                    ..base.clone()
+                },
+                "<html></html>",
+                "allowed_hosts",
+            ),
+            (
+                PdfOptions {
+                    debug_dir: Some(std::env::temp_dir()),
+                    ..base.clone()
+                },
+                "<html></html>",
+                "debug_dir",
+            ),
+            (
+                PdfOptions {
+                    page_ranges: Some("1-2".to_string()),
+                    ..base.clone()
+                },
+                "<html></html>",
+                "page_ranges",
+            ),
+            (
+                PdfOptions {
+                    header_template: Some("header".to_string()),
+                    ..base.clone()
+                },
+                "<html></html>",
+                "header_template",
+            ),
+            (
+                PdfOptions {
+                    display_header_footer: true,
+                    ..base.clone()
+                },
+                "<html></html>",
+                "Playwright header/footer",
+            ),
+            (base.clone(), "<img src=\"https://example.com/x.png\">", "external resources"),
+        ];
+        for (options, html, expected) in cases {
+            let error = render_weasyprint(html, &options).await.unwrap_err();
+            assert!(error.to_string().contains(expected), "{expected}: {error}");
+        }
     }
 
     #[tokio::test]

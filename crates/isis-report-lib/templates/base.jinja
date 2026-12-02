@@ -320,7 +320,7 @@
 <main class="container">
     <div class="icon-area">
         {% if meta.logo %}
-        <img class="brand-logo" src="{{ meta.logo }}" alt="{{ meta.company or 'Logo' }}"/>
+        <img class="brand-logo" src="{{ meta.logo | safe }}" alt="{{ meta.company or 'Logo' }}"/>
         {% else %}
         <svg width="86" height="86" viewBox="0 0 86 86" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M27.3331 25.9999C22.9331 27.8666 18.2665 29.3332 17.0665 29.3332C15.7332 29.3332 14.6665 30.2666 14.6665 31.4666C14.6665 33.9999 19.8665 33.0666 28.5331 29.1999C35.5998 25.9999 44.9331 25.9999 52.133 29.3332C55.733 30.9332 58.533 31.3332 59.1997 30.6666C60.7997 29.0666 60.7997 29.0666 52.3997 25.5999C43.4664 21.8666 37.1997 21.9999 27.3331 25.9999Z" fill="#0A2F46"/>
