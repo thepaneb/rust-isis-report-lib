@@ -12,7 +12,7 @@ from isis_report_lib.api import generate_xlsx
 
 HERE = Path(__file__).resolve().parent
 GOLDEN = HERE / "golden"
-FIXTURES = ["simple", "sections", "formatting", "rtl", "missing", "footnotes"]
+FIXTURES = ["simple", "nested", "sections", "formatting", "rtl", "missing", "footnotes"]
 
 
 def color(value):

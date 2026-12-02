@@ -343,6 +343,436 @@
       }
     ]
   },
+  "nested": {
+    "payload": {
+      "meta": {
+        "title": "Order",
+        "mode": "exact"
+      },
+      "layout": {
+        "company": {
+          "label": "Company",
+          "format_mask": "str",
+          "alignment": "left"
+        },
+        "orders": {
+          "order": {
+            "label": "Code",
+            "format_mask": "int",
+            "alignment": "right"
+          },
+          "total": {
+            "label": "Total",
+            "format_mask": "float",
+            "alignment": "right",
+            "aggregate": "sum"
+          },
+          "items": {
+            "qty": {
+              "label": "Qty",
+              "format_mask": "int",
+              "alignment": "right",
+              "aggregate": "sum"
+            },
+            "unit_price": {
+              "label": "Unit",
+              "format_mask": "float",
+              "alignment": "right"
+            }
+          }
+        }
+      },
+      "data": [
+        {
+          "company": "ACME",
+          "orders": [
+            {
+              "order": 1,
+              "total": 4000,
+              "items": [
+                {
+                  "qty": 1,
+                  "unit_price": 1500
+                },
+                {
+                  "qty": 2,
+                  "unit_price": 1250
+                }
+              ]
+            },
+            {
+              "order": 2,
+              "total": 2000,
+              "items": [
+                {
+                  "qty": 4,
+                  "unit_price": 500
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "sheets": [
+      "items",
+      "Summary"
+    ],
+    "cells": [
+      {
+        "sheet": "items",
+        "ref": "A1",
+        "value": "Order",
+        "number_format": "General",
+        "bold": true,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "A2",
+        "value": "Company",
+        "number_format": "General",
+        "bold": true,
+        "italic": false,
+        "font_color": "FFFFFFFF",
+        "fill": "FF0A2F46",
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "B2",
+        "value": "Code",
+        "number_format": "General",
+        "bold": true,
+        "italic": false,
+        "font_color": "FFFFFFFF",
+        "fill": "FF0A2F46",
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "C2",
+        "value": "Total",
+        "number_format": "General",
+        "bold": true,
+        "italic": false,
+        "font_color": "FFFFFFFF",
+        "fill": "FF0A2F46",
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "D2",
+        "value": "Qty",
+        "number_format": "General",
+        "bold": true,
+        "italic": false,
+        "font_color": "FFFFFFFF",
+        "fill": "FF0A2F46",
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "E2",
+        "value": "Unit",
+        "number_format": "General",
+        "bold": true,
+        "italic": false,
+        "font_color": "FFFFFFFF",
+        "fill": "FF0A2F46",
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "A3",
+        "value": "ACME",
+        "number_format": "General",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "B3",
+        "value": 1,
+        "number_format": "#,##0",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "C3",
+        "value": 4000,
+        "number_format": "#,##0.00",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "D3",
+        "value": 1,
+        "number_format": "#,##0",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "E3",
+        "value": 1500,
+        "number_format": "#,##0.00",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "A4",
+        "value": "ACME",
+        "number_format": "General",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "B4",
+        "value": 1,
+        "number_format": "#,##0",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "C4",
+        "value": 4000,
+        "number_format": "#,##0.00",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "D4",
+        "value": 2,
+        "number_format": "#,##0",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "E4",
+        "value": 1250,
+        "number_format": "#,##0.00",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "D5",
+        "value": 3,
+        "number_format": "#,##0",
+        "bold": true,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": "thin"
+      },
+      {
+        "sheet": "items",
+        "ref": "A6",
+        "value": "ACME",
+        "number_format": "General",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "B6",
+        "value": 2,
+        "number_format": "#,##0",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "C6",
+        "value": 2000,
+        "number_format": "#,##0.00",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "D6",
+        "value": 4,
+        "number_format": "#,##0",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "E6",
+        "value": 500,
+        "number_format": "#,##0.00",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "items",
+        "ref": "D7",
+        "value": 4,
+        "number_format": "#,##0",
+        "bold": true,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": "thin"
+      },
+      {
+        "sheet": "Summary",
+        "ref": "A1",
+        "value": "Order",
+        "number_format": "General",
+        "bold": true,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "Summary",
+        "ref": "A2",
+        "value": "Item",
+        "number_format": "General",
+        "bold": true,
+        "italic": false,
+        "font_color": "FFFFFFFF",
+        "fill": "FF0A2F46",
+        "border_top": null
+      },
+      {
+        "sheet": "Summary",
+        "ref": "B2",
+        "value": "Value",
+        "number_format": "General",
+        "bold": true,
+        "italic": false,
+        "font_color": "FFFFFFFF",
+        "fill": "FF0A2F46",
+        "border_top": null
+      },
+      {
+        "sheet": "Summary",
+        "ref": "A3",
+        "value": "ACME / Total",
+        "number_format": "General",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "Summary",
+        "ref": "B3",
+        "value": 6000,
+        "number_format": "#,##0.00",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "Summary",
+        "ref": "A4",
+        "value": "Total",
+        "number_format": "General",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "Summary",
+        "ref": "B4",
+        "value": 6000,
+        "number_format": "#,##0.00",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "Summary",
+        "ref": "A5",
+        "value": "Qty",
+        "number_format": "General",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      },
+      {
+        "sheet": "Summary",
+        "ref": "B5",
+        "value": 7,
+        "number_format": "#,##0",
+        "bold": false,
+        "italic": false,
+        "font_color": null,
+        "fill": null,
+        "border_top": null
+      }
+    ]
+  },
   "sections": {
     "payload": {
       "meta": {

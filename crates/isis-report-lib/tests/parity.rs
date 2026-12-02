@@ -8,6 +8,7 @@ use isis_report_lib::generate_xlsx;
 fn fixture(name: &str) -> serde_json::Value {
     let text = match name {
         "simple" => include_str!("../../../parity/golden/simple.json"),
+        "nested" => include_str!("../../../parity/golden/nested.json"),
         "sections" => include_str!("../../../parity/golden/sections.json"),
         "formatting" => include_str!("../../../parity/golden/formatting.json"),
         "rtl" => include_str!("../../../parity/golden/rtl.json"),
@@ -43,6 +44,11 @@ fn assert_fixture(name: &str) {
 #[test]
 fn simple_tabular_matches_python() {
     assert_fixture("simple");
+}
+
+#[test]
+fn nested_tables_match_python() {
+    assert_fixture("nested");
 }
 
 #[test]
