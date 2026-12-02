@@ -1,5 +1,7 @@
 # isis-report-lib (Rust)
 
+[![CI](https://github.com/thepaneb/rust-isis-report-lib/actions/workflows/ci.yml/badge.svg)](https://github.com/thepaneb/rust-isis-report-lib/actions/workflows/ci.yml)
+
 A Rust port of [`isis-report-lib`](https://github.com/thepaneb/isis-report-lib):
 tabular reports with hierarchical layouts, rendered to HTML, PDF, XLSX, CSV and
 plain text.
@@ -141,8 +143,12 @@ PDF browser tests are ignored by default because they require a local
 Chromium/Chrome:
 
 ```console
-cargo test -p isis-report-pdf -- --ignored
+cargo test -p isis-report-lib --features pdf pdf_backend::tests:: -- --ignored
 ```
+
+CI runs formatting, clippy, the full test suite on Linux, `cli` tests on
+Windows/macOS, the PDF end-to-end tests against a Chrome installed by
+`browser-actions/setup-chrome`, `cargo-deny`, and an MSRV check with Rust 1.89.
 
 ## License
 

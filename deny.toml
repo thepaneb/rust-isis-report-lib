@@ -4,7 +4,10 @@ all-features = true
 
 [advisories]
 yanked = "deny"
-ignore = []
+ignore = [
+    # chrono is unmaintained (RUSTSEC-2026-0543) but pulled in transitively by arrow/duckdb.
+    { id = "RUSTSEC-2026-0543", reason = "transitive dependency of arrow and duckdb" },
+]
 
 [licenses]
 allow = [
@@ -13,6 +16,9 @@ allow = [
     "Apache-2.0 WITH LLVM-exception",
     "BSD-2-Clause",
     "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
     "ISC",
     "Unicode-3.0",
     "Zlib",
