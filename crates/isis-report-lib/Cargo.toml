@@ -1,0 +1,77 @@
+[package]
+name = "isis-report-lib"
+description = "Tabular reports with hierarchical layouts: HTML, PDF, XLSX, CSV and plain text"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[lib]
+name = "isis_report_lib"
+path = "src/lib.rs"
+
+[[bin]]
+name = "isis-report"
+path = "src/bin/isis-report.rs"
+required-features = ["cli"]
+
+[features]
+default = ["schema"]
+pdf = ["dep:isis-report-pdf", "dep:tokio", "dep:futures"]
+xlsx = ["dep:rust_xlsxwriter"]
+email = ["dep:css-inline"]
+sign = ["dep:ed25519-dalek", "dep:pkcs8"]
+arrow = ["dep:arrow"]
+polars = ["dep:polars"]
+duckdb = ["dep:duckdb"]
+sqlite = ["dep:rusqlite"]
+schema = ["dep:schemars"]
+weasyprint-cli = ["isis-report-pdf?/weasyprint-cli"]
+cli = ["dep:clap", "pdf", "xlsx", "email", "sign", "schema"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+indexmap.workspace = true
+thiserror.workspace = true
+regex.workspace = true
+base64.workspace = true
+csv.workspace = true
+chrono.workspace = true
+rust_decimal.workspace = true
+unicode-general-category.workspace = true
+minijinja.workspace = true
+icu.workspace = true
+writeable.workspace = true
+sha2.workspace = true
+hmac.workspace = true
+subtle.workspace = true
+hex.workspace = true
+getrandom.workspace = true
+log.workspace = true
+
+isis-report-pdf = { path = "../isis-report-pdf", optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros"], optional = true }
+futures = { version = "0.3", optional = true }
+rust_xlsxwriter = { version = "0.105", optional = true }
+css-inline = { version = "0.25", optional = true }
+ed25519-dalek = { version = "3", features = ["pkcs8", "pem"], optional = true }
+pkcs8 = { version = "0.11", features = ["pem"], optional = true }
+schemars = { version = "1.2", optional = true }
+clap = { version = "4", features = ["derive"], optional = true }
+arrow = { version = "60", optional = true }
+polars = { version = "0.55", optional = true }
+duckdb = { version = "1.20001", optional = true }
+rusqlite = { version = "0.43", features = ["bundled"], optional = true }
+env_logger = { version = "0.11", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+proptest = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }

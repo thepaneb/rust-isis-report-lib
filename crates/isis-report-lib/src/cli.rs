@@ -1,0 +1,626 @@
+//! Command-line interface: `isis-report generate|render|schema|keygen|sign|verify`.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use clap::{Parser, Subcommand, ValueEnum};
+use indexmap::IndexMap;
+
+use crate::api::{generate_csv, generate_xlsx, render_html, render_text};
+use crate::error::{Error, Result};
+use crate::inputs::{from_csv, from_jsonl, payload_schema};
+use crate::payload::{Limits, DEFAULT_MAX_BYTES, DEFAULT_MAX_ROWS};
+use crate::service::ReportService;
+use crate::signing::{generate_ed25519_keypair, generate_hmac_key, sign_pdf, verify_pdf, KeyMaterial, SignatureAlg};
+use crate::toon::parse_toon;
+use crate::value::Value;
+
+#[cfg(feature = "pdf")]
+use crate::PageFormat;
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "isis-report",
+    version,
+    about = "Generate tabular reports from JSON, JSONL, TOON or CSV files."
+)]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Generate a report (PDF, XLSX, CSV, HTML or text).
+    Generate(GenerateArgs),
+    /// Render HTML or plain text (no browser needed).
+    Render(RenderArgs),
+    /// Print the report payload JSON Schema.
+    Schema {
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Generate a signing key.
+    Keygen {
+        #[arg(long, value_enum, default_value = "hmac")]
+        kind: KeyKind,
+        #[arg(short, long)]
+        output: PathBuf,
+        #[arg(long)]
+        public_out: Option<PathBuf>,
+    },
+    /// Append a tamper-evident signature block to a PDF.
+    Sign {
+        input: PathBuf,
+        #[arg(long)]
+        key_file: PathBuf,
+        #[arg(long, value_enum, default_value = "hmac-sha256")]
+        alg: AlgArg,
+        #[arg(long)]
+        key_id: Option<String>,
+        #[arg(long)]
+        require_key_permissions: bool,
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Verify a signed PDF (exit 0 = valid).
+    Verify {
+        input: PathBuf,
+        #[arg(long, action = clap::ArgAction::Append)]
+        key_file: Vec<PathBuf>,
+        #[arg(long, value_enum, default_value = "hmac-sha256")]
+        alg: AlgArg,
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        require_key_permissions: bool,
+    },
+}
+
+#[derive(Debug, Clone, ValueEnum)]
+pub enum InputFormat {
+    Auto,
+    Json,
+    Jsonl,
+    Toon,
+    Csv,
+}
+
+#[derive(Debug, Clone, ValueEnum)]
+pub enum OutputFormat {
+    Auto,
+    Pdf,
+    Xlsx,
+    Csv,
+    Html,
+    Text,
+}
+
+#[derive(Debug, Clone, ValueEnum)]
+pub enum KeyKind {
+    Hmac,
+    Ed25519,
+}
+
+#[derive(Debug, Clone, ValueEnum)]
+pub enum AlgArg {
+    #[value(name = "hmac-sha256")]
+    HmacSha256,
+    #[value(name = "ed25519")]
+    Ed25519,
+}
+
+impl From<AlgArg> for SignatureAlg {
+    fn from(value: AlgArg) -> Self {
+        match value {
+            AlgArg::HmacSha256 => SignatureAlg::HmacSha256,
+            AlgArg::Ed25519 => SignatureAlg::Ed25519,
+        }
+    }
+}
+
+#[derive(Debug, clap::Args)]
+pub struct GenerateArgs {
+    /// Input file (.json, .jsonl, .toon or .csv).
+    pub input: PathBuf,
+    /// Output path (default: <input>.<format>).
+    #[arg(short, long)]
+    pub output: Option<PathBuf>,
+    #[arg(long, value_enum, default_value = "auto")]
+    pub input_format: InputFormat,
+    #[arg(long, value_enum, default_value = "auto")]
+    pub format: OutputFormat,
+    #[arg(long, default_value = "A4")]
+    pub page_format: String,
+    #[arg(long)]
+    pub locale: Option<String>,
+    #[arg(long)]
+    pub bom: bool,
+    #[arg(long)]
+    pub inline_css: bool,
+    #[arg(long, default_value = ",")]
+    pub delimiter: String,
+    #[arg(long)]
+    pub template_dir: Option<PathBuf>,
+    #[arg(long, default_value = "tabular.jinja")]
+    pub template_name: String,
+    #[arg(long)]
+    pub max_rows: Option<usize>,
+    #[arg(long)]
+    pub max_bytes: Option<usize>,
+    #[arg(long)]
+    pub unlimited: bool,
+    #[arg(long, action = clap::ArgAction::Append)]
+    pub allowed_hosts: Vec<String>,
+    #[arg(long)]
+    pub header_template: Option<PathBuf>,
+    #[arg(long)]
+    pub footer_template: Option<PathBuf>,
+    #[arg(long)]
+    pub debug_dir: Option<PathBuf>,
+}
+
+#[derive(Debug, clap::Args)]
+pub struct RenderArgs {
+    pub input: PathBuf,
+    #[arg(short, long)]
+    pub output: Option<PathBuf>,
+    #[arg(long, value_enum, default_value = "auto")]
+    pub input_format: InputFormat,
+    #[arg(long, value_enum, default_value = "auto")]
+    pub format: OutputFormat,
+    #[arg(long)]
+    pub template_dir: Option<PathBuf>,
+    #[arg(long, default_value = "tabular.jinja")]
+    pub template_name: String,
+    #[arg(long)]
+    pub locale: Option<String>,
+    #[arg(long)]
+    pub inline_css: bool,
+    #[arg(long, default_value = ",")]
+    pub delimiter: String,
+    #[arg(long)]
+    pub max_rows: Option<usize>,
+    #[arg(long)]
+    pub max_bytes: Option<usize>,
+    #[arg(long)]
+    pub unlimited: bool,
+}
+
+fn detect_input_format(path: &Path, explicit: &InputFormat) -> Result<&'static str> {
+    match explicit {
+        InputFormat::Auto => match path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "json" => Ok("json"),
+            "jsonl" => Ok("jsonl"),
+            "toon" => Ok("toon"),
+            "csv" => Ok("csv"),
+            other => Err(Error::option(format!(
+                "Cannot guess input format from extension {other:?}; use --input-format."
+            ))),
+        },
+        InputFormat::Json => Ok("json"),
+        InputFormat::Jsonl => Ok("jsonl"),
+        InputFormat::Toon => Ok("toon"),
+        InputFormat::Csv => Ok("csv"),
+    }
+}
+
+fn read_text(path: &Path, label: &str) -> Result<String> {
+    std::fs::read_to_string(path).map_err(|error| Error::option(format!("Cannot read {label} file {path:?}: {error}")))
+}
+
+fn load_payload(path: &Path, format: &str, delimiter: char) -> Result<Value> {
+    match format {
+        "jsonl" => from_jsonl(path, None, None),
+        "csv" => from_csv(path, None, None, delimiter),
+        "json" => {
+            let text = read_text(path, "Input")?;
+            let loaded: serde_json::Value =
+                serde_json::from_str(&text).map_err(|error| Error::option(format!("Invalid JSON in {path:?}: {error}")))?;
+            if loaded.is_object() {
+                Ok(Value::from_json(loaded))
+            } else if loaded.is_array() {
+                let mut payload = IndexMap::new();
+                payload.insert("data".to_string(), Value::from_json(loaded));
+                Ok(Value::Object(payload))
+            } else {
+                Err(Error::option(format!(
+                    "JSON input must be a list or a payload object, got {}",
+                    loaded.as_str().map(|_| "str").unwrap_or("other")
+                )))
+            }
+        }
+        "toon" => parse_toon(&read_text(path, "Input")?),
+        other => Err(Error::option(format!("Unknown input format: {other}"))),
+    }
+}
+
+fn apply_locale(payload: &mut Value, locale: Option<&str>) {
+    let Some(locale) = locale else {
+        return;
+    };
+    if let Some(object) = payload.as_object_mut() {
+        let mut meta = object.get("meta").and_then(Value::as_object).cloned().unwrap_or_default();
+        meta.insert("locale".to_string(), Value::String(locale.to_string()));
+        object.insert("meta".to_string(), Value::Object(meta));
+    }
+}
+
+fn limits_from_args(unlimited: bool, max_rows: Option<usize>, max_bytes: Option<usize>) -> Result<Option<Limits>> {
+    if unlimited {
+        if max_rows.is_some() || max_bytes.is_some() {
+            return Err(Error::option("--unlimited cannot be combined with --max-rows/--max-bytes"));
+        }
+        return Ok(Some(Limits::none()));
+    }
+    if max_rows.is_none() && max_bytes.is_none() {
+        return Ok(None);
+    }
+    Ok(Some(Limits {
+        max_rows: Some(max_rows.unwrap_or(DEFAULT_MAX_ROWS)),
+        max_bytes: Some(max_bytes.unwrap_or(DEFAULT_MAX_BYTES)),
+    }))
+}
+
+fn detect_output_format(explicit: &OutputFormat, output: Option<&Path>, default: &str) -> Result<String> {
+    if !matches!(explicit, OutputFormat::Auto) {
+        return Ok(match explicit {
+            OutputFormat::Pdf => "pdf",
+            OutputFormat::Xlsx => "xlsx",
+            OutputFormat::Csv => "csv",
+            OutputFormat::Html => "html",
+            OutputFormat::Text => "text",
+            OutputFormat::Auto => unreachable!(),
+        }
+        .to_string());
+    }
+    if let Some(output) = output {
+        let extension = output
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        return match extension.as_str() {
+            "pdf" => Ok("pdf".to_string()),
+            "xlsx" => Ok("xlsx".to_string()),
+            "csv" => Ok("csv".to_string()),
+            "html" | "htm" => Ok("html".to_string()),
+            "txt" => Ok("text".to_string()),
+            _ => Err(Error::option(format!(
+                "Cannot guess output format from extension {extension:?}; use --format."
+            ))),
+        };
+    }
+    Ok(default.to_string())
+}
+
+fn first_delimiter(delimiter: &str) -> Result<char> {
+    let mut chars = delimiter.chars();
+    let Some(ch) = chars.next() else {
+        return Err(Error::option("Invalid CSV delimiter (must be a single character)"));
+    };
+    if chars.next().is_some() {
+        return Err(Error::option("Invalid CSV delimiter (must be a single character)"));
+    }
+    Ok(ch)
+}
+
+fn run_generate(args: GenerateArgs) -> Result<()> {
+    let input_format = detect_input_format(&args.input, &args.input_format)?;
+    let delimiter = first_delimiter(&args.delimiter)?;
+    let mut payload = load_payload(&args.input, input_format, delimiter)?;
+    apply_locale(&mut payload, args.locale.as_deref());
+    let limits = limits_from_args(args.unlimited, args.max_rows, args.max_bytes)?;
+    let output_format = detect_output_format(&args.format, args.output.as_deref(), "pdf")?;
+    if args.debug_dir.is_some() && output_format != "pdf" {
+        return Err(Error::option("--debug-dir only applies to PDF output"));
+    }
+    let output = args.output.unwrap_or_else(|| {
+        args.input
+            .with_extension(if output_format == "text" { "txt" } else { output_format.as_str() })
+    });
+    match output_format.as_str() {
+        "pdf" => {
+            if args.debug_dir.is_some() {
+                eprintln!("warning: the PDF debug dump may contain report data; protect or delete it.");
+            }
+            let service = ReportService {
+                template_dir: args.template_dir.clone(),
+                template_name: args.template_name.clone(),
+                limits,
+                ..ReportService::default()
+            };
+            let prepared = service.prepare(&payload)?;
+            let mut options = service.resolve_pdf_options(&prepared.meta)?;
+            options.format = args
+                .page_format
+                .parse::<PageFormat>()
+                .map_err(|error| Error::option(error.to_string()))?;
+            if let Some(path) = args.header_template.as_deref() {
+                options.header_template = Some(read_text(path, "Header template")?);
+            }
+            if let Some(path) = args.footer_template.as_deref() {
+                options.footer_template = Some(read_text(path, "Footer template")?);
+            }
+            if !args.allowed_hosts.is_empty() {
+                options.allowed_hosts = Some(args.allowed_hosts.clone());
+            }
+            options.debug_dir = args.debug_dir.clone();
+            let bytes = service.generate_pdf_prepared(&prepared, &options)?;
+            std::fs::write(&output, bytes)?;
+        }
+        "xlsx" => {
+            let bytes = generate_xlsx(&payload, limits)?;
+            std::fs::write(&output, bytes)?;
+        }
+        "csv" => {
+            let text = generate_csv(&payload, delimiter, args.bom, limits)?;
+            std::fs::write(&output, text)?;
+        }
+        "text" => {
+            let text = render_text(&payload, true, limits)?;
+            std::fs::write(&output, text)?;
+        }
+        "html" => {
+            let text = render_html(&payload, args.template_dir.as_deref(), &args.template_name, args.inline_css, limits)?;
+            std::fs::write(&output, text)?;
+        }
+        other => return Err(Error::option(format!("Unknown output format: {other}"))),
+    }
+    println!("{}", output.display());
+    Ok(())
+}
+
+fn run_render(args: RenderArgs) -> Result<()> {
+    let input_format = detect_input_format(&args.input, &args.input_format)?;
+    let delimiter = first_delimiter(&args.delimiter)?;
+    let mut payload = load_payload(&args.input, input_format, delimiter)?;
+    apply_locale(&mut payload, args.locale.as_deref());
+    let limits = limits_from_args(args.unlimited, args.max_rows, args.max_bytes)?;
+    let output_format = detect_output_format(&args.format, args.output.as_deref(), "html")?;
+    let result = match output_format.as_str() {
+        "text" => render_text(&payload, true, limits)?,
+        "html" => render_html(&payload, args.template_dir.as_deref(), &args.template_name, args.inline_css, limits)?,
+        other => return Err(Error::option(format!("Unknown render format: {other} (expected html|text)"))),
+    };
+    if let Some(output) = args.output {
+        std::fs::write(&output, result)?;
+        println!("{}", output.display());
+    } else {
+        print!("{result}");
+        let _ = std::io::stdout().flush();
+    }
+    Ok(())
+}
+
+fn read_key_file(path: &Path, require_permissions: bool) -> Result<Vec<u8>> {
+    let data = std::fs::read(path).map_err(|error| Error::option(format!("Cannot read key file {path:?}: {error}")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(metadata) = std::fs::metadata(path) {
+            if metadata.permissions().mode() & 0o077 != 0 {
+                if require_permissions {
+                    return Err(Error::option(
+                        "Key file is readable by group/others; chmod 600 or omit --require-key-permissions.",
+                    ));
+                }
+                eprintln!("warning: key file is readable by group/others; restrict it (chmod 600)");
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = require_permissions;
+    }
+    Ok(data)
+}
+
+fn run_keygen(kind: KeyKind, output: &Path, public_out: Option<&Path>) -> Result<()> {
+    match kind {
+        KeyKind::Hmac => {
+            if public_out.is_some() {
+                return Err(Error::option("--public-out only applies to ed25519"));
+            }
+            std::fs::write(output, generate_hmac_key(32)?)?;
+        }
+        KeyKind::Ed25519 => {
+            let (private, public) = generate_ed25519_keypair()?;
+            std::fs::write(output, private)?;
+            if let Some(public_out) = public_out {
+                std::fs::write(public_out, public)?;
+            }
+        }
+    }
+    println!("{}", output.display());
+    Ok(())
+}
+
+fn run_sign(
+    input: &Path,
+    key_file: &Path,
+    alg: AlgArg,
+    key_id: Option<&str>,
+    require_permissions: bool,
+    output: Option<&Path>,
+) -> Result<()> {
+    let pdf = std::fs::read(input).map_err(|error| Error::option(format!("Cannot read PDF {input:?}: {error}")))?;
+    let key = read_key_file(key_file, require_permissions)?;
+    let signed = sign_pdf(&pdf, &key, alg.into(), key_id, None)?;
+    let output = output.map(Path::to_path_buf).unwrap_or_else(|| {
+        input.with_file_name(format!(
+            "{}.signed.pdf",
+            input.file_stem().and_then(|stem| stem.to_str()).unwrap_or("report")
+        ))
+    });
+    std::fs::write(&output, signed)?;
+    println!("{}", output.display());
+    Ok(())
+}
+
+fn run_verify(input: &Path, key_files: &[PathBuf], alg: AlgArg, json: bool, require_permissions: bool) -> Result<bool> {
+    let signed = std::fs::read(input).map_err(|error| Error::option(format!("Cannot read PDF {input:?}: {error}")))?;
+    let keys: Vec<Vec<u8>> = key_files
+        .iter()
+        .map(|path| read_key_file(path, require_permissions))
+        .collect::<Result<_>>()?;
+    let info = verify_pdf(&signed, KeyMaterial::List(&keys), alg.into());
+    if json {
+        let object = serde_json::json!({
+            "valid": info.valid,
+            "reason": info.reason,
+            "alg": info.alg,
+            "sha256": info.sha256,
+            "key_id": info.key_id,
+            "issued_at": info.issued_at,
+            "details": info.details,
+        });
+        println!("{}", object);
+    } else if info.valid {
+        println!("VALID");
+    } else {
+        println!("INVALID: {}", info.reason);
+    }
+    if let Some(warning) = info.details.get("warning").and_then(Value::as_str) {
+        eprintln!("warning: {warning}");
+    }
+    Ok(info.valid)
+}
+
+/// CLI entry point.
+pub fn main() -> std::process::ExitCode {
+    let cli = Cli::parse();
+    let result = match cli.command {
+        Command::Generate(args) => run_generate(args).map(|_| true),
+        Command::Render(args) => run_render(args).map(|_| true),
+        Command::Schema { output } => {
+            let text = serde_json::to_string_pretty(&payload_schema()).unwrap_or_default();
+            if let Some(output) = output {
+                std::fs::write(&output, text).map(|_| true).map_err(Error::from)
+            } else {
+                println!("{text}");
+                Ok(true)
+            }
+        }
+        Command::Keygen { kind, output, public_out } => run_keygen(kind, &output, public_out.as_deref()).map(|_| true),
+        Command::Sign {
+            input,
+            key_file,
+            alg,
+            key_id,
+            require_key_permissions,
+            output,
+        } => run_sign(
+            &input,
+            &key_file,
+            alg,
+            key_id.as_deref(),
+            require_key_permissions,
+            output.as_deref(),
+        )
+        .map(|_| true),
+        Command::Verify {
+            input,
+            key_file,
+            alg,
+            json,
+            require_key_permissions,
+        } => run_verify(&input, &key_file, alg, json, require_key_permissions),
+    };
+    match result {
+        Ok(true) => std::process::ExitCode::SUCCESS,
+        Ok(false) => std::process::ExitCode::from(1),
+        Err(error) => {
+            eprintln!("isis-report: error: {error}");
+            std::process::ExitCode::from(2)
+        }
+    }
+}
+
+/// Testable command dispatcher.
+pub fn run_with_args(args: &[&str]) -> i32 {
+    let cli = match Cli::try_parse_from(args) {
+        Ok(cli) => cli,
+        Err(error) => {
+            eprintln!("{error}");
+            return 2;
+        }
+    };
+    let result = match cli.command {
+        Command::Generate(args) => run_generate(args).map(|_| true),
+        Command::Render(args) => run_render(args).map(|_| true),
+        Command::Schema { output } => {
+            let text = serde_json::to_string_pretty(&payload_schema()).unwrap_or_default();
+            if let Some(output) = output {
+                std::fs::write(&output, text).map(|_| true).map_err(Error::from)
+            } else {
+                println!("{text}");
+                Ok(true)
+            }
+        }
+        Command::Keygen { kind, output, public_out } => run_keygen(kind, &output, public_out.as_deref()).map(|_| true),
+        Command::Sign {
+            input,
+            key_file,
+            alg,
+            key_id,
+            require_key_permissions,
+            output,
+        } => run_sign(
+            &input,
+            &key_file,
+            alg,
+            key_id.as_deref(),
+            require_key_permissions,
+            output.as_deref(),
+        )
+        .map(|_| true),
+        Command::Verify {
+            input,
+            key_file,
+            alg,
+            json,
+            require_key_permissions,
+        } => run_verify(&input, &key_file, alg, json, require_key_permissions),
+    };
+    match result {
+        Ok(true) => 0,
+        Ok(false) => 1,
+        Err(error) => {
+            eprintln!("isis-report: error: {error}");
+            2
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn schema_command_works() {
+        assert_eq!(run_with_args(&["isis-report", "schema"]), 0);
+    }
+
+    #[test]
+    fn detects_formats() {
+        assert_eq!(detect_input_format(Path::new("x.toon"), &InputFormat::Auto).unwrap(), "toon");
+        assert!(detect_input_format(Path::new("x.unknown"), &InputFormat::Auto).is_err());
+        assert_eq!(
+            detect_output_format(&OutputFormat::Auto, Some(Path::new("x.txt")), "html").unwrap(),
+            "text"
+        );
+    }
+
+    #[test]
+    fn unlimited_conflicts_with_caps() {
+        assert!(limits_from_args(true, Some(1), None).is_err());
+        assert!(limits_from_args(true, None, None).unwrap().unwrap().is_empty());
+    }
+}

@@ -1,0 +1,75 @@
+//! `isis-report-lib` — tabular reports with hierarchical layouts.
+//!
+//! A Rust port of the Python library of the same name. The public surface is
+//! intentionally close to the original: JSON-compatible payloads, `.toon`
+//! input, hierarchical layouts, HTML/PDF/XLSX/CSV/text exports and a
+//! tamper-evident signature seal.
+
+#![forbid(unsafe_code)]
+
+pub mod api;
+pub mod charts;
+#[cfg(feature = "cli")]
+pub mod cli;
+pub mod crosstab;
+pub mod error;
+pub mod export;
+pub mod formatting;
+pub mod inputs;
+pub mod layout;
+pub mod media;
+pub mod payload;
+pub mod pyops;
+pub mod rendering;
+pub mod service;
+pub mod signing;
+pub mod text;
+pub mod toon;
+pub mod value;
+
+pub use api::{
+    agenerate_csv, agenerate_pdf, agenerate_xlsx, arender_html, arender_text, generate_csv, generate_csv_from_toon, generate_many,
+    generate_pdf, generate_pdf_from_toon, generate_xlsx, generate_xlsx_from_toon, render_html, render_html_from_toon, render_text,
+    render_text_from_toon,
+};
+
+#[cfg(feature = "pdf")]
+pub use api::{
+    generate_many_async, generate_many_with, generate_pdf_async, generate_pdf_from_toon_with, generate_pdf_with, generate_pdf_with_async,
+};
+pub use charts::{bar_chart, build_chart, line_chart, pie_chart, sparkline};
+pub use crosstab::{build_crosstab, Crosstab};
+pub use error::{Error, Result};
+pub use export::{build_workbook, collect_tables, render_csv, Column, SummaryRow, Table};
+pub use formatting::{
+    cell_style, cell_style_dict, field_text, format_value, normalize_color_scale, normalize_footnote, normalize_locale, CellStyle,
+    ColorScale, Footnote,
+};
+#[cfg(feature = "arrow")]
+pub use inputs::from_arrow_batch;
+#[cfg(feature = "duckdb")]
+pub use inputs::from_duckdb_connection;
+#[cfg(feature = "sqlite")]
+pub use inputs::from_sqlite_connection;
+pub use inputs::{
+    from_csv, from_csv_reader, from_duckdb, from_json, from_json_str, from_json_value, from_jsonl, from_jsonl_str, from_polars, from_rows,
+    from_sqlite, payload_schema,
+};
+#[cfg(feature = "pdf")]
+pub use isis_report_pdf::{default_footer, is_host_allowed, validate_allowed_hosts, Margins, PageFormat, PdfBackend, PdfError, PdfOptions};
+pub use layout::{
+    aggregate_values, assign_report_footnotes, build_report, collect_footnotes, convert_data, convert_layout, infer_layout,
+    is_template_format, split_layout_node, template_header_layout, AGGREGATIONS,
+};
+pub use media::{normalize_image_src, normalize_watermark, Watermark};
+pub use payload::{
+    check_quotas, normalize_limits, normalize_payload, validate_payload_shape, Limits, Meta, Payload, DEFAULT_MAX_BYTES, DEFAULT_MAX_ROWS,
+};
+pub use rendering::{render_report_html, resolve_css_vars};
+pub use service::{prepare_report, PreparedReport, ReportService, TabularReportService};
+pub use signing::{
+    generate_ed25519_keypair, generate_hmac_key, sign_pdf, verify_pdf, verify_pdf_with_key, KeyMaterial, SignatureAlg, SignatureInfo,
+    HMAC_MIN_KEY_BYTES,
+};
+pub use toon::{parse_toon, ToonParser};
+pub use value::Value;

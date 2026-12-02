@@ -1,0 +1,128 @@
+# isis-report-lib (Rust)
+
+A Rust port of [`isis-report-lib`](https://github.com/thepaneb/isis-report-lib):
+tabular reports with hierarchical layouts, rendered to HTML, PDF, XLSX, CSV and
+plain text.
+
+The Python library remains the behavioral reference. The `parity/` directory
+contains golden HTML/CSV/text fixtures generated from it.
+
+## Features
+
+| Feature | Enables |
+| --- | --- |
+| `pdf` (default via `cli`) | Chromium/CDP PDF backend (`chromiumoxide` + Tokio) |
+| `xlsx` | Native Excel workbook, charts, data bars and conditional formats |
+| `email` | CSS inlining for email-friendly HTML |
+| `sign` | Ed25519 signatures (HMAC-SHA256 is always available) |
+| `arrow` | `from_arrow` / `from_arrow_batch` payload builders |
+| `polars` | `from_polars` payload builder |
+| `duckdb` | `from_duckdb` / `from_duckdb_connection` builders |
+| `sqlite` | `from_sqlite` / `from_sqlite_connection` builders |
+| `schema` | Payload JSON Schema (default) |
+| `cli` | `isis-report` binary and all browser/export features |
+| `weasyprint-cli` | Optional external `weasyprint` PDF shim |
+
+## Usage
+
+```rust
+use isis_report_lib::{generate_xlsx, render_html, Value};
+
+let payload = Value::from_json(serde_json::json!({
+    "meta": {"title": "Sales", "locale": "pt-BR"},
+    "layout": {
+        "company": {"label": "Empresa", "format_mask": "str"},
+        "orders": {
+            "total": {"label": "Total", "format_mask": "currency", "aggregate": "sum"}
+        }
+    },
+    "data": [
+        {"company": "ACME", "orders": [{"total": 1250.5}]}
+    ]
+}));
+
+let html = render_html(&payload, None, "tabular.jinja", false, None)?;
+let xlsx = generate_xlsx(&payload, None)?;
+# Ok::<(), isis_report_lib::Error>(())
+```
+
+PDF:
+
+```rust
+use isis_report_lib::{generate_pdf, generate_pdf_with, PdfOptions};
+
+let pdf = generate_pdf(&payload, None)?;
+
+let options = PdfOptions {
+    landscape: true,
+    page_ranges: Some("1-3".to_string()),
+    ..PdfOptions::default()
+};
+let pdf = generate_pdf_with(&payload, &options, None, "tabular.jinja", None)?;
+# Ok::<(), isis_report_lib::Error>(())
+```
+
+The sync API starts a private Tokio runtime; async callers should use
+`generate_pdf_async` / `generate_pdf_with_async` instead. PDF generation launches
+Chromium per call and runs with JavaScript disabled, service workers bypassed
+and outbound HTTP(S) blocked unless `allowed_hosts` is set.
+
+`debug_dir` writes `report.html`, a full-page `report.png` and a real Chrome
+Trace Format dump (`trace.json`) from CDP. It may contain report data; protect or
+delete it after use.
+
+## CLI
+
+```console
+isis-report generate report.json -o report.pdf --locale pt-BR
+isis-report generate report.json -o report.xlsx
+isis-report generate report.json --format csv --bom
+isis-report render report.json --format html -o report.html
+isis-report schema
+isis-report keygen --kind hmac -o key.bin
+isis-report sign report.pdf --key-file key.bin -o report.signed.pdf
+isis-report verify report.signed.pdf --key-file key.bin --json
+```
+
+PDF flags: `--page-format`, `--header-template`, `--footer-template`,
+`--allowed-hosts` (repeatable), `--debug-dir`.
+
+## Design
+
+- **Payload contract**: `meta` + optional `layout` + `data`, or composed
+  `sections`; strict envelope validation (unknown keys fail closed).
+- **Dynamic values**: a `Value` enum compatible with JSON, with native
+  date/datetime/decimal variants for database/columnar inputs.
+- **Python semantics**: ordering (`None` last), equality (`10 == 10.0`,
+  `True == 1`), `str()`/`repr()`, truthiness and `in` are isolated in `pyops`.
+- **Safety**: no payload value is echoed in errors/logs; quotas, depth limits,
+  data-URI-only images and strict template autoescape are part of the design.
+- **Locales**: exact parity for `pt-BR`/`en-US`; other locales use ICU4X/CLDR
+  and may differ from Babel in edge cases.
+
+## Workspace
+
+```text
+crates/isis-report-lib   # public library + `isis-report` binary
+crates/isis-report-pdf   # Chromium/CDP backend (publish = false)
+parity/                  # Python-generated golden fixtures
+```
+
+## Testing
+
+```console
+cargo test --all-features
+cargo clippy --all-features --all-targets -- -D warnings
+cargo fmt --all -- --check
+```
+
+PDF browser tests are ignored by default because they require a local
+Chromium/Chrome:
+
+```console
+cargo test -p isis-report-pdf -- --ignored
+```
+
+## License
+
+MIT - see [LICENSE](LICENSE).

@@ -1,0 +1,15 @@
+/target
+**/*.rs.bk
+.DS_Store
+.idea/
+.vscode/
+*.pdf
+*.xlsx
+!tests/fixtures/**/*.pdf
+!tests/fixtures/**/*.xlsx
+!examples/**/*.pdf
+!examples/**/*.xlsx
+/out
+/debug
+.venv/
+__pycache__/

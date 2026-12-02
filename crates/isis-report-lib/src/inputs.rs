@@ -1,0 +1,890 @@
+//! Payload builders from external data sources.
+//!
+//! CSV/JSON/JSONL are always available. Arrow, Polars, DuckDB and SQLite are
+//! feature-gated; `from_rows` is the driver-agnostic adapter equivalent to the
+//! Python DB-API builder.
+
+use std::io::Read;
+use std::path::Path;
+
+use indexmap::IndexMap;
+use serde_json::json;
+
+use crate::error::{Error, Result};
+use crate::payload::type_name;
+use crate::toon::convert_value;
+use crate::value::Value;
+
+fn with_meta_layout(mut payload: IndexMap<String, Value>, meta: Option<&Value>, layout: Option<&Value>) -> Value {
+    if let Some(meta) = meta {
+        payload.insert("meta".to_string(), meta.clone());
+    }
+    if let Some(layout) = layout {
+        payload.insert("layout".to_string(), layout.clone());
+    }
+    Value::Object(payload)
+}
+
+fn payload_from_records(records: Vec<Value>, meta: Option<&Value>, layout: Option<&Value>) -> Value {
+    let mut payload = IndexMap::new();
+    payload.insert("data".to_string(), Value::Array(records));
+    with_meta_layout(payload, meta, layout)
+}
+
+/// Build a payload from ordered columns and rows.
+pub fn from_rows(columns: &[String], rows: &[Vec<Value>], meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
+    let mut records = Vec::with_capacity(rows.len());
+    for row in rows {
+        if row.len() != columns.len() {
+            return Err(Error::option("DB-API row width does not match the result columns"));
+        }
+        let mut record = IndexMap::new();
+        for (column, value) in columns.iter().zip(row) {
+            record.insert(column.clone(), clean_value(value.clone()));
+        }
+        records.push(Value::Object(record));
+    }
+    Ok(payload_from_records(records, meta, layout))
+}
+
+fn clean_value(value: Value) -> Value {
+    match value {
+        Value::Float(value) if value.is_nan() => Value::Null,
+        other => other,
+    }
+}
+
+fn csv_records<R: Read>(reader: R, delimiter: u8) -> Result<Vec<Value>> {
+    let mut reader = csv::ReaderBuilder::new().delimiter(delimiter).flexible(true).from_reader(reader);
+    let headers: Vec<String> = reader
+        .headers()
+        .map_err(|error| Error::option(format!("Invalid CSV header: {error}")))?
+        .iter()
+        .map(str::to_string)
+        .collect();
+    let mut records = Vec::new();
+    for record in reader.records() {
+        let record = record.map_err(|error| Error::option(format!("Invalid CSV row: {error}")))?;
+        let mut row = IndexMap::new();
+        for (index, column) in headers.iter().enumerate() {
+            let value = record.get(index).unwrap_or_default();
+            row.insert(column.clone(), convert_value(value));
+        }
+        records.push(Value::Object(row));
+    }
+    Ok(records)
+}
+
+/// Build a payload from a CSV file.
+pub fn from_csv(source: impl AsRef<Path>, meta: Option<&Value>, layout: Option<&Value>, delimiter: char) -> Result<Value> {
+    if !delimiter.is_ascii() {
+        return Err(Error::option(format!(
+            "Invalid CSV delimiter (must be a single ASCII character): {delimiter:?}"
+        )));
+    }
+    let file = std::fs::File::open(source.as_ref())
+        .map_err(|error| Error::option(format!("Input file not found: {:?} ({error})", source.as_ref())))?;
+    let records = csv_records(file, delimiter as u8)?;
+    Ok(payload_from_records(records, meta, layout))
+}
+
+/// Build a payload from a CSV reader.
+pub fn from_csv_reader<R: Read>(reader: R, meta: Option<&Value>, layout: Option<&Value>, delimiter: char) -> Result<Value> {
+    if !delimiter.is_ascii() {
+        return Err(Error::option(format!(
+            "Invalid CSV delimiter (must be a single ASCII character): {delimiter:?}"
+        )));
+    }
+    Ok(payload_from_records(csv_records(reader, delimiter as u8)?, meta, layout))
+}
+
+/// Build a payload from an already-parsed JSON value.
+pub fn from_json_value(loaded: Value, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
+    match loaded {
+        Value::Object(mut object) => {
+            if let Some(meta) = meta {
+                let mut merged = object.get("meta").and_then(Value::as_object).cloned().unwrap_or_default();
+                if let Some(meta) = meta.as_object() {
+                    for (key, value) in meta {
+                        merged.insert(key.clone(), value.clone());
+                    }
+                } else {
+                    return Err(Error::option("Invalid meta (must be an object)"));
+                }
+                object.insert("meta".to_string(), Value::Object(merged));
+            }
+            if let Some(layout) = layout {
+                object.insert("layout".to_string(), layout.clone());
+            }
+            Ok(Value::Object(object))
+        }
+        Value::Array(values) => Ok(payload_from_records(values, meta, layout)),
+        other => Err(Error::option(format!(
+            "JSON input must be a list or a payload object, got {}",
+            type_name(&other)
+        ))),
+    }
+}
+
+/// Build a payload from JSON text.
+pub fn from_json_str(text: &str, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
+    let loaded: serde_json::Value = serde_json::from_str(text).map_err(|error| Error::option(format!("Invalid JSON: {error}")))?;
+    from_json_value(Value::from_json(loaded), meta, layout)
+}
+
+/// Build a payload from a JSON file.
+pub fn from_json(source: impl AsRef<Path>, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
+    let text = std::fs::read_to_string(source.as_ref())
+        .map_err(|error| Error::option(format!("Cannot read JSON file {:?}: {error}", source.as_ref())))?;
+    from_json_str(&text, meta, layout)
+}
+
+fn read_jsonl<R: std::io::BufRead>(reader: R) -> Result<Vec<Value>> {
+    let mut records = Vec::new();
+    for (index, line) in reader.lines().enumerate() {
+        let line = line.map_err(|error| Error::option(format!("Cannot read JSONL: {error}")))?;
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let parsed: serde_json::Value =
+            serde_json::from_str(line).map_err(|error| Error::option(format!("Malformed JSON on line {}: {}", index + 1, error)))?;
+        if !parsed.is_object() {
+            return Err(Error::option(format!("JSON value on line {} is not an object", index + 1)));
+        }
+        records.push(Value::from_json(parsed));
+    }
+    Ok(records)
+}
+
+/// Build a payload from JSON Lines text.
+pub fn from_jsonl_str(text: &str, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
+    let records = read_jsonl(std::io::Cursor::new(text.as_bytes()))?;
+    Ok(payload_from_records(records, meta, layout))
+}
+
+/// Build a payload from a JSON Lines file.
+pub fn from_jsonl(source: impl AsRef<Path>, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
+    let file = std::fs::File::open(source.as_ref())
+        .map_err(|error| Error::option(format!("Cannot read JSONL file {:?}: {error}", source.as_ref())))?;
+    let records = read_jsonl(std::io::BufReader::new(file))?;
+    Ok(payload_from_records(records, meta, layout))
+}
+
+/// JSON Schema of the report payload (editors/validation).
+pub fn payload_schema() -> serde_json::Value {
+    json!({
+        "title": "ReportPayload",
+        "type": "object",
+        "properties": {
+            "meta": {"anyOf": [{"$ref": "#/$defs/MetaInfo"}, {"type": "null"}]},
+            "layout": {"anyOf": [{"type": "object"}, {"type": "null"}]},
+            "data": {"type": "array", "items": {}},
+            "sections": {"anyOf": [{"type": "array", "items": {"type": "object"}}, {"type": "null"}]}
+        },
+        "additionalProperties": false,
+        "$defs": {
+            "MetaInfo": {
+                "title": "MetaInfo",
+                "type": "object",
+                "properties": {
+                    "title": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "sub_title": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "company": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "mode": {"type": "string", "default": "exact"},
+                    "page": {"anyOf": [{"type": "object"}, {"type": "null"}]},
+                    "locale": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "direction": {"anyOf": [{"enum": ["ltr", "rtl"], "type": "string"}, {"type": "null"}]},
+                    "currency": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "accent_color": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "logo": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "watermark": {},
+                    "printed_at": {},
+                    "summary_side": {},
+                    "source_note": {},
+                    "empty_text": {},
+                    "limits": {}
+                },
+                "additionalProperties": false
+            }
+        }
+    })
+}
+
+/// Build a payload from Arrow record batches (feature `arrow`).
+#[cfg(feature = "arrow")]
+pub fn from_arrow(batches: &[arrow::record_batch::RecordBatch], meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
+    let mut records = Vec::new();
+    for batch in batches {
+        records.extend(arrow_batch_records(batch)?);
+    }
+    Ok(payload_from_records(records, meta, layout))
+}
+
+/// Build a payload from an Arrow record batch (feature `arrow`).
+#[cfg(feature = "arrow")]
+pub fn from_arrow_batch(batch: &arrow::record_batch::RecordBatch, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
+    Ok(payload_from_records(arrow_batch_records(batch)?, meta, layout))
+}
+
+#[cfg(feature = "arrow")]
+fn arrow_batch_records(batch: &arrow::record_batch::RecordBatch) -> Result<Vec<Value>> {
+    let schema = batch.schema();
+    let mut records = Vec::with_capacity(batch.num_rows());
+    for row_index in 0..batch.num_rows() {
+        let mut record = IndexMap::new();
+        for (column_index, field) in schema.fields().iter().enumerate() {
+            record.insert(field.name().clone(), arrow_value(batch.column(column_index).as_ref(), row_index));
+        }
+        records.push(Value::Object(record));
+    }
+    Ok(records)
+}
+
+#[cfg(feature = "arrow")]
+macro_rules! isis_primitive {
+    ($array:expr, $type:ty, $index:expr, |$value:ident| $body:expr) => {
+        $array
+            .as_any()
+            .downcast_ref::<$type>()
+            .map(|array| {
+                let $value = array.value($index);
+                $body
+            })
+            .unwrap_or(Value::Null)
+    };
+}
+
+#[cfg(feature = "arrow")]
+macro_rules! isis_primitive_value {
+    ($array:expr, $type:ty, $index:expr) => {
+        $array.as_any().downcast_ref::<$type>().map(|array| array.value($index))
+    };
+}
+
+#[cfg(feature = "arrow")]
+macro_rules! isis_text {
+    ($array:expr, $type:ty, $index:expr) => {
+        $array
+            .as_any()
+            .downcast_ref::<$type>()
+            .map(|array| Value::String(array.value($index).to_string()))
+            .unwrap_or(Value::Null)
+    };
+}
+
+#[cfg(feature = "arrow")]
+macro_rules! isis_binary {
+    ($array:expr, $type:ty, $index:expr) => {
+        $array
+            .as_any()
+            .downcast_ref::<$type>()
+            .map(|array| {
+                Value::String(base64::Engine::encode(
+                    &base64::engine::general_purpose::STANDARD,
+                    array.value($index),
+                ))
+            })
+            .unwrap_or(Value::Null)
+    };
+}
+
+#[cfg(feature = "arrow")]
+fn arrow_value(array: &dyn arrow::array::Array, index: usize) -> Value {
+    use arrow::array::*;
+    use arrow::datatypes::{DataType, TimeUnit};
+
+    if array.is_null(index) {
+        return Value::Null;
+    }
+    match array.data_type() {
+        DataType::Boolean => array
+            .as_any()
+            .downcast_ref::<BooleanArray>()
+            .map(|array| Value::Bool(array.value(index)))
+            .unwrap_or(Value::Null),
+        DataType::Int8 => isis_primitive!(array, Int8Array, index, |v| Value::Int(v as i64)),
+        DataType::Int16 => isis_primitive!(array, Int16Array, index, |v| Value::Int(v as i64)),
+        DataType::Int32 => isis_primitive!(array, Int32Array, index, |v| Value::Int(v as i64)),
+        DataType::Int64 => isis_primitive!(array, Int64Array, index, |v| Value::Int(v)),
+        DataType::UInt8 => isis_primitive!(array, UInt8Array, index, |v| Value::UInt(v as u64)),
+        DataType::UInt16 => isis_primitive!(array, UInt16Array, index, |v| Value::UInt(v as u64)),
+        DataType::UInt32 => isis_primitive!(array, UInt32Array, index, |v| Value::UInt(v as u64)),
+        DataType::UInt64 => isis_primitive!(array, UInt64Array, index, |v| Value::UInt(v)),
+        DataType::Float32 => {
+            isis_primitive!(array, Float32Array, index, |v| clean_value(Value::Float(v as f64)))
+        }
+        DataType::Float64 => {
+            isis_primitive!(array, Float64Array, index, |v| clean_value(Value::Float(v)))
+        }
+        DataType::Utf8 => isis_text!(array, StringArray, index),
+        DataType::LargeUtf8 => isis_text!(array, LargeStringArray, index),
+        DataType::Utf8View => isis_text!(array, StringViewArray, index),
+        DataType::Binary => isis_binary!(array, BinaryArray, index),
+        DataType::LargeBinary => isis_binary!(array, LargeBinaryArray, index),
+        DataType::Date32 => isis_primitive!(array, Date32Array, index, |v| date_from_days(v as i64)),
+        DataType::Date64 => isis_primitive!(array, Date64Array, index, |v| date_from_millis(v)),
+        DataType::Timestamp(unit, _) => {
+            let value = match unit {
+                TimeUnit::Second => isis_primitive_value!(array, TimestampSecondArray, index),
+                TimeUnit::Millisecond => isis_primitive_value!(array, TimestampMillisecondArray, index),
+                TimeUnit::Microsecond => isis_primitive_value!(array, TimestampMicrosecondArray, index),
+                TimeUnit::Nanosecond => isis_primitive_value!(array, TimestampNanosecondArray, index),
+            };
+            value.map(|value| timestamp_value_arrow(value, unit)).unwrap_or(Value::Null)
+        }
+        DataType::Decimal128(_, scale) => array
+            .as_any()
+            .downcast_ref::<Decimal128Array>()
+            .map(|array| decimal_value(array.value(index), *scale as i32))
+            .unwrap_or(Value::Null),
+        DataType::List(_) => array
+            .as_any()
+            .downcast_ref::<ListArray>()
+            .map(|array| {
+                let values = array.value(index);
+                Value::Array((0..values.len()).map(|offset| arrow_value(values.as_ref(), offset)).collect())
+            })
+            .unwrap_or(Value::Null),
+        DataType::LargeList(_) => array
+            .as_any()
+            .downcast_ref::<LargeListArray>()
+            .map(|array| {
+                let values = array.value(index);
+                Value::Array((0..values.len()).map(|offset| arrow_value(values.as_ref(), offset)).collect())
+            })
+            .unwrap_or(Value::Null),
+        DataType::FixedSizeList(_, _) => array
+            .as_any()
+            .downcast_ref::<FixedSizeListArray>()
+            .map(|array| {
+                let values = array.value(index);
+                Value::Array((0..values.len()).map(|offset| arrow_value(values.as_ref(), offset)).collect())
+            })
+            .unwrap_or(Value::Null),
+        DataType::Struct(_) => array
+            .as_any()
+            .downcast_ref::<StructArray>()
+            .map(|array| {
+                let mut object = IndexMap::new();
+                for (field_index, field) in array.fields().iter().enumerate() {
+                    object.insert(field.name().clone(), arrow_value(array.column(field_index).as_ref(), index));
+                }
+                Value::Object(object)
+            })
+            .unwrap_or(Value::Null),
+        DataType::Dictionary(_, _) => match arrow::compute::cast(array, &DataType::Utf8) {
+            Ok(values) => arrow_value(values.as_ref(), index),
+            Err(_) => Value::Null,
+        },
+        _ => arrow::util::display::array_value_to_string(array, index)
+            .map(Value::String)
+            .unwrap_or(Value::Null),
+    }
+}
+
+#[cfg(any(feature = "arrow", feature = "polars"))]
+fn date_from_days(days: i64) -> Value {
+    chrono::NaiveDate::from_ymd_opt(1970, 1, 1)
+        .and_then(|epoch| epoch.checked_add_signed(chrono::Duration::days(days)))
+        .map(Value::Date)
+        .unwrap_or(Value::Null)
+}
+
+#[cfg(feature = "arrow")]
+fn date_from_millis(millis: i64) -> Value {
+    use chrono::TimeZone;
+    chrono::Utc
+        .timestamp_millis_opt(millis)
+        .single()
+        .map(|value| Value::Date(value.date_naive()))
+        .unwrap_or(Value::Null)
+}
+
+#[cfg(feature = "arrow")]
+fn timestamp_value_arrow(value: i64, unit: &arrow::datatypes::TimeUnit) -> Value {
+    use arrow::datatypes::TimeUnit;
+    let (seconds, nanos) = match unit {
+        TimeUnit::Second => (value, 0),
+        TimeUnit::Millisecond => (value.div_euclid(1000), (value.rem_euclid(1000) * 1_000_000) as u32),
+        TimeUnit::Microsecond => (value.div_euclid(1_000_000), (value.rem_euclid(1_000_000) * 1000) as u32),
+        TimeUnit::Nanosecond => (value.div_euclid(1_000_000_000), value.rem_euclid(1_000_000_000) as u32),
+    };
+    timestamp_from_parts(seconds, nanos)
+}
+
+#[cfg(any(feature = "arrow", feature = "polars"))]
+fn timestamp_from_parts(seconds: i64, nanos: u32) -> Value {
+    use chrono::TimeZone;
+    match chrono::Utc.timestamp_opt(seconds, nanos).single() {
+        Some(value) => match chrono::FixedOffset::east_opt(0) {
+            Some(offset) => Value::DateTime(value.with_timezone(&offset)),
+            None => Value::Null,
+        },
+        None => Value::Null,
+    }
+}
+
+#[cfg(feature = "arrow")]
+fn decimal_value(value: i128, scale: i32) -> Value {
+    use rust_decimal::Decimal;
+    use std::str::FromStr;
+    let negative = value < 0;
+    let digits = value.abs().to_string();
+    let text = if scale <= 0 {
+        format!("{}{}", if negative { "-" } else { "" }, digits)
+    } else {
+        let scale = scale as usize;
+        let body = if digits.len() <= scale {
+            format!("0.{}{}", "0".repeat(scale - digits.len()), digits)
+        } else {
+            let split = digits.len() - scale;
+            format!("{}.{}", &digits[..split], &digits[split..])
+        };
+        format!("{}{}", if negative { "-" } else { "" }, body)
+    };
+    Decimal::from_str(&text).map(Value::Decimal).unwrap_or(Value::String(text))
+}
+
+#[cfg(not(feature = "arrow"))]
+pub fn from_arrow<T: ?Sized>(_table: &T, _meta: Option<&Value>, _layout: Option<&Value>) -> Result<Value> {
+    Err(Error::FeatureDisabled("Arrow input requires the 'arrow' feature"))
+}
+
+/// Build a payload from a Polars dataframe (feature `polars`).
+#[cfg(feature = "polars")]
+pub fn from_polars(df: &polars::prelude::DataFrame, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
+    let columns = df.columns();
+    let names: Vec<String> = columns.iter().map(|series| series.name().to_string()).collect();
+    let mut records = Vec::with_capacity(df.height());
+    for row_index in 0..df.height() {
+        let mut record = IndexMap::new();
+        for (series, name) in columns.iter().zip(&names) {
+            record.insert(name.clone(), polars_value(series, row_index)?);
+        }
+        records.push(Value::Object(record));
+    }
+    Ok(payload_from_records(records, meta, layout))
+}
+
+#[cfg(feature = "polars")]
+fn polars_value(column: &polars::prelude::Column, row_index: usize) -> Result<Value> {
+    Ok(any_value_to_value(column.get(row_index)?))
+}
+
+#[cfg(feature = "polars")]
+fn any_value_to_value(value: polars::prelude::AnyValue<'_>) -> Value {
+    use polars::prelude::AnyValue;
+    match value {
+        AnyValue::Null => Value::Null,
+        AnyValue::Boolean(value) => Value::Bool(value),
+        AnyValue::Int8(value) => Value::Int(value as i64),
+        AnyValue::Int16(value) => Value::Int(value as i64),
+        AnyValue::Int32(value) => Value::Int(value as i64),
+        AnyValue::Int64(value) => Value::Int(value),
+        AnyValue::UInt8(value) => Value::UInt(value as u64),
+        AnyValue::UInt16(value) => Value::UInt(value as u64),
+        AnyValue::UInt32(value) => Value::UInt(value as u64),
+        AnyValue::UInt64(value) => Value::UInt(value),
+        AnyValue::Float32(value) => clean_value(Value::Float(value as f64)),
+        AnyValue::Float64(value) => clean_value(Value::Float(value)),
+        AnyValue::String(value) => Value::String(value.to_string()),
+        AnyValue::StringOwned(value) => Value::String(value.to_string()),
+        AnyValue::Binary(value) => Value::String(base64::Engine::encode(&base64::engine::general_purpose::STANDARD, value)),
+        AnyValue::Date(days) => date_from_days(days as i64),
+        AnyValue::Datetime(value, unit, _) => polars_timestamp(value, unit),
+        AnyValue::Duration(value, unit) => Value::Int(polars_duration_millis(value, unit)),
+        AnyValue::Time(value) => Value::String(polars_time(value)),
+        AnyValue::List(values) => Value::Array(
+            (0..values.len())
+                .map(|offset| values.get(offset).map(any_value_to_value).unwrap_or(Value::Null))
+                .collect(),
+        ),
+        other => Value::String(format!("{other:?}")),
+    }
+}
+
+#[cfg(feature = "polars")]
+fn polars_timestamp(value: i64, unit: polars::prelude::TimeUnit) -> Value {
+    use polars::prelude::TimeUnit;
+    let (seconds, nanos) = match unit {
+        TimeUnit::Nanoseconds => (value.div_euclid(1_000_000_000), value.rem_euclid(1_000_000_000) as u32),
+        TimeUnit::Microseconds => (value.div_euclid(1_000_000), (value.rem_euclid(1_000_000) * 1000) as u32),
+        TimeUnit::Milliseconds => (value.div_euclid(1000), (value.rem_euclid(1000) * 1_000_000) as u32),
+    };
+    timestamp_from_parts(seconds, nanos)
+}
+
+#[cfg(feature = "polars")]
+fn polars_duration_millis(value: i64, unit: polars::prelude::TimeUnit) -> i64 {
+    use polars::prelude::TimeUnit;
+    match unit {
+        TimeUnit::Nanoseconds => value / 1_000_000,
+        TimeUnit::Microseconds => value / 1000,
+        TimeUnit::Milliseconds => value,
+    }
+}
+
+#[cfg(feature = "polars")]
+fn polars_time(nanos: i64) -> String {
+    let seconds = nanos.div_euclid(1_000_000_000);
+    let nanos = nanos.rem_euclid(1_000_000_000) as u32;
+    let hour = seconds / 3600;
+    let minute = (seconds % 3600) / 60;
+    let second = seconds % 60;
+    format!("{hour:02}:{minute:02}:{second:02}.{:09}", nanos)
+}
+
+#[cfg(not(feature = "polars"))]
+pub fn from_polars<T: ?Sized>(_df: &T, _meta: Option<&Value>, _layout: Option<&Value>) -> Result<Value> {
+    Err(Error::FeatureDisabled("Polars input requires the 'polars' feature"))
+}
+
+/// Build a payload from a SQLite query (feature `sqlite`).
+#[cfg(feature = "sqlite")]
+pub fn from_sqlite(source: impl AsRef<Path>, query: &str, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
+    validate_sql(query, "SQLite")?;
+    let connection = rusqlite::Connection::open(source.as_ref())
+        .map_err(|error| Error::option(format!("Cannot open SQLite database {:?}: {error}", source.as_ref())))?;
+    from_sqlite_connection(&connection, query, meta, layout)
+}
+
+/// Build a payload from an open SQLite connection.
+#[cfg(feature = "sqlite")]
+pub fn from_sqlite_connection(
+    connection: &rusqlite::Connection,
+    query: &str,
+    meta: Option<&Value>,
+    layout: Option<&Value>,
+) -> Result<Value> {
+    validate_sql(query, "SQLite")?;
+    let mut statement = connection.prepare(query)?;
+    let columns: Vec<String> = statement.column_names().map(str::to_string).collect();
+    let mut rows = statement.query([])?;
+    let mut records = Vec::new();
+    while let Some(row) = rows.next()? {
+        let mut record = IndexMap::new();
+        for (index, column) in columns.iter().enumerate() {
+            record.insert(column.clone(), sqlite_value(row.get_ref(index)?));
+        }
+        records.push(Value::Object(record));
+    }
+    Ok(payload_from_records(records, meta, layout))
+}
+
+#[cfg(feature = "sqlite")]
+fn sqlite_value(value: rusqlite::types::ValueRef<'_>) -> Value {
+    use rusqlite::types::ValueRef;
+    match value {
+        ValueRef::Null => Value::Null,
+        ValueRef::Integer(value) => Value::Int(value),
+        ValueRef::Real(value) => clean_value(Value::Float(value)),
+        ValueRef::Text(value) => Value::String(String::from_utf8_lossy(value).into_owned()),
+        ValueRef::Blob(value) => Value::String(base64::Engine::encode(&base64::engine::general_purpose::STANDARD, value)),
+    }
+}
+
+#[cfg(not(feature = "sqlite"))]
+pub fn from_sqlite(_source: impl AsRef<Path>, _query: &str, _meta: Option<&Value>, _layout: Option<&Value>) -> Result<Value> {
+    Err(Error::FeatureDisabled("SQLite input requires the 'sqlite' feature"))
+}
+
+/// Build a payload from a DuckDB database query (feature `duckdb`).
+#[cfg(feature = "duckdb")]
+pub fn from_duckdb(source: impl AsRef<Path>, query: Option<&str>, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
+    let connection = duckdb::Connection::open(source.as_ref())
+        .map_err(|error| Error::option(format!("Cannot open DuckDB database {:?}: {error}", source.as_ref())))?;
+    from_duckdb_connection(&connection, query, meta, layout)
+}
+
+/// Build a payload from an open DuckDB connection.
+#[cfg(feature = "duckdb")]
+pub fn from_duckdb_connection(
+    connection: &duckdb::Connection,
+    query: Option<&str>,
+    meta: Option<&Value>,
+    layout: Option<&Value>,
+) -> Result<Value> {
+    let query = query.ok_or_else(|| Error::option("DuckDB input requires a query when a connection is passed"))?;
+    validate_sql(query, "DuckDB")?;
+    let mut statement = connection.prepare(query)?;
+    let mut rows = statement.query([])?;
+    let columns: Vec<String> = rows
+        .as_ref()
+        .ok_or_else(|| Error::option("DuckDB result has no column metadata"))?
+        .column_names();
+    if columns.is_empty() {
+        return Err(Error::option("DuckDB result has no column metadata"));
+    }
+    let mut records = Vec::new();
+    while let Some(row) = rows.next()? {
+        let mut record = IndexMap::new();
+        for (index, column) in columns.iter().enumerate() {
+            record.insert(column.clone(), duckdb_value(row.get_ref(index)?));
+        }
+        records.push(Value::Object(record));
+    }
+    Ok(payload_from_records(records, meta, layout))
+}
+
+#[cfg(feature = "duckdb")]
+fn duckdb_value(value: duckdb::types::ValueRef<'_>) -> Value {
+    use duckdb::types::ValueRef;
+    use rust_decimal::Decimal;
+    use std::str::FromStr;
+
+    match value {
+        ValueRef::Null => Value::Null,
+        ValueRef::Boolean(value) => Value::Bool(value),
+        ValueRef::TinyInt(value) => Value::Int(value as i64),
+        ValueRef::SmallInt(value) => Value::Int(value as i64),
+        ValueRef::Int(value) => Value::Int(value as i64),
+        ValueRef::BigInt(value) => Value::Int(value),
+        ValueRef::HugeInt(value) => {
+            if let Ok(value) = i64::try_from(value) {
+                Value::Int(value)
+            } else {
+                Value::String(value.to_string())
+            }
+        }
+        ValueRef::UTinyInt(value) => Value::UInt(value as u64),
+        ValueRef::USmallInt(value) => Value::UInt(value as u64),
+        ValueRef::UInt(value) => Value::UInt(value as u64),
+        ValueRef::UBigInt(value) => Value::UInt(value),
+        ValueRef::Float(value) => clean_value(Value::Float(value as f64)),
+        ValueRef::Double(value) => clean_value(Value::Float(value)),
+        ValueRef::Decimal(value) => Decimal::from_str(&decimal_text(&value))
+            .map(Value::Decimal)
+            .unwrap_or_else(|_| Value::String(decimal_text(&value))),
+        ValueRef::Text(value) => Value::String(String::from_utf8_lossy(value).into_owned()),
+        ValueRef::Blob(value) => Value::String(base64::Engine::encode(&base64::engine::general_purpose::STANDARD, value)),
+        ValueRef::Date32(days) => chrono::NaiveDate::from_ymd_opt(1970, 1, 1)
+            .and_then(|epoch| epoch.checked_add_signed(chrono::Duration::days(days as i64)))
+            .map(Value::Date)
+            .unwrap_or(Value::Null),
+        ValueRef::Timestamp(unit, value) => timestamp_value(value, unit).map(Value::DateTime).unwrap_or(Value::Null),
+        other => Value::String(format!("{other:?}")),
+    }
+}
+
+#[cfg(feature = "duckdb")]
+fn decimal_text(value: &duckdb::types::Decimal) -> String {
+    // DuckDB exposes `Decimal { width, scale, value }`; render the scaled
+    // integer without losing precision.
+    let scale = value.scale() as i32;
+    let digits = value.value().abs().to_string();
+    let sign = if value.value() < 0 { "-" } else { "" };
+    if scale <= 0 {
+        return format!("{sign}{digits}");
+    }
+    let scale = scale as usize;
+    if digits.len() <= scale {
+        format!("{sign}0.{}{}", "0".repeat(scale - digits.len()), digits)
+    } else {
+        let split = digits.len() - scale;
+        format!("{sign}{}.{}", &digits[..split], &digits[split..])
+    }
+}
+
+#[cfg(feature = "duckdb")]
+fn timestamp_value(value: i64, unit: duckdb::types::TimeUnit) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    use chrono::{TimeZone, Utc};
+    let (seconds, nanos) = match unit {
+        duckdb::types::TimeUnit::Second => (value, 0),
+        duckdb::types::TimeUnit::Millisecond => (value.div_euclid(1000), (value.rem_euclid(1000) * 1_000_000) as u32),
+        duckdb::types::TimeUnit::Microsecond => (value.div_euclid(1_000_000), (value.rem_euclid(1_000_000) * 1000) as u32),
+        duckdb::types::TimeUnit::Nanosecond => (value.div_euclid(1_000_000_000), value.rem_euclid(1_000_000_000) as u32),
+    };
+    let value = Utc.timestamp_opt(seconds, nanos).single()?;
+    let offset = chrono::FixedOffset::east_opt(0)?;
+    Some(value.with_timezone(&offset))
+}
+
+#[cfg(not(feature = "duckdb"))]
+pub fn from_duckdb(_source: impl AsRef<Path>, _query: Option<&str>, _meta: Option<&Value>, _layout: Option<&Value>) -> Result<Value> {
+    Err(Error::FeatureDisabled("DuckDB input requires the 'duckdb' feature"))
+}
+
+#[cfg(any(feature = "sqlite", feature = "duckdb"))]
+fn validate_sql(query: &str, backend: &str) -> Result<()> {
+    if query.trim().is_empty() {
+        return Err(Error::option(format!("Invalid {backend} query (expected a non-empty SQL string)")));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn csv_coerces_light_types() {
+        let payload = from_csv_str("product,total,active\nPen,10.5,true\nPencil,2,\n", None, None, ',').unwrap();
+        assert_eq!(
+            payload.to_json(),
+            json!({"data": [
+                {"product": "Pen", "total": 10.5, "active": true},
+                {"product": "Pencil", "total": 2, "active": ""}
+            ]})
+        );
+    }
+
+    fn from_csv_str(text: &str, meta: Option<&Value>, layout: Option<&Value>, delimiter: char) -> Result<Value> {
+        from_csv_reader(std::io::Cursor::new(text.as_bytes()), meta, layout, delimiter)
+    }
+
+    #[test]
+    fn json_list_dict_and_errors() {
+        assert_eq!(
+            from_json_str("[{\"a\": 1}]", None, None).unwrap().to_json(),
+            json!({"data": [{"a": 1}]})
+        );
+        assert_eq!(
+            from_json_str("{\"meta\": {\"title\": \"A\"}, \"data\": []}", None, None)
+                .unwrap()
+                .to_json(),
+            json!({"meta": {"title": "A"}, "data": []})
+        );
+        assert!(from_json_str("42", None, None).is_err());
+    }
+
+    #[test]
+    fn jsonl_valid_lines_and_errors() {
+        assert_eq!(
+            from_jsonl_str("{\"a\": 1}\n\n{\"b\": 2}\n", None, None).unwrap().to_json(),
+            json!({"data": [{"a": 1}, {"b": 2}]})
+        );
+        let error = from_jsonl_str("{\"a\": 1}\n{invalid}\n", None, None).unwrap_err();
+        assert!(error.to_string().contains("line 2"));
+        let error = from_jsonl_str("[1, 2]\n", None, None).unwrap_err();
+        assert!(error.to_string().contains("line 1"));
+    }
+
+    #[test]
+    fn schema_shape() {
+        let schema = payload_schema();
+        assert_eq!(schema["title"], "ReportPayload");
+        assert!(schema["$defs"].get("MetaInfo").is_some());
+        assert!(schema["properties"].get("meta").is_some());
+        assert!(schema["properties"].get("data").is_some());
+    }
+
+    #[test]
+    fn from_rows_validates_width() {
+        let rows = vec![vec![Value::Int(1), Value::Int(2)]];
+        assert!(from_rows(&["a".to_string()], &rows, None, None).is_err());
+    }
+
+    #[cfg(feature = "arrow")]
+    #[test]
+    fn arrow_batch_preserves_native_types() {
+        use arrow::array::{Date32Array, Decimal128Array, Int64Array, StringArray, TimestampMillisecondArray};
+        use arrow::datatypes::{DataType, Field, Schema, TimeUnit};
+        use std::sync::Arc;
+
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("name", DataType::Utf8, false),
+            Field::new("total", DataType::Int64, true),
+            Field::new("amount", DataType::Decimal128(10, 2), true),
+            Field::new("day", DataType::Date32, true),
+            Field::new("at", DataType::Timestamp(TimeUnit::Millisecond, None), true),
+        ]));
+        let amount = Decimal128Array::from(vec![Some(1050i128), None])
+            .with_precision_and_scale(10, 2)
+            .unwrap();
+        let batch = arrow::record_batch::RecordBatch::try_new(
+            schema,
+            vec![
+                Arc::new(StringArray::from(vec!["A", "B"])),
+                Arc::new(Int64Array::from(vec![Some(10), None])),
+                Arc::new(amount),
+                Arc::new(Date32Array::from(vec![Some(0), None])),
+                Arc::new(TimestampMillisecondArray::from(vec![Some(0), None])),
+            ],
+        )
+        .unwrap();
+        let payload = from_arrow_batch(&batch, None, None).unwrap();
+        assert_eq!(
+            payload.to_json(),
+            json!({"data": [
+                {
+                    "name": "A",
+                    "total": 10,
+                    "amount": "10.50",
+                    "day": "1970-01-01",
+                    "at": "1970-01-01T00:00:00+00:00"
+                },
+                {"name": "B", "total": null, "amount": null, "day": null, "at": null}
+            ]})
+        );
+    }
+
+    #[cfg(feature = "polars")]
+    #[test]
+    fn polars_dataframe_builds_payload() {
+        use polars::prelude::*;
+        let dataframe = df!(
+            "name" => &["A", "B"],
+            "total" => &[Some(10i64), None],
+            "ratio" => &[Some(1.5f64), None]
+        )
+        .unwrap();
+        let payload = from_polars(&dataframe, None, None).unwrap();
+        assert_eq!(
+            payload.to_json(),
+            json!({"data": [
+                {"name": "A", "total": 10, "ratio": 1.5},
+                {"name": "B", "total": null, "ratio": null}
+            ]})
+        );
+    }
+
+    #[cfg(feature = "duckdb")]
+    #[test]
+    fn duckdb_connection_builds_payload() {
+        let connection = duckdb::Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE sales (name VARCHAR, total DECIMAL(10,2), sold_on DATE);\
+                 INSERT INTO sales VALUES ('A', 10.50, DATE '2024-01-02'), ('B', NULL, NULL);",
+            )
+            .unwrap();
+        let payload = from_duckdb_connection(
+            &connection,
+            Some("SELECT name, total, sold_on FROM sales ORDER BY name"),
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            payload.to_json(),
+            json!({"data": [
+                {"name": "A", "total": "10.50", "sold_on": "2024-01-02"},
+                {"name": "B", "total": null, "sold_on": null}
+            ]})
+        );
+        assert!(from_duckdb_connection(&connection, None, None, None).is_err());
+    }
+
+    #[cfg(feature = "sqlite")]
+    #[test]
+    fn sqlite_connection_builds_payload() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE sales (name TEXT, total REAL);\
+                 INSERT INTO sales VALUES ('A', 10.5), ('B', NULL);",
+            )
+            .unwrap();
+        let payload = from_sqlite_connection(&connection, "SELECT name, total FROM sales ORDER BY name", None, None).unwrap();
+        assert_eq!(
+            payload.to_json(),
+            json!({"data": [
+                {"name": "A", "total": 10.5},
+                {"name": "B", "total": null}
+            ]})
+        );
+        assert!(from_sqlite_connection(&connection, "  ", None, None).is_err());
+    }
+}
