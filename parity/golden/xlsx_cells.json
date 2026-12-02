@@ -1,0 +1,347 @@
+{
+  "payload": {
+    "meta": {
+      "title": "Cells",
+      "locale": "en-US",
+      "currency": "USD",
+      "printed_at": "2024-06-03 09:00",
+      "source_note": "Source: ERP."
+    },
+    "layout": {
+      "name": {
+        "label": "Name",
+        "format_mask": "str",
+        "alignment": "left"
+      },
+      "amount": {
+        "label": "Amount",
+        "format_mask": "currency",
+        "alignment": "right",
+        "aggregate": "sum",
+        "footnote": "Audited."
+      },
+      "status": {
+        "label": "Status",
+        "format_mask": "str",
+        "alignment": "left"
+      },
+      "score": {
+        "label": "Score",
+        "format_mask": "float",
+        "alignment": "right",
+        "data_bar": true,
+        "color_scale": {
+          "min": "#000000",
+          "max": "#FFFFFF"
+        }
+      }
+    },
+    "data": [
+      {
+        "name": "Alpha",
+        "amount": 1200.5,
+        "status": "ok",
+        "score": 0
+      },
+      {
+        "name": "Beta",
+        "amount": -50,
+        "status": "late",
+        "score": 10
+      }
+    ]
+  },
+  "sheets": [
+    "data",
+    "Summary",
+    "Notes"
+  ],
+  "cells": [
+    {
+      "sheet": "data",
+      "ref": "A1",
+      "value": "Cells",
+      "number_format": "General",
+      "bold": true,
+      "italic": false,
+      "font_color": null,
+      "fill": null,
+      "border_top": null
+    },
+    {
+      "sheet": "data",
+      "ref": "A2",
+      "value": "Name",
+      "number_format": "General",
+      "bold": true,
+      "italic": false,
+      "font_color": "FFFFFFFF",
+      "fill": "FF0A2F46",
+      "border_top": null
+    },
+    {
+      "sheet": "data",
+      "ref": "B2",
+      "value": "Amount [*]",
+      "number_format": "General",
+      "bold": true,
+      "italic": false,
+      "font_color": "FFFFFFFF",
+      "fill": "FF0A2F46",
+      "border_top": null
+    },
+    {
+      "sheet": "data",
+      "ref": "C2",
+      "value": "Status",
+      "number_format": "General",
+      "bold": true,
+      "italic": false,
+      "font_color": "FFFFFFFF",
+      "fill": "FF0A2F46",
+      "border_top": null
+    },
+    {
+      "sheet": "data",
+      "ref": "D2",
+      "value": "Score",
+      "number_format": "General",
+      "bold": true,
+      "italic": false,
+      "font_color": "FFFFFFFF",
+      "fill": "FF0A2F46",
+      "border_top": null
+    },
+    {
+      "sheet": "data",
+      "ref": "A3",
+      "value": "Alpha",
+      "number_format": "General",
+      "bold": false,
+      "italic": false,
+      "font_color": null,
+      "fill": null,
+      "border_top": null
+    },
+    {
+      "sheet": "data",
+      "ref": "B3",
+      "value": 1200.5,
+      "number_format": "\"$\"#,##0.00",
+      "bold": false,
+      "italic": false,
+      "font_color": null,
+      "fill": null,
+      "border_top": null
+    },
+    {
+      "sheet": "data",
+      "ref": "C3",
+      "value": "ok",
+      "number_format": "General",
+      "bold": false,
+      "italic": false,
+      "font_color": null,
+      "fill": null,
+      "border_top": null
+    },
+    {
+      "sheet": "data",
+      "ref": "D3",
+      "value": 0,
+      "number_format": "#,##0.00",
+      "bold": false,
+      "italic": false,
+      "font_color": null,
+      "fill": "FF000000",
+      "border_top": null
+    },
+    {
+      "sheet": "data",
+      "ref": "A4",
+      "value": "Beta",
+      "number_format": "General",
+      "bold": false,
+      "italic": false,
+      "font_color": null,
+      "fill": null,
+      "border_top": null
+    },
+    {
+      "sheet": "data",
+      "ref": "B4",
+      "value": -50,
+      "number_format": "\"$\"#,##0.00",
+      "bold": false,
+      "italic": false,
+      "font_color": null,
+      "fill": null,
+      "border_top": null
+    },
+    {
+      "sheet": "data",
+      "ref": "C4",
+      "value": "late",
+      "number_format": "General",
+      "bold": false,
+      "italic": false,
+      "font_color": null,
+      "fill": null,
+      "border_top": null
+    },
+    {
+      "sheet": "data",
+      "ref": "D4",
+      "value": 10,
+      "number_format": "#,##0.00",
+      "bold": false,
+      "italic": false,
+      "font_color": null,
+      "fill": "FFFFFFFF",
+      "border_top": null
+    },
+    {
+      "sheet": "Summary",
+      "ref": "A1",
+      "value": "Cells",
+      "number_format": "General",
+      "bold": true,
+      "italic": false,
+      "font_color": null,
+      "fill": null,
+      "border_top": null
+    },
+    {
+      "sheet": "Summary",
+      "ref": "A2",
+      "value": "Item",
+      "number_format": "General",
+      "bold": true,
+      "italic": false,
+      "font_color": "FFFFFFFF",
+      "fill": "FF0A2F46",
+      "border_top": null
+    },
+    {
+      "sheet": "Summary",
+      "ref": "B2",
+      "value": "Value",
+      "number_format": "General",
+      "bold": true,
+      "italic": false,
+      "font_color": "FFFFFFFF",
+      "fill": "FF0A2F46",
+      "border_top": null
+    },
+    {
+      "sheet": "Summary",
+      "ref": "A3",
+      "value": "Amount",
+      "number_format": "General",
+      "bold": false,
+      "italic": false,
+      "font_color": null,
+      "fill": null,
+      "border_top": null
+    },
+    {
+      "sheet": "Summary",
+      "ref": "B3",
+      "value": 1150.5,
+      "number_format": "\"$\"#,##0.00",
+      "bold": false,
+      "italic": false,
+      "font_color": null,
+      "fill": null,
+      "border_top": null
+    },
+    {
+      "sheet": "Notes",
+      "ref": "A1",
+      "value": "Table",
+      "number_format": "General",
+      "bold": true,
+      "italic": false,
+      "font_color": "FFFFFFFF",
+      "fill": "FF0A2F46",
+      "border_top": null
+    },
+    {
+      "sheet": "Notes",
+      "ref": "B1",
+      "value": "Ref",
+      "number_format": "General",
+      "bold": true,
+      "italic": false,
+      "font_color": "FFFFFFFF",
+      "fill": "FF0A2F46",
+      "border_top": null
+    },
+    {
+      "sheet": "Notes",
+      "ref": "C1",
+      "value": "Note",
+      "number_format": "General",
+      "bold": true,
+      "italic": false,
+      "font_color": "FFFFFFFF",
+      "fill": "FF0A2F46",
+      "border_top": null
+    },
+    {
+      "sheet": "Notes",
+      "ref": "B2",
+      "value": "source",
+      "number_format": "General",
+      "bold": false,
+      "italic": false,
+      "font_color": null,
+      "fill": null,
+      "border_top": null
+    },
+    {
+      "sheet": "Notes",
+      "ref": "C2",
+      "value": "Source: ERP.",
+      "number_format": "General",
+      "bold": false,
+      "italic": false,
+      "font_color": null,
+      "fill": null,
+      "border_top": null
+    },
+    {
+      "sheet": "Notes",
+      "ref": "A3",
+      "value": "data",
+      "number_format": "General",
+      "bold": false,
+      "italic": false,
+      "font_color": null,
+      "fill": null,
+      "border_top": null
+    },
+    {
+      "sheet": "Notes",
+      "ref": "B3",
+      "value": "*",
+      "number_format": "General",
+      "bold": false,
+      "italic": false,
+      "font_color": null,
+      "fill": null,
+      "border_top": null
+    },
+    {
+      "sheet": "Notes",
+      "ref": "C3",
+      "value": "Audited.",
+      "number_format": "General",
+      "bold": false,
+      "italic": false,
+      "font_color": null,
+      "fill": null,
+      "border_top": null
+    }
+  ]
+}

@@ -290,4 +290,30 @@ mod tests {
         let html = render_report_html(&dataset, &layout, &meta, "custom.jinja", Some(dir.path()), false).unwrap();
         assert!(html.contains("CUSTOM:Hi"));
     }
+
+    #[test]
+    fn escapes_untrusted_values() {
+        let payload = value(json!({
+            "meta": {"title": "<b>T</b>"},
+            "data": [{"a": "<script>alert(1)</script><img src=x onerror=alert(2)>"}]
+        }));
+        let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
+        assert!(!html.contains("<script>alert(1)</script>"));
+        assert!(!html.contains("<img src=x"));
+        assert!(html.contains("&lt;script&gt;"));
+        assert!(html.contains("&lt;img"));
+    }
+
+    #[test]
+    fn template_injection_is_blocked() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("evil.jinja"),
+            "{{ ().__class__.__bases__ }}|{{ [].__class__ }}|{{ meta.title }}",
+        )
+        .unwrap();
+        let payload = value(json!({"meta": {"title": "T"}, "data": []}));
+        let error = crate::api::render_html(&payload, Some(dir.path()), "evil.jinja", false, None).unwrap_err();
+        assert!(error.to_string().contains("blocked"), "{error}");
+    }
 }

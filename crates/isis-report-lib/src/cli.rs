@@ -628,4 +628,99 @@ mod tests {
         assert!(limits_from_args(true, Some(1), None).is_err());
         assert!(limits_from_args(true, None, None).unwrap().unwrap().is_empty());
     }
+
+    #[test]
+    fn generate_and_render_end_to_end() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(
+            &input,
+            r#"{"meta":{"title":"CLI Report","locale":"en-US"},"data":[{"name":"A","total":10.5}]}"#,
+        )
+        .unwrap();
+
+        let csv = directory.path().join("report.csv");
+        let status = run_with_args(&[
+            "isis-report",
+            "generate",
+            input.to_str().unwrap(),
+            "--format",
+            "csv",
+            "--output",
+            csv.to_str().unwrap(),
+        ]);
+        assert_eq!(status, 0);
+        let text = std::fs::read_to_string(&csv).unwrap();
+        assert!(text.contains("CLI Report"));
+        assert!(text.contains("A,10.5"));
+
+        let html = directory.path().join("report.html");
+        let status = run_with_args(&[
+            "isis-report",
+            "render",
+            input.to_str().unwrap(),
+            "--format",
+            "html",
+            "--output",
+            html.to_str().unwrap(),
+        ]);
+        assert_eq!(status, 0);
+        let text = std::fs::read_to_string(&html).unwrap();
+        assert!(text.contains("CLI Report"));
+        assert!(text.contains("10.5"));
+    }
+
+    #[test]
+    fn debug_dir_requires_pdf_output() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(&input, r#"{"meta":{"title":"CLI"},"data":[]}"#).unwrap();
+        let status = run_with_args(&[
+            "isis-report",
+            "generate",
+            input.to_str().unwrap(),
+            "--format",
+            "csv",
+            "--debug-dir",
+            directory.path().join("debug").to_str().unwrap(),
+        ]);
+        assert_eq!(status, 2);
+    }
+
+    #[cfg(feature = "sign")]
+    #[test]
+    fn keygen_sign_and_verify_roundtrip() {
+        let directory = tempfile::tempdir().unwrap();
+        let key = directory.path().join("key.bin");
+        assert_eq!(
+            run_with_args(&["isis-report", "keygen", "--kind", "hmac", "--output", key.to_str().unwrap()]),
+            0
+        );
+        let pdf = directory.path().join("input.pdf");
+        std::fs::write(&pdf, b"%PDF-1.4\ntrailer\n%%EOF\n").unwrap();
+        let signed = directory.path().join("signed.pdf");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "sign",
+                pdf.to_str().unwrap(),
+                "--key-file",
+                key.to_str().unwrap(),
+                "--output",
+                signed.to_str().unwrap()
+            ]),
+            0
+        );
+        assert!(signed.exists());
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "verify",
+                signed.to_str().unwrap(),
+                "--key-file",
+                key.to_str().unwrap()
+            ]),
+            0
+        );
+    }
 }

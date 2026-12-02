@@ -823,6 +823,48 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires a local Chromium/Chrome installation"]
+    async fn pdf_page_format_is_applied() {
+        let options = PdfOptions {
+            format: PageFormat::Letter,
+            ..PdfOptions::default()
+        };
+        let pdf = render_html_to_pdf("<html><body><p>Letter</p></body></html>", &options)
+            .await
+            .unwrap();
+        let document = lopdf::Document::load_mem(&pdf).unwrap();
+        let pages = document.get_pages();
+        assert_eq!(pages.len(), 1);
+        let page_id = *pages.values().next().unwrap();
+        let page = document.get_object(page_id).unwrap().as_dict().unwrap();
+        let media_box = page.get(b"MediaBox").unwrap().as_array().unwrap();
+        let width = media_box[2].as_float().unwrap();
+        let height = media_box[3].as_float().unwrap();
+        assert!((width - 612.0).abs() < 2.0, "width={width}");
+        assert!((height - 792.0).abs() < 2.0, "height={height}");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a local Chromium/Chrome installation"]
+    async fn debug_dir_writes_html_png_and_trace() {
+        let directory = tempfile::tempdir().unwrap();
+        let options = PdfOptions {
+            debug_dir: Some(directory.path().to_path_buf()),
+            ..PdfOptions::default()
+        };
+        let pdf = render_html_to_pdf("<html><body><p>debug artifact</p></body></html>", &options)
+            .await
+            .unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        let html = std::fs::read_to_string(directory.path().join("report.html")).unwrap();
+        assert!(html.contains("debug artifact"));
+        let png = std::fs::read(directory.path().join("report.png")).unwrap();
+        assert!(png.starts_with(b"\x89PNG"));
+        let trace = std::fs::read_to_string(directory.path().join("trace.json")).unwrap();
+        assert!(trace.trim_start().starts_with('['));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a local Chromium/Chrome installation"]
     async fn network_allowlist_blocks_and_allows() {
         use std::io::{Read, Write};
         use std::net::TcpListener;
