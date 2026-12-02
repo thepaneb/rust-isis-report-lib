@@ -326,7 +326,7 @@ pub fn arender_text(payload: &Value, sanitize: bool, limits: Option<Limits>) -> 
 
 /// Python-compatible alias.
 pub async fn agenerate_pdf_from_toon(text: &str, limits: Option<Limits>) -> Result<Vec<u8>> {
-    generate_pdf_from_toon(text, limits)
+    generate_pdf_async(&parse_toon(text)?, limits).await
 }
 
 /// Python-compatible alias.

@@ -181,6 +181,13 @@ impl PdfOptions {
                 ));
             }
         }
+        if let PageFormat::Custom { width, height } = &self.format {
+            if css_inches(width).filter(|value| *value > 0.0).is_none() || css_inches(height).filter(|value| *value > 0.0).is_none() {
+                return Err(PdfError::Message(
+                    "Invalid custom PDF page size (expected positive CSS lengths)".to_string(),
+                ));
+            }
+        }
         if let Some(scale) = self.scale {
             if !(0.1..=2.0).contains(&scale) {
                 return Err(PdfError::Message(

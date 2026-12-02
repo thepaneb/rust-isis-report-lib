@@ -425,7 +425,7 @@ fn timestamp_from_parts(seconds: i64, nanos: u32) -> Value {
     }
 }
 
-#[cfg(feature = "arrow")]
+#[cfg(any(feature = "arrow", feature = "polars"))]
 fn decimal_value(value: i128, scale: i32) -> Value {
     use rust_decimal::Decimal;
     use std::str::FromStr;
@@ -482,6 +482,12 @@ fn any_value_to_value(value: polars::prelude::AnyValue<'_>) -> Value {
         AnyValue::Int16(value) => Value::Int(value as i64),
         AnyValue::Int32(value) => Value::Int(value as i64),
         AnyValue::Int64(value) => Value::Int(value),
+        AnyValue::Int128(value) => i64::try_from(value)
+            .map(Value::Int)
+            .unwrap_or_else(|_| Value::String(value.to_string())),
+        AnyValue::UInt128(value) => u64::try_from(value)
+            .map(Value::UInt)
+            .unwrap_or_else(|_| Value::String(value.to_string())),
         AnyValue::UInt8(value) => Value::UInt(value as u64),
         AnyValue::UInt16(value) => Value::UInt(value as u64),
         AnyValue::UInt32(value) => Value::UInt(value as u64),
@@ -500,6 +506,7 @@ fn any_value_to_value(value: polars::prelude::AnyValue<'_>) -> Value {
                 .map(|offset| values.get(offset).map(any_value_to_value).unwrap_or(Value::Null))
                 .collect(),
         ),
+        AnyValue::Decimal(value, _, scale) => decimal_value(value, scale as i32),
         other => Value::String(format!("{other:?}")),
     }
 }
