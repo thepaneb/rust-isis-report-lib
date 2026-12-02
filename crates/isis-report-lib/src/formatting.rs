@@ -287,6 +287,7 @@ fn currency_symbol(code: &str, language: &str, region: &str) -> String {
 ///
 /// Babel (the Python reference) exposes the locale's currency symbol, which for
 /// Arabic currencies carries a trailing right-to-left mark.
+#[cfg(feature = "xlsx")]
 pub(crate) fn xlsx_currency_symbol(code: &str, locale: &str) -> String {
     let normalized = match normalize_locale(locale) {
         Ok(value) => value,
@@ -959,6 +960,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "xlsx")]
     #[test]
     fn xlsx_currency_symbol_matches_babel() {
         assert_eq!(xlsx_currency_symbol("EGP", "ar-EG"), "ج.م.\u{200f}");
