@@ -303,62 +303,108 @@ fn parse_cells(xml: &str, shared: &[String], styles: &XlsxStyles) -> Vec<ParsedC
 #[cfg(feature = "xlsx")]
 #[test]
 fn xlsx_cells_match_python_semantics() {
-    let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../parity/golden/xlsx_cells.json")).unwrap();
-    let payload = Value::from_json(fixture["payload"].clone());
-    let bytes = generate_xlsx(&payload, None).unwrap();
+    let fixtures: serde_json::Value = serde_json::from_str(include_str!("../../../parity/golden/xlsx_cells.json")).unwrap();
+    let fixtures = fixtures.as_object().expect("fixture map");
+    assert!(!fixtures.is_empty());
+    for (name, fixture) in fixtures {
+        let payload = Value::from_json(fixture["payload"].clone());
+        let bytes = generate_xlsx(&payload, None).unwrap();
 
-    let styles = parse_styles(&zip_text(&bytes, "xl/styles.xml"));
-    let shared = xlsx_shared_strings(&zip_text(&bytes, "xl/sharedStrings.xml"));
-    let sheets = xlsx_sheet_paths(&bytes);
-    let expected_sheets: Vec<String> = fixture["sheets"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|value| value.as_str().unwrap().to_string())
-        .collect();
-    let actual_sheets: Vec<String> = sheets.iter().map(|(name, _)| name.clone()).collect();
-    assert_eq!(actual_sheets, expected_sheets);
+        let styles = parse_styles(&zip_text(&bytes, "xl/styles.xml"));
+        let shared = xlsx_shared_strings(&zip_text(&bytes, "xl/sharedStrings.xml"));
+        let sheets = xlsx_sheet_paths(&bytes);
+        let expected_sheets: Vec<String> = fixture["sheets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_str().unwrap().to_string())
+            .collect();
+        let actual_sheets: Vec<String> = sheets.iter().map(|(name, _)| name.clone()).collect();
+        assert_eq!(actual_sheets, expected_sheets, "{name}: sheets");
 
-    let mut actual = std::collections::HashMap::new();
-    for (name, path) in &sheets {
-        for cell in parse_cells(&zip_text(&bytes, path), &shared, &styles) {
-            actual.insert((name.clone(), cell.0.clone()), cell);
+        let mut actual = std::collections::HashMap::new();
+        for (sheet, path) in &sheets {
+            for cell in parse_cells(&zip_text(&bytes, path), &shared, &styles) {
+                actual.insert((sheet.clone(), cell.0.clone()), cell);
+            }
+        }
+
+        for expected in fixture["cells"].as_array().unwrap() {
+            let sheet = expected["sheet"].as_str().unwrap();
+            let reference = expected["ref"].as_str().unwrap();
+            let Some((_, value, number_format, bold, italic, font_color, fill, border_top)) =
+                actual.get(&(sheet.to_string(), reference.to_string()))
+            else {
+                panic!("{name}: missing cell {sheet}!{reference}");
+            };
+            let expected_value = &expected["value"];
+            let values_equal = match (value, expected_value) {
+                (serde_json::Value::Number(left), serde_json::Value::Number(right)) => {
+                    (left.as_f64().unwrap_or_default() - right.as_f64().unwrap_or_default()).abs() < 1e-9
+                }
+                _ => value == expected_value,
+            };
+            assert!(
+                values_equal,
+                "{name}: value differs at {sheet}!{reference}: {value} != {expected_value}"
+            );
+            assert_eq!(
+                number_format,
+                expected["number_format"].as_str().unwrap(),
+                "{name}: number_format at {sheet}!{reference}"
+            );
+            assert_eq!(*bold, expected["bold"].as_bool().unwrap(), "{name}: bold at {sheet}!{reference}");
+            assert_eq!(
+                *italic,
+                expected["italic"].as_bool().unwrap(),
+                "{name}: italic at {sheet}!{reference}"
+            );
+            assert_eq!(
+                font_color.as_deref(),
+                expected["font_color"].as_str(),
+                "{name}: font_color at {sheet}!{reference}"
+            );
+            assert_eq!(fill.as_deref(), expected["fill"].as_str(), "{name}: fill at {sheet}!{reference}");
+            assert_eq!(
+                border_top.as_deref(),
+                expected["border_top"].as_str(),
+                "{name}: border_top at {sheet}!{reference}"
+            );
         }
     }
+}
 
-    for expected in fixture["cells"].as_array().unwrap() {
-        let sheet = expected["sheet"].as_str().unwrap();
-        let reference = expected["ref"].as_str().unwrap();
-        let Some((_, value, number_format, bold, italic, font_color, fill, border_top)) =
-            actual.get(&(sheet.to_string(), reference.to_string()))
-        else {
-            panic!("missing cell {sheet}!{reference}");
-        };
-        let expected_value = &expected["value"];
-        let values_equal = match (value, expected_value) {
-            (serde_json::Value::Number(left), serde_json::Value::Number(right)) => {
-                (left.as_f64().unwrap_or_default() - right.as_f64().unwrap_or_default()).abs() < 1e-9
-            }
-            _ => value == expected_value,
-        };
-        assert!(values_equal, "value differs at {sheet}!{reference}: {value} != {expected_value}");
-        assert_eq!(
-            number_format,
-            expected["number_format"].as_str().unwrap(),
-            "number_format at {sheet}!{reference}"
-        );
-        assert_eq!(*bold, expected["bold"].as_bool().unwrap(), "bold at {sheet}!{reference}");
-        assert_eq!(*italic, expected["italic"].as_bool().unwrap(), "italic at {sheet}!{reference}");
-        assert_eq!(
-            font_color.as_deref(),
-            expected["font_color"].as_str(),
-            "font_color at {sheet}!{reference}"
-        );
-        assert_eq!(fill.as_deref(), expected["fill"].as_str(), "fill at {sheet}!{reference}");
-        assert_eq!(
-            border_top.as_deref(),
-            expected["border_top"].as_str(),
-            "border_top at {sheet}!{reference}"
+#[cfg(feature = "xlsx")]
+#[test]
+fn xlsx_print_setup_matches_python() {
+    let cases = [
+        ("simple", "orders", "A4", "A3:D3", "orders!$3:$3"),
+        ("formatting", "data", "A3", "A2:D2", "data!$2:$2"),
+    ];
+    for (name, sheet_name, freeze, filter, print_titles) in cases {
+        let fixture = fixture(name);
+        let payload = Value::from_json(fixture["payload"].clone());
+        let bytes = generate_xlsx(&payload, None).unwrap();
+        let sheets = xlsx_sheet_paths(&bytes);
+        let (_, path) = sheets.iter().find(|(name, _)| name == sheet_name).unwrap();
+        let xml = zip_text(&bytes, path);
+        let document = roxmltree::Document::parse(&xml).unwrap();
+        let pane = document
+            .descendants()
+            .find(|node| node.has_tag_name("pane"))
+            .unwrap_or_else(|| panic!("{name}: missing frozen pane"));
+        assert_eq!(pane.attribute("state"), Some("frozen"), "{name}: pane state");
+        assert_eq!(pane.attribute("topLeftCell"), Some(freeze), "{name}: freeze cell");
+        let autofilter = document
+            .descendants()
+            .find(|node| node.has_tag_name("autoFilter"))
+            .unwrap_or_else(|| panic!("{name}: missing auto filter"));
+        assert_eq!(autofilter.attribute("ref"), Some(filter), "{name}: auto filter");
+
+        let workbook = zip_text(&bytes, "xl/workbook.xml");
+        assert!(
+            workbook.contains(print_titles),
+            "{name}: missing print titles {print_titles}: {workbook}"
         );
     }
 }

@@ -201,6 +201,39 @@ fn currency_decimals(code: &str) -> usize {
 
 fn currency_symbol(code: &str, language: &str, region: &str) -> String {
     let code = code.to_ascii_uppercase();
+    if matches!((language, region), ("en", "US") | ("pt", "BR")) {
+        let symbol = match code.as_str() {
+            "USD" if language == "pt" => "US$",
+            "USD" => "$",
+            "EUR" => "€",
+            "BRL" => "R$",
+            "GBP" => "£",
+            "JPY" if language == "pt" => "JP¥",
+            "JPY" => "¥",
+            "CNY" => "CN¥",
+            "INR" => "₹",
+            "CAD" => "CA$",
+            "AUD" if language == "pt" => "AU$",
+            "AUD" => "A$",
+            "CHF" => "CHF",
+            "MXN" => "MX$",
+            "KRW" => "₩",
+            "ILS" => "₪",
+            "NZD" => "NZ$",
+            "HKD" => "HK$",
+            "TWD" => "NT$",
+            "THB" if language == "pt" => "฿",
+            "THB" => "THB",
+            "PHP" if language == "pt" => "PHP",
+            "PHP" => "₱",
+            "VND" => "₫",
+            // Babel renders these currencies as ISO codes in en-US and pt-BR.
+            "RUB" | "EGP" | "SAR" | "AED" | "ARS" | "CLP" | "COP" | "TRY" | "ZAR" | "SEK" | "NOK" | "DKK" | "PLN" | "CZK" | "HUF"
+            | "RON" | "SGD" | "IDR" | "MYR" | "NGN" | "KES" => code.as_str(),
+            other => other,
+        };
+        return symbol.to_string();
+    }
     match (language, region, code.as_str()) {
         ("pt", "BR", "USD") => "US$".to_string(),
         ("pt", "BR", "EUR") => "€".to_string(),
@@ -226,8 +259,8 @@ fn currency_symbol(code: &str, language: &str, region: &str) -> String {
         (_, _, "CLP") => "CLP".to_string(),
         (_, _, "COP") => "COL$".to_string(),
         (_, _, "KRW") => "₩".to_string(),
-        (_, _, "SAR") => "ر.س".to_string(),
-        (_, _, "AED") => "د.إ".to_string(),
+        (_, _, "SAR") => "ر.س.".to_string(),
+        (_, _, "AED") => "د.إ.".to_string(),
         (_, _, "TRY") => "₺".to_string(),
         (_, _, "ZAR") => "R".to_string(),
         (_, _, "SEK") | (_, _, "NOK") | (_, _, "DKK") => "kr".to_string(),
@@ -248,6 +281,31 @@ fn currency_symbol(code: &str, language: &str, region: &str) -> String {
         (_, _, "KES") => "KSh".to_string(),
         (_, _, other) => other.to_string(),
     }
+}
+
+/// Currency symbol used inside native spreadsheet number formats.
+///
+/// Babel (the Python reference) exposes the locale's currency symbol, which for
+/// Arabic currencies carries a trailing right-to-left mark.
+pub(crate) fn xlsx_currency_symbol(code: &str, locale: &str) -> String {
+    let normalized = match normalize_locale(locale) {
+        Ok(value) => value,
+        Err(_) => return "$".to_string(),
+    };
+    let (language, region) = match locale_parts(&normalized) {
+        Ok(value) => value,
+        Err(_) => return "$".to_string(),
+    };
+    let code = if code.is_empty() {
+        default_currency(&normalized).unwrap_or_else(|_| "USD".to_string())
+    } else {
+        code.to_ascii_uppercase()
+    };
+    let mut symbol = currency_symbol(&code, &language, &region);
+    if language == "ar" && matches!(code.as_str(), "EGP" | "SAR" | "AED") {
+        symbol.push('\u{200f}');
+    }
+    symbol
 }
 
 /// Format a monetary value using the locale's placement conventions.
@@ -878,6 +936,36 @@ mod tests {
             format_value(&Value::Float(1234.5), "currency", "pt-BR", Some("EUR"), None).unwrap(),
             "€\u{a0}1.234,50"
         );
+    }
+
+    #[test]
+    fn currency_symbols_follow_babel_for_en_us_and_pt_br() {
+        let cases = [
+            ("EGP", "en-US", "EGP1,234.50"),
+            ("EGP", "pt-BR", "EGP\u{a0}1.234,50"),
+            ("CNY", "en-US", "CN¥1,234.50"),
+            ("AUD", "pt-BR", "AU$\u{a0}1.234,50"),
+            ("JPY", "en-US", "¥1,234"),
+            ("JPY", "pt-BR", "JP¥\u{a0}1.234"),
+            ("RUB", "en-US", "RUB1,234.50"),
+            ("PHP", "pt-BR", "PHP\u{a0}1.234,50"),
+        ];
+        for (code, locale, expected) in cases {
+            assert_eq!(
+                format_value(&Value::Float(1234.5), "currency", locale, Some(code), None).unwrap(),
+                expected,
+                "{code} {locale}"
+            );
+        }
+    }
+
+    #[test]
+    fn xlsx_currency_symbol_matches_babel() {
+        assert_eq!(xlsx_currency_symbol("EGP", "ar-EG"), "ج.م.\u{200f}");
+        assert_eq!(xlsx_currency_symbol("SAR", "ar-EG"), "ر.س.\u{200f}");
+        assert_eq!(xlsx_currency_symbol("ILS", "ar-EG"), "₪");
+        assert_eq!(xlsx_currency_symbol("EGP", "en-US"), "EGP");
+        assert_eq!(xlsx_currency_symbol("USD", "pt-BR"), "US$");
     }
 
     #[test]

@@ -993,14 +993,8 @@ mod xlsx_impl {
         let code = meta
             .and_then(|meta| meta.get("currency"))
             .and_then(Value::as_str)
-            .map(str::to_string)
-            .or_else(|| crate::formatting::default_currency(locale).ok())
-            .unwrap_or_else(|| "USD".to_string());
-        let text = crate::formatting::format_currency(0.0, &code, locale).unwrap_or_else(|_| "$".to_string());
-        let symbol: String = text
-            .chars()
-            .filter(|ch| !ch.is_ascii_digit() && !matches!(ch, ',' | '.' | '-' | '\u{a0}' | ' ' | '\u{200f}'))
-            .collect();
+            .unwrap_or_default();
+        let symbol = crate::formatting::xlsx_currency_symbol(code, locale);
         if symbol.is_empty() {
             "$".to_string()
         } else {
