@@ -130,6 +130,7 @@ pub struct GenerateArgs {
     pub input_format: InputFormat,
     #[arg(long, value_enum, default_value = "auto")]
     pub format: OutputFormat,
+    /// PDF page format (A0-A6, Letter, Legal, Tabloid or Ledger).
     #[arg(long, default_value = "A4")]
     pub page_format: String,
     #[arg(long)]
@@ -150,12 +151,16 @@ pub struct GenerateArgs {
     pub max_bytes: Option<usize>,
     #[arg(long)]
     pub unlimited: bool,
+    /// Allow outbound http(s) to a host (repeatable; PDF only).
     #[arg(long, action = clap::ArgAction::Append)]
     pub allowed_hosts: Vec<String>,
+    /// HTML file for the PDF header.
     #[arg(long)]
     pub header_template: Option<PathBuf>,
+    /// HTML file for the PDF footer.
     #[arg(long)]
     pub footer_template: Option<PathBuf>,
+    /// Write report.html, report.png and trace.json (Chrome Trace) here (PDF only).
     #[arg(long)]
     pub debug_dir: Option<PathBuf>,
 }

@@ -70,6 +70,25 @@ fn zip_text(bytes: &[u8], name: &str) -> String {
 
 #[cfg(feature = "xlsx")]
 #[test]
+fn xlsx_writes_native_dates() {
+    use indexmap::IndexMap;
+    use isis_report_lib::{build_workbook, Column, Table};
+
+    let mut column = Column::new("day", "Day");
+    column.mask = "date".to_string();
+    let mut table = Table::new("Dates", vec![column]);
+    let mut row = IndexMap::new();
+    row.insert("day".to_string(), Value::Date(chrono::NaiveDate::from_ymd_opt(1970, 1, 1).unwrap()));
+    table.rows.push(row);
+    let bytes = build_workbook(&[table], &[], None).unwrap();
+    let sheet = zip_text(&bytes, "xl/worksheets/sheet1.xml");
+    assert!(sheet.contains("<v>25569</v>"), "Excel serial date missing: {sheet}");
+    let styles = zip_text(&bytes, "xl/styles.xml");
+    assert!(styles.contains("yyyy-mm-dd"));
+}
+
+#[cfg(feature = "xlsx")]
+#[test]
 fn xlsx_has_native_chart_and_data_bar() {
     let sections = fixture("sections");
     let payload = Value::from_json(sections["payload"].clone());

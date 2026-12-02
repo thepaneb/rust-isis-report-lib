@@ -357,6 +357,7 @@ impl DebugTrace {
 
         let trace_config = TraceConfig::builder()
             .record_mode(TraceConfigRecordMode::RecordAsMuchAsPossible)
+            .trace_buffer_size_in_kb(50.0 * 1024.0)
             .included_categories([
                 "devtools.timeline",
                 "disabled-by-default-devtools.timeline",
