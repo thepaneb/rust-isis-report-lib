@@ -10,17 +10,7 @@ repository.workspace = true
 publish = false
 
 [features]
-weasyprint-cli = []
+weasyprint-cli = ["isis-report-lib/weasyprint-cli"]
 
 [dependencies]
-serde = { workspace = true }
-serde_json = { workspace = true }
-thiserror = { workspace = true }
-regex = { workspace = true }
-url = "2"
-chromiumoxide = "0.9.1"
-tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "process"] }
-futures = "0.3"
-zip = { version = "2", default-features = false, features = ["deflate"] }
-tempfile = "3"
-log = { workspace = true }
+isis-report-lib = { path = "../isis-report-lib", default-features = false, features = ["pdf"] }

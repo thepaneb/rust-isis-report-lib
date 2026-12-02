@@ -10,7 +10,7 @@ repository.workspace = true
 homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
-readme = "README.md"
+readme = "../../README.md"
 
 [lib]
 name = "isis_report_lib"
@@ -23,7 +23,7 @@ required-features = ["cli"]
 
 [features]
 default = ["schema"]
-pdf = ["dep:isis-report-pdf", "dep:tokio", "dep:futures"]
+pdf = ["dep:chromiumoxide", "dep:url", "dep:tokio", "dep:futures"]
 xlsx = ["dep:rust_xlsxwriter"]
 email = ["dep:css-inline"]
 sign = ["dep:ed25519-dalek", "dep:pkcs8"]
@@ -31,8 +31,8 @@ arrow = ["dep:arrow"]
 polars = ["dep:polars"]
 duckdb = ["dep:duckdb"]
 sqlite = ["dep:rusqlite"]
-schema = ["dep:schemars"]
-weasyprint-cli = ["isis-report-pdf?/weasyprint-cli"]
+schema = []
+weasyprint-cli = ["pdf"]
 cli = ["dep:clap", "pdf", "xlsx", "email", "sign", "schema"]
 
 [dependencies]
@@ -56,14 +56,14 @@ hex.workspace = true
 getrandom.workspace = true
 log.workspace = true
 
-isis-report-pdf = { path = "../isis-report-pdf", optional = true }
-tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros"], optional = true }
+chromiumoxide = { version = "0.9.1", optional = true }
+url = { version = "2", optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "process"], optional = true }
 futures = { version = "0.3", optional = true }
 rust_xlsxwriter = { version = "0.105", optional = true }
 css-inline = { version = "0.25", optional = true }
 ed25519-dalek = { version = "3", features = ["pkcs8", "pem"], optional = true }
 pkcs8 = { version = "0.11", features = ["pem"], optional = true }
-schemars = { version = "1.2", optional = true }
 clap = { version = "4", features = ["derive"], optional = true }
 arrow = { version = "60", optional = true }
 polars = { version = "0.55", optional = true }

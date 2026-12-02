@@ -71,6 +71,27 @@ and outbound HTTP(S) blocked unless `allowed_hosts` is set.
 Trace Format dump (`trace.json`) from CDP. It may contain report data; protect or
 delete it after use.
 
+## Input builders
+
+```rust
+# #[cfg(feature = "sqlite")]
+# fn demo() -> isis_report_lib::Result<()> {
+use isis_report_lib::from_sqlite;
+
+let payload = from_sqlite("sales.db", "SELECT * FROM sales", None, None)?;
+# Ok(())
+# }
+```
+
+- `from_arrow(&[RecordBatch], meta, layout)` / `from_arrow_batch(&RecordBatch, ...)`
+- `from_polars(&DataFrame, meta, layout)`
+- `from_duckdb(path, Some(query), meta, layout)` or `from_duckdb_connection`
+- `from_sqlite(path, query, meta, layout)` or `from_sqlite_connection`
+- `from_rows(columns, rows, meta, layout)` for any DB-API-style driver
+
+Dates, datetimes and decimals are kept as native `Value` variants; `NaN` is
+normalized to `Null`.
+
 ## CLI
 
 ```console
@@ -103,8 +124,8 @@ PDF flags: `--page-format`, `--header-template`, `--footer-template`,
 ## Workspace
 
 ```text
-crates/isis-report-lib   # public library + `isis-report` binary
-crates/isis-report-pdf   # Chromium/CDP backend (publish = false)
+crates/isis-report-lib   # public library + `isis-report` binary + PDF backend
+crates/isis-report-pdf   # compatibility facade (publish = false)
 parity/                  # Python-generated golden fixtures
 ```
 

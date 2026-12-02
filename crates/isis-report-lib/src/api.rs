@@ -106,7 +106,7 @@ pub fn generate_pdf(payload: &Value, limits: Option<Limits>) -> Result<Vec<u8>> 
 #[cfg(feature = "pdf")]
 pub fn generate_pdf_with(
     payload: &Value,
-    options: &isis_report_pdf::PdfOptions,
+    options: &crate::pdf_backend::PdfOptions,
     template_dir: Option<&Path>,
     template_name: &str,
     limits: Option<Limits>,
@@ -130,7 +130,7 @@ pub fn generate_pdf_from_toon(text: &str, limits: Option<Limits>) -> Result<Vec<
 #[cfg(feature = "pdf")]
 pub fn generate_pdf_from_toon_with(
     text: &str,
-    options: &isis_report_pdf::PdfOptions,
+    options: &crate::pdf_backend::PdfOptions,
     template_dir: Option<&Path>,
     template_name: &str,
     limits: Option<Limits>,
@@ -151,7 +151,7 @@ fn validate_concurrency(max_concurrency: usize) -> Result<()> {
 pub async fn generate_many_async(
     payloads: &[Value],
     max_concurrency: usize,
-    options: Option<&isis_report_pdf::PdfOptions>,
+    options: Option<&crate::pdf_backend::PdfOptions>,
     template_dir: Option<&Path>,
     template_name: &str,
     limits: Option<Limits>,
@@ -203,7 +203,7 @@ pub fn generate_many(_payloads: &[Value], _max_concurrency: usize, _limits: Opti
 #[cfg(feature = "pdf")]
 pub fn generate_many_with(
     payloads: &[Value],
-    options: &isis_report_pdf::PdfOptions,
+    options: &crate::pdf_backend::PdfOptions,
     max_concurrency: usize,
     template_dir: Option<&Path>,
     template_name: &str,
@@ -278,7 +278,7 @@ pub async fn generate_pdf_async(payload: &Value, limits: Option<Limits>) -> Resu
 #[cfg(feature = "pdf")]
 pub async fn generate_pdf_with_async(
     payload: &Value,
-    options: &isis_report_pdf::PdfOptions,
+    options: &crate::pdf_backend::PdfOptions,
     template_dir: Option<&Path>,
     template_name: &str,
     limits: Option<Limits>,
@@ -322,4 +322,47 @@ pub fn arender_html(
 /// Python-compatible alias.
 pub fn arender_text(payload: &Value, sanitize: bool, limits: Option<Limits>) -> Result<String> {
     render_text(payload, sanitize, limits)
+}
+
+/// Python-compatible alias.
+pub async fn agenerate_pdf_from_toon(text: &str, limits: Option<Limits>) -> Result<Vec<u8>> {
+    generate_pdf_from_toon(text, limits)
+}
+
+/// Python-compatible alias.
+pub async fn agenerate_csv_from_toon(text: &str, delimiter: char, bom: bool, limits: Option<Limits>) -> Result<String> {
+    generate_csv_from_toon(text, delimiter, bom, limits)
+}
+
+/// Python-compatible alias.
+pub async fn agenerate_xlsx_from_toon(text: &str, limits: Option<Limits>) -> Result<Vec<u8>> {
+    generate_xlsx_from_toon(text, limits)
+}
+
+/// Python-compatible alias.
+pub async fn arender_html_from_toon(
+    text: &str,
+    template_dir: Option<&Path>,
+    template_name: &str,
+    inline_css: bool,
+    limits: Option<Limits>,
+) -> Result<String> {
+    render_html_from_toon(text, template_dir, template_name, inline_css, limits)
+}
+
+/// Python-compatible alias.
+pub async fn arender_text_from_toon(text: &str, sanitize: bool, limits: Option<Limits>) -> Result<String> {
+    render_text_from_toon(text, sanitize, limits)
+}
+
+/// Python-compatible alias; runs the batch on the async PDF pipeline.
+#[cfg(feature = "pdf")]
+pub async fn agenerate_many(payloads: &[Value], max_concurrency: usize, limits: Option<Limits>) -> Result<Vec<Vec<u8>>> {
+    generate_many_async(payloads, max_concurrency, None, None, "tabular.jinja", limits).await
+}
+
+/// Python-compatible alias (requires the `pdf` feature).
+#[cfg(not(feature = "pdf"))]
+pub async fn agenerate_many(_payloads: &[Value], _max_concurrency: usize, _limits: Option<Limits>) -> Result<Vec<Vec<u8>>> {
+    Err(Error::FeatureDisabled("PDF generation requires the 'pdf' feature and Chromium"))
 }

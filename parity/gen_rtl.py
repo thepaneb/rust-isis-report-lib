@@ -28,5 +28,7 @@ out = {
   "csv": generate_csv(payload),
   "text": render_text(payload),
 }
-Path(r"D:\Users\gilcl\Documents\GitHub\rust-isis-report-lib\parity\golden\rtl.json").write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+(Path(__file__).resolve().parent / "golden" / "rtl.json").write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
 print("wrote", len(out["html"]), len(out["csv"]), len(out["text"]))
+
+

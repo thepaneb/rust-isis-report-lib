@@ -19,6 +19,8 @@ pub mod inputs;
 pub mod layout;
 pub mod media;
 pub mod payload;
+#[cfg(feature = "pdf")]
+pub mod pdf_backend;
 pub mod pyops;
 pub mod rendering;
 pub mod service;
@@ -28,9 +30,10 @@ pub mod toon;
 pub mod value;
 
 pub use api::{
-    agenerate_csv, agenerate_pdf, agenerate_xlsx, arender_html, arender_text, generate_csv, generate_csv_from_toon, generate_many,
-    generate_pdf, generate_pdf_from_toon, generate_xlsx, generate_xlsx_from_toon, render_html, render_html_from_toon, render_text,
-    render_text_from_toon,
+    agenerate_csv, agenerate_csv_from_toon, agenerate_many, agenerate_pdf, agenerate_pdf_from_toon, agenerate_xlsx,
+    agenerate_xlsx_from_toon, arender_html, arender_html_from_toon, arender_text, arender_text_from_toon, generate_csv,
+    generate_csv_from_toon, generate_many, generate_pdf, generate_pdf_from_toon, generate_xlsx, generate_xlsx_from_toon, render_html,
+    render_html_from_toon, render_text, render_text_from_toon,
 };
 
 #[cfg(feature = "pdf")]
@@ -55,8 +58,6 @@ pub use inputs::{
     from_csv, from_csv_reader, from_duckdb, from_json, from_json_str, from_json_value, from_jsonl, from_jsonl_str, from_polars, from_rows,
     from_sqlite, payload_schema,
 };
-#[cfg(feature = "pdf")]
-pub use isis_report_pdf::{default_footer, is_host_allowed, validate_allowed_hosts, Margins, PageFormat, PdfBackend, PdfError, PdfOptions};
 pub use layout::{
     aggregate_values, assign_report_footnotes, build_report, collect_footnotes, convert_data, convert_layout, infer_layout,
     is_template_format, split_layout_node, template_header_layout, AGGREGATIONS,
@@ -65,6 +66,8 @@ pub use media::{normalize_image_src, normalize_watermark, Watermark};
 pub use payload::{
     check_quotas, normalize_limits, normalize_payload, validate_payload_shape, Limits, Meta, Payload, DEFAULT_MAX_BYTES, DEFAULT_MAX_ROWS,
 };
+#[cfg(feature = "pdf")]
+pub use pdf_backend::{default_footer, is_host_allowed, validate_allowed_hosts, Margins, PageFormat, PdfBackend, PdfError, PdfOptions};
 pub use rendering::{render_report_html, resolve_css_vars};
 pub use service::{prepare_report, PreparedReport, ReportService, TabularReportService};
 pub use signing::{

@@ -16,7 +16,7 @@ use crate::rendering::render_report_html;
 use crate::value::Value;
 
 #[cfg(feature = "pdf")]
-use isis_report_pdf::{Margins, PageFormat, PdfBackend, PdfOptions};
+use crate::pdf_backend::{Margins, PageFormat, PdfBackend, PdfOptions};
 
 /// Prepared report: dataset, layout and normalized metadata.
 #[derive(Debug, Clone)]
@@ -483,7 +483,10 @@ impl ReportService {
         }
 
         if options.backend != PdfBackend::ExternalWeasyPrint && options.display_header_footer && options.footer_template.is_none() {
-            options.footer_template = Some(isis_report_pdf::default_footer(meta.printed_at_text().as_deref(), &meta.locale()));
+            options.footer_template = Some(crate::pdf_backend::default_footer(
+                meta.printed_at_text().as_deref(),
+                &meta.locale(),
+            ));
         }
         if options.backend == PdfBackend::ExternalWeasyPrint && options.header_template.is_none() && options.footer_template.is_none() {
             // WeasyPrint has no Playwright header/footer templates.
@@ -526,7 +529,7 @@ impl ReportService {
                 .build()
                 .map_err(|error| format!("Cannot start the PDF runtime: {error}"))?;
             runtime
-                .block_on(isis_report_pdf::render_html_to_pdf(&html, &options))
+                .block_on(crate::pdf_backend::render_html_to_pdf(&html, &options))
                 .map_err(|error| error.to_string())
         })
         .join()
@@ -546,7 +549,7 @@ impl ReportService {
     #[cfg(feature = "pdf")]
     pub async fn generate_pdf_prepared_async(&self, prepared: &PreparedReport, options: &PdfOptions) -> Result<Vec<u8>> {
         let html = self.render_prepared_html(prepared)?;
-        isis_report_pdf::render_html_to_pdf(&html, options)
+        crate::pdf_backend::render_html_to_pdf(&html, options)
             .await
             .map_err(|error| Error::pdf(error.to_string()))
     }
@@ -671,7 +674,7 @@ mod tests {
         }));
         let prepared = prepare_report(&payload, None).unwrap();
         let options = ReportService::default().resolve_pdf_options(&prepared.meta).unwrap();
-        assert_eq!(options.format, isis_report_pdf::PageFormat::Letter);
+        assert_eq!(options.format, crate::pdf_backend::PageFormat::Letter);
         assert!(options.landscape);
         assert!(options.outline);
         assert_eq!(options.margin.top, "1cm");
