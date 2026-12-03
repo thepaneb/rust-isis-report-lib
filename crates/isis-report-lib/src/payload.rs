@@ -632,4 +632,134 @@ mod tests {
             assert!(normalize_payload(&payload, None).is_err());
         }
     }
+
+    #[test]
+    fn meta_accessors_limits_and_type_names() {
+        use chrono::{FixedOffset, NaiveDate};
+        use rust_decimal::Decimal;
+
+        let png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lK3Q6wAAAABJRU5ErkJggg==";
+        let payload = value(json!({
+            "meta": {
+                "title": "T",
+                "sub_title": "S",
+                "company": "C",
+                "mode": "exact",
+                "page": {"orientation": "landscape"},
+                "locale": "en-US",
+                "direction": "rtl",
+                "currency": "USD",
+                "accent_color": "#112233",
+                "logo": png,
+                "watermark": {"text": "Draft"},
+                "printed_at": "2024-01-01 10:00",
+                "summary_side": "top",
+                "source_note": "Source",
+                "empty_text": "Empty",
+                "limits": {"max_rows": 3, "max_bytes": 100000}
+            },
+            "data": []
+        }));
+        let normalized = normalize_payload(&payload, Some(Limits::none())).unwrap();
+        let meta = &normalized.meta;
+        assert_eq!(meta.title(), Some("T"));
+        assert_eq!(meta.sub_title(), Some("S"));
+        assert_eq!(meta.company(), Some("C"));
+        assert_eq!(meta.mode(), Some("exact"));
+        assert_eq!(meta.locale(), "en-US");
+        assert_eq!(meta.direction(), "rtl");
+        assert_eq!(meta.currency(), Some("USD"));
+        assert_eq!(meta.accent_color(), Some("#112233"));
+        assert_eq!(meta.logo(), Some(png));
+        assert!(meta.watermark().is_some());
+        assert!(meta.page().is_some());
+        assert_eq!(meta.printed_at_text().as_deref(), Some("2024-01-01 10:00"));
+        assert_eq!(meta.summary_side(), Some("top"));
+        assert_eq!(meta.source_note(), Some("Source"));
+        assert_eq!(meta.empty_text().and_then(Value::as_str), Some("Empty"));
+        assert_eq!(meta.limits().and_then(|limits| limits.max_rows), Some(3));
+        assert!(!meta.as_object().is_empty());
+
+        let mut meta = meta.clone();
+        meta.set("note", "x");
+        assert_eq!(meta.get("note").and_then(Value::as_str), Some("x"));
+
+        let limits = Limits {
+            max_rows: Some(1),
+            max_bytes: Some(2),
+        };
+        assert_eq!(limits.to_value().to_json(), json!({"max_rows": 1, "max_bytes": 2}));
+        assert!(limits.to_string().contains("max_rows: Some(1)"));
+
+        let cases = [
+            (Value::Null, "NoneType"),
+            (Value::Bool(true), "bool"),
+            (Value::Int(1), "int"),
+            (Value::UInt(1), "int"),
+            (Value::Float(1.0), "float"),
+            (Value::Decimal(Decimal::new(1, 0)), "Decimal"),
+            (Value::String("x".into()), "str"),
+            (Value::Date(NaiveDate::from_ymd_opt(2024, 1, 1).unwrap()), "date"),
+            (
+                Value::DateTime(chrono::DateTime::<FixedOffset>::parse_from_rfc3339("2024-01-01T00:00:00+00:00").unwrap()),
+                "datetime",
+            ),
+            (Value::Array(vec![]), "list"),
+            (Value::Object(IndexMap::new()), "dict"),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(type_name(&value), expected);
+        }
+    }
+
+    #[test]
+    fn validates_shapes_limits_and_quota_errors() {
+        assert!(validate_payload_shape(&value(json!([])))
+            .unwrap_err()
+            .to_string()
+            .contains("must be an object"));
+        assert!(with_meta_defaults(Some(&value(json!(1)))).is_err());
+
+        for bad in [
+            json!({"meta": "x", "data": []}),
+            json!({"meta": {"mode": null}, "data": []}),
+            json!({"meta": {"page": 1}, "data": []}),
+            json!({"meta": {"direction": "up"}, "data": []}),
+            json!({"layout": 1, "data": []}),
+            json!({"meta": {}, "data": 1}),
+            json!({"meta": {}, "sections": "x"}),
+            json!({"meta": {}, "sections": [1]}),
+            json!({"meta": {}, "extra": 1}),
+        ] {
+            assert!(
+                normalize_payload(&value(bad), Some(Limits::none())).is_err(),
+                "accepted invalid payload"
+            );
+        }
+
+        let many = value(json!({"meta": {}, "a": 1, "b": 2, "c": 3, "d": 4}));
+        assert!(validate_payload_shape(&many).unwrap_err().to_string().contains("(+1 more)"));
+
+        assert_eq!(
+            normalize_limits(&value(json!({"max_rows": 3, "max_bytes": 4}))).unwrap(),
+            Limits {
+                max_rows: Some(3),
+                max_bytes: Some(4)
+            }
+        );
+        assert!(normalize_limits(&value(json!({"max_rows": null}))).unwrap().is_empty());
+        assert!(normalize_limits(&value(json!({"bogus": 1}))).is_err());
+        assert!(normalize_limits(&value(json!({"max_rows": 1.5}))).is_err());
+
+        let payload = value(json!({"meta": {"title": "T"}, "data": []}));
+        let error = check_quotas(
+            &payload,
+            Limits {
+                max_rows: None,
+                max_bytes: Some(1),
+            },
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("max_bytes limit"));
+    }
 }

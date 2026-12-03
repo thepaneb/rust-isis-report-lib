@@ -827,6 +827,171 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "arrow")]
+    #[test]
+    fn arrow_value_covers_wide_types() {
+        use arrow::array::{
+            BinaryArray, BooleanArray, Date64Array, FixedSizeListBuilder, Float32Array, Float64Array, Int16Array, Int32Array, Int32Builder,
+            Int8Array, LargeBinaryArray, LargeListBuilder, LargeStringArray, ListBuilder, StringArray, StringDictionaryBuilder,
+            StringViewArray, StructArray, TimestampMicrosecondArray, TimestampNanosecondArray, TimestampSecondArray, UInt16Array,
+            UInt32Array, UInt64Array, UInt8Array,
+        };
+        use arrow::datatypes::{DataType, Field, Fields, Int32Type};
+        use std::sync::Arc;
+
+        fn check(array: &dyn arrow::array::Array, expected: Value, label: &str) {
+            assert_eq!(arrow_value(array, 0), expected, "{label}");
+        }
+
+        check(&BooleanArray::from(vec![Some(true)]), Value::Bool(true), "bool");
+        check(&Int8Array::from(vec![Some(-1)]), Value::Int(-1), "int8");
+        check(&Int16Array::from(vec![Some(-2)]), Value::Int(-2), "int16");
+        check(&Int32Array::from(vec![Some(-3)]), Value::Int(-3), "int32");
+        check(&UInt8Array::from(vec![Some(1)]), Value::UInt(1), "uint8");
+        check(&UInt16Array::from(vec![Some(2)]), Value::UInt(2), "uint16");
+        check(&UInt32Array::from(vec![Some(3)]), Value::UInt(3), "uint32");
+        check(&UInt64Array::from(vec![Some(4)]), Value::UInt(4), "uint64");
+        check(&Float32Array::from(vec![Some(1.5f32)]), Value::Float(1.5), "float32");
+        check(&Float64Array::from(vec![Some(2.5f64)]), Value::Float(2.5), "float64");
+        check(
+            &LargeStringArray::from(vec![Some("large")]),
+            Value::String("large".into()),
+            "large utf8",
+        );
+        check(&StringArray::from(vec![Some("plain")]), Value::String("plain".into()), "utf8");
+        check(
+            &StringViewArray::from(vec![Some("view")]),
+            Value::String("view".into()),
+            "utf8 view",
+        );
+        check(
+            &BinaryArray::from(vec![Some(b"bin".as_slice())]),
+            Value::String("Ymlu".into()),
+            "binary",
+        );
+        check(
+            &LargeBinaryArray::from(vec![Some(b"large".as_slice())]),
+            Value::String("bGFyZ2U=".into()),
+            "large binary",
+        );
+        check(
+            &Date64Array::from(vec![Some(86_400_000)]),
+            Value::Date(chrono::NaiveDate::from_ymd_opt(1970, 1, 2).unwrap()),
+            "date64",
+        );
+        assert!(matches!(
+            arrow_value(&TimestampSecondArray::from(vec![Some(0)]), 0),
+            Value::DateTime(_)
+        ));
+        assert!(matches!(
+            arrow_value(&TimestampMicrosecondArray::from(vec![Some(0)]), 0),
+            Value::DateTime(_)
+        ));
+        assert!(matches!(
+            arrow_value(&TimestampNanosecondArray::from(vec![Some(0)]), 0),
+            Value::DateTime(_)
+        ));
+
+        let mut list = ListBuilder::new(Int32Builder::new());
+        list.values().append_value(1);
+        list.values().append_value(2);
+        list.append(true);
+        check(&list.finish(), Value::Array(vec![Value::Int(1), Value::Int(2)]), "list");
+
+        let mut large = LargeListBuilder::new(Int32Builder::new());
+        large.values().append_value(3);
+        large.append(true);
+        check(&large.finish(), Value::Array(vec![Value::Int(3)]), "large list");
+
+        let mut fixed = FixedSizeListBuilder::new(Int32Builder::new(), 2);
+        fixed.values().append_value(4);
+        fixed.values().append_value(5);
+        fixed.append(true);
+        check(&fixed.finish(), Value::Array(vec![Value::Int(4), Value::Int(5)]), "fixed list");
+
+        let fields = Fields::from(vec![Field::new("a", DataType::Int32, true)]);
+        let structure = StructArray::new(fields, vec![Arc::new(Int32Array::from(vec![Some(7)]))], None);
+        let expected = Value::Object(IndexMap::from([("a".to_string(), Value::Int(7))]));
+        check(&structure, expected, "struct");
+
+        let mut dictionary = StringDictionaryBuilder::<Int32Type>::new();
+        dictionary.append("dict").unwrap();
+        check(&dictionary.finish(), Value::String("dict".into()), "dictionary");
+
+        check(&Int32Array::from(vec![None]), Value::Null, "null");
+    }
+
+    #[test]
+    fn validation_edges_and_multiple_arrow_batches() {
+        assert!(from_csv_reader(std::io::Cursor::new(b"a,b\n1,2\n"), None, None, 'é').is_err());
+        assert!(from_json_value(Value::from_json(json!({})), Some(&Value::from_json(json!(1))), None).is_err());
+
+        #[cfg(feature = "arrow")]
+        {
+            use arrow::array::Int32Array;
+            use arrow::datatypes::{DataType, Field, Schema};
+            use std::sync::Arc;
+
+            let schema = Arc::new(Schema::new(vec![Field::new("a", DataType::Int32, true)]));
+            let first =
+                arrow::record_batch::RecordBatch::try_new(Arc::clone(&schema), vec![Arc::new(Int32Array::from(vec![Some(1)]))]).unwrap();
+            let second = arrow::record_batch::RecordBatch::try_new(schema, vec![Arc::new(Int32Array::from(vec![Some(2)]))]).unwrap();
+            let payload = from_arrow(&[first, second], None, None).unwrap();
+            assert_eq!(payload.to_json(), json!({"data": [{"a": 1}, {"a": 2}]}));
+        }
+    }
+
+    #[cfg(feature = "sqlite")]
+    #[test]
+    fn sqlite_path_adapter_opens_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("sales.db");
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        connection
+            .execute_batch("CREATE TABLE sales (name TEXT); INSERT INTO sales VALUES ('A');")
+            .unwrap();
+        drop(connection);
+        let payload = from_sqlite(&path, "SELECT name FROM sales", None, None).unwrap();
+        assert_eq!(payload.to_json(), json!({"data": [{"name": "A"}]}));
+        assert!(from_sqlite(&path, "SELECT * FROM missing", None, None).is_err());
+    }
+
+    #[cfg(feature = "duckdb")]
+    #[test]
+    fn duckdb_path_adapter_and_wide_types() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("sales.duckdb");
+        let connection = duckdb::Connection::open(&path).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE wide (
+                    tiny TINYINT, small SMALLINT, normal INTEGER, huge HUGEINT,
+                    utiny UTINYINT, usmall USMALLINT, unormal UINTEGER, ubig UBIGINT,
+                    real32 FLOAT, blob BLOB, sec TIMESTAMP_S, ms TIMESTAMP_MS, ns TIMESTAMP_NS
+                );
+                INSERT INTO wide VALUES (
+                    1, 2, 3, 4, 5, 6, 7, 8, 1.5, 'bin',
+                    TIMESTAMP '2024-01-02 03:04:05', TIMESTAMP '2024-01-02 03:04:05',
+                    TIMESTAMP '2024-01-02 03:04:05'
+                );",
+            )
+            .unwrap();
+        drop(connection);
+        let payload = from_duckdb(&path, Some("SELECT * FROM wide"), None, None).unwrap();
+        let row = &payload.get("data").and_then(Value::as_array).unwrap()[0];
+        assert_eq!(row.get("tiny"), Some(&Value::Int(1)));
+        assert_eq!(row.get("small"), Some(&Value::Int(2)));
+        assert_eq!(row.get("huge"), Some(&Value::Int(4)));
+        assert_eq!(row.get("utiny"), Some(&Value::UInt(5)));
+        assert_eq!(row.get("usmall"), Some(&Value::UInt(6)));
+        assert_eq!(row.get("unormal"), Some(&Value::UInt(7)));
+        assert_eq!(row.get("ubig"), Some(&Value::UInt(8)));
+        assert_eq!(row.get("real32"), Some(&Value::Float(1.5)));
+        assert_eq!(row.get("blob").and_then(Value::as_str), Some("Ymlu"));
+        assert!(matches!(row.get("sec"), Some(Value::DateTime(_))));
+        assert!(from_duckdb(&path, Some("SELECT * FROM missing"), None, None).is_err());
+    }
+
     #[cfg(feature = "polars")]
     #[test]
     fn polars_dataframe_builds_payload() {

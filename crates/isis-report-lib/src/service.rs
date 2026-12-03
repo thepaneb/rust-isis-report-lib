@@ -685,4 +685,109 @@ mod tests {
         assert!(footer.contains("Printed on 2026-12-02 10:00"));
         assert!(footer.contains("Page"));
     }
+
+    #[test]
+    fn helpers_builders_and_section_errors() {
+        let empty = IndexMap::new();
+        assert_eq!(validate_section_source(&empty).unwrap(), "");
+        let null = IndexMap::from([("source".to_string(), Value::Null)]);
+        assert_eq!(validate_section_source(&null).unwrap(), "");
+        let text = IndexMap::from([("source".to_string(), Value::String("x".into()))]);
+        assert_eq!(validate_section_source(&text).unwrap(), "x");
+        let bad = IndexMap::from([("source".to_string(), Value::Int(1))]);
+        assert!(validate_section_source(&bad).is_err());
+
+        let directory = tempfile::tempdir().unwrap();
+        assert!(validate_template_dir(None).unwrap().is_none());
+        assert_eq!(
+            validate_template_dir(Some(directory.path())).unwrap().as_deref(),
+            Some(directory.path())
+        );
+        assert!(validate_template_dir(Some(&directory.path().join("missing"))).is_err());
+
+        let limits = Limits {
+            max_rows: Some(2),
+            max_bytes: Some(3),
+        };
+        let service = ReportService::new()
+            .with_template_dir(directory.path())
+            .with_template_name("custom.jinja")
+            .with_inline_css(true)
+            .with_limits(limits);
+        assert_eq!(service.template_name, "custom.jinja");
+        assert_eq!(service.template_dir.as_deref(), Some(directory.path()));
+        assert!(service.inline_css);
+        assert_eq!(service.limits, Some(limits));
+        #[cfg(feature = "pdf")]
+        {
+            let service = service.with_pdf_options(PdfOptions::default());
+            assert!(service.pdf_options.is_some());
+        }
+
+        assert_eq!(value_text(&Value::Null), "None");
+        let meta = normalize_payload(&value(json!({"meta": {"title": "T"}, "data": []})), None)
+            .unwrap()
+            .meta;
+        assert_eq!(meta_value(&meta).get("title").and_then(Value::as_str), Some("T"));
+        let crosstab = build_crosstab(
+            &[value(json!({"r": "a", "c": "b", "v": 1}))],
+            &value(json!({"rows": "r", "columns": "c", "measure": "v"})),
+        )
+        .unwrap();
+        assert!(crosstab_value(&crosstab).get("row_headers").is_some());
+
+        for payload in [
+            json!({"meta": {"title": "T"}, "sections": [{"type": "text", "paragraphs": "x"}]}),
+            json!({"meta": {"title": "T"}, "sections": [{"type": "text", "paragraphs": [1]}]}),
+            json!({"meta": {"title": "T"}, "sections": [{"type": "text", "body": 1}]}),
+            json!({"meta": {"title": "T"}, "sections": [{"type": "kpi", "items": [{"value": 1}]}]}),
+            json!({"meta": {"title": "T"}, "sections": [{"type": "kpi", "items": "x"}]}),
+            json!({"meta": {"title": "T"}, "sections": [{"type": "table", "layout": 1, "data": []}]}),
+            json!({"meta": {"title": "T"}, "sections": [{"type": "unknown"}]}),
+            json!({"meta": {"title": "T"}, "sections": [{"type": "table", "source": 1, "data": []}]}),
+        ] {
+            assert!(
+                prepare_report(&value(payload), Some(Limits::none())).is_err(),
+                "accepted invalid section"
+            );
+        }
+
+        let text_body = value(json!({
+            "meta": {"title": "T"},
+            "sections": [{"type": "text", "title": "Body", "body": "Plain body"}]
+        }));
+        let prepared = prepare_report(&text_body, Some(Limits::none())).unwrap();
+        let sections = prepared.dataset.get("sections").and_then(Value::as_array).unwrap();
+        let paragraphs = sections[0].get("paragraphs").and_then(Value::as_array).unwrap();
+        assert_eq!(paragraphs[0].as_str(), Some("Plain body"));
+
+        let empty_text = value(json!({
+            "meta": {"title": "T"},
+            "sections": [{"type": "table", "title": "Empty", "data": [], "empty_text": "No rows"}]
+        }));
+        let prepared = prepare_report(&empty_text, Some(Limits::none())).unwrap();
+        let sections = prepared.dataset.get("sections").and_then(Value::as_array).unwrap();
+        assert_eq!(sections[0].get("empty_text").and_then(Value::as_str), Some("No rows"));
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    #[ignore = "requires a local Chromium/Chrome installation"]
+    fn service_pdf_paths_generate_real_pdfs() {
+        let payload = value(json!({"meta": {"title": "Service PDF"}, "data": [{"a": 1}]}));
+        let service = ReportService::new();
+        let pdf = service.generate_pdf(&payload).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let prepared = service.prepare(&payload).unwrap();
+        let options = service.resolve_pdf_options(&prepared.meta).unwrap();
+        let pdf = service.generate_pdf_prepared(&prepared, &options).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let pdf = futures::executor::block_on(service.generate_pdf_async(&payload)).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        let pdf = futures::executor::block_on(service.generate_pdf_prepared_async(&prepared, &options)).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        crate::pdf_backend::shutdown_pdf_pool();
+    }
 }
