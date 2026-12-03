@@ -994,6 +994,60 @@ mod tests {
     }
 
     #[test]
+    fn locale_matrix_matches_python_except_documented_grouping() {
+        use chrono::NaiveDate;
+
+        let date = Value::Date(NaiveDate::from_ymd_opt(2024, 12, 1).unwrap());
+        let cases = [
+            ("pt-BR", "1.234,50", "R$\u{a0}1.234,50", "1 de dez. de 2024"),
+            ("en-US", "1,234.50", "$1,234.50", "Dec 1, 2024"),
+            ("de-DE", "1.234,50", "1.234,50\u{a0}€", "01.12.2024"),
+            ("fr-FR", "1\u{202f}234,50", "1\u{202f}234,50\u{a0}€", "1 déc. 2024"),
+            ("ja-JP", "1,234.50", "￥1,234", "2024/12/01"),
+            (
+                "ar-EG",
+                "1,234.50",
+                "\u{200f}1,234.50\u{a0}ج.م.\u{200f}",
+                "01\u{200f}/12\u{200f}/2024",
+            ),
+            ("he-IL", "1,234.50", "\u{200f}1,234.50\u{a0}\u{200f}₪", "1 בדצמ׳ 2024"),
+            ("ru-RU", "1\u{a0}234,50", "1\u{a0}234,50\u{a0}₽", "1 дек. 2024\u{202f}г."),
+            ("zh-CN", "1,234.50", "¥1,234.50", "2024年12月1日"),
+            ("hi-IN", "1,234.50", "₹1,234.50", "1 दिस॰ 2024"),
+            ("en-GB", "1,234.50", "£1,234.50", "1 Dec 2024"),
+        ];
+        for (locale, number, currency, date_text) in cases {
+            assert_eq!(
+                format_value(&Value::Float(1234.5), "float", locale, None, None).unwrap(),
+                number,
+                "float {locale}"
+            );
+            assert_eq!(
+                format_value(&Value::Float(1234.5), "currency", locale, None, None).unwrap(),
+                currency,
+                "currency {locale}"
+            );
+            assert_eq!(format_value(&date, "date", locale, None, None).unwrap(), date_text, "date {locale}");
+        }
+
+        // Babel groups 4-digit numbers for these locales; CLDR uses
+        // minimumGroupingDigits=2, so ICU4X leaves them ungrouped until 5 digits.
+        // This is a documented ADR 0003 difference, not a regression.
+        for locale in ["pt-PT", "es-ES"] {
+            assert_eq!(
+                format_value(&Value::Float(1234.5), "float", locale, None, None).unwrap(),
+                "1234,50",
+                "float {locale}"
+            );
+            assert_eq!(
+                format_value(&Value::Float(1234.5), "currency", locale, None, None).unwrap(),
+                "1234,50\u{a0}€",
+                "currency {locale}"
+            );
+        }
+    }
+
+    #[test]
     fn field_text_and_substitutions() {
         let field = value(json!({"missing_text": "n/a", "substitutions": {"A": "Active"}}));
         assert_eq!(field_text(&Value::Null, Some(&field)).unwrap(), Some("n/a".into()));

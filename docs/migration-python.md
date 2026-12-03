@@ -158,6 +158,9 @@ cargo run -p isis-report-lib --features pdf --example pdf_throughput
 
 ## Known differences
 
+See the [Python parity audit](parity.md) for the full test-file mapping and the
+intentional differences listed below.
+
 - **PDF byte identity:** PDFs are structurally/textually equivalent, not
   byte-for-byte identical to Playwright output.
 - **PDF pool:** the Python Playwright browser pool is replaced by dedicated
