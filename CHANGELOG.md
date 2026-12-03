@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-03
+
 ### Added
 
 - Expanded coverage for Arrow/Polars/DuckDB/SQLite inputs, payload validation
@@ -35,6 +37,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Make the `log` dependency optional and enable it only with the `pdf` feature,
+  removing the unused-dependency warning from the published manifest.
+- Use the workspace `homepage` in the public crate metadata.
 - Match Babel's 4-digit grouping for `pt-PT` and `es-ES` while keeping the
   locale's CLDR separators and decimal digits.
 
@@ -80,6 +85,7 @@ Initial Rust port of the Python `isis-report-lib`.
 - Documentation: README, ADRs, Python-to-Rust migration guide and release
   checklist.
 
-[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/thepaneb/rust-isis-report-lib/releases/tag/v0.1.0
 

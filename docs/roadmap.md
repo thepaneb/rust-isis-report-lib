@@ -4,7 +4,8 @@ Updated after the `0.1.0` release.
 
 ## Current state
 
-- `isis-report-lib 0.1.0` is published on crates.io and docs.rs.
+- `isis-report-lib 0.1.0` is published on crates.io and docs.rs;
+  `0.1.1` is in preparation.
 - GitHub release `v0.1.0` includes the CycloneDX SBOM.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
 - **278 Rust test entries**; the Python suite has **29 files / 452 tests**
