@@ -144,6 +144,18 @@ isis-report verify report.signed.pdf --key-file key.bin --json
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
 `--allowed-hosts` (repeatable), `--debug-dir`.
 
+## Runnable examples
+
+The repository examples map directly to the migration guide:
+
+```console
+cargo run -p isis-report-lib --example quickstart   # HTML, CSV, text
+cargo run -p isis-report-lib --example inputs       # JSON, CSV and row adapters
+cargo run -p isis-report-lib --features xlsx --example xlsx
+cargo run -p isis-report-lib --example signing      # HMAC sign/verify
+cargo run -p isis-report-lib --features pdf --example pdf_throughput
+```
+
 ## Known differences
 
 - **PDF byte identity:** PDFs are structurally/textually equivalent, not

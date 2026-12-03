@@ -1,9 +1,35 @@
-//! `isis-report-lib` — tabular reports with hierarchical layouts.
+//! `isis-report-lib` - tabular reports with hierarchical layouts.
 //!
 //! A Rust port of the Python library of the same name. The public surface is
 //! intentionally close to the original: JSON-compatible payloads, `.toon`
 //! input, hierarchical layouts, HTML/PDF/XLSX/CSV/text exports and a
 //! tamper-evident signature seal.
+//!
+//! ## Quickstart
+//!
+//! ```
+//! use isis_report_lib::{generate_csv, render_html, Value};
+//! use serde_json::json;
+//!
+//! let payload = Value::from_json(json!({
+//!     "meta": {"title": "Sales", "locale": "en-US"},
+//!     "layout": {
+//!         "name": {"label": "Name", "format_mask": "str"},
+//!         "total": {"label": "Total", "format_mask": "currency"}
+//!     },
+//!     "data": [{"name": "Pen", "total": 12.5}]
+//! }));
+//!
+//! let html = render_html(&payload, None, "tabular.jinja", false, None)?;
+//! let csv = generate_csv(&payload, ',', false, None)?;
+//! assert!(html.contains("Sales"));
+//! assert!(csv.contains("Pen"));
+//! # Ok::<(), isis_report_lib::Error>(())
+//! ```
+//!
+//! Runnable examples live in `examples/`: `quickstart`, `inputs`, `xlsx`,
+//! `signing` and `pdf_throughput`. The feature-gated APIs are documented under
+//! their modules (`pdf_backend`, `inputs`, `signing` and `export`).
 
 #![forbid(unsafe_code)]
 

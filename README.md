@@ -84,6 +84,20 @@ compare cold and warm renders.
 Trace Format dump (`trace.json`) from CDP. It may contain report data; protect or
 delete it after use.
 
+## Examples
+
+Runnable examples are in [`crates/isis-report-lib/examples`](https://github.com/thepaneb/rust-isis-report-lib/tree/master/crates/isis-report-lib/examples):
+
+```console
+cargo run -p isis-report-lib --example quickstart
+cargo run -p isis-report-lib --example inputs
+cargo run -p isis-report-lib --features xlsx --example xlsx
+cargo run -p isis-report-lib --example signing
+cargo run -p isis-report-lib --features pdf --example pdf_throughput
+```
+
+The crate-level docs also include a compiling quickstart.
+
 ## Input builders
 
 ```rust

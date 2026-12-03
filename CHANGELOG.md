@@ -15,6 +15,8 @@ All notable changes to this project are documented here. The format follows
   parsing, plus a Chromium PDF benchmark.
 - CLI unit coverage for default output paths, all export formats, JSONL/TOON/CSV
   inputs, locale/BOM/delimiter flags and signing error paths.
+- Runnable examples for quickstart, input adapters, XLSX and signing, plus a
+  compiling crate-level quickstart and expanded migration/README guidance.
 
 ### Changed
 

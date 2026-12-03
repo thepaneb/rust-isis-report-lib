@@ -29,6 +29,11 @@ name = "pdf_throughput"
 path = "examples/pdf_throughput.rs"
 required-features = ["pdf"]
 
+[[example]]
+name = "xlsx"
+path = "examples/xlsx.rs"
+required-features = ["xlsx"]
+
 [[bench]]
 name = "pipeline"
 path = "benches/pipeline.rs"
