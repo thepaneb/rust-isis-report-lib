@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `cargo-fuzz` targets for TOON parsing, payload preparation, layout building,
+  HTML rendering and signature verification, with corpus seeds and a scheduled
+  fuzz workflow.
+
 ### Changed
 
 - The `Release` workflow now generates the CycloneDX SBOM, creates the GitHub

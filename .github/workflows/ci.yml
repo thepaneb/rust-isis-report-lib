@@ -43,6 +43,19 @@ jobs:
           tool: cargo-semver-checks@0.52.0
       - run: cargo semver-checks check-release -p isis-report-lib
 
+  fuzz-build:
+    name: Fuzz targets compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            fuzz -> fuzz/target
+      - run: cargo check --manifest-path fuzz/Cargo.toml --all-targets
+
   test-linux:
     name: Test (Linux, all features)
     runs-on: ubuntu-latest

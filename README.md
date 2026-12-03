@@ -176,6 +176,9 @@ CI runs formatting, clippy, the full test suite on Linux, `cli` tests on
 Windows/macOS, the PDF end-to-end tests against a Chrome installed by
 `browser-actions/setup-chrome`, `cargo-deny`, and an MSRV check with Rust 1.89.
 
+Fuzzing targets for TOON, payload/layout, HTML rendering and signatures live in
+[`fuzz/`](fuzz/README.md) and run on a weekly GitHub Actions schedule.
+
 ## License
 
 MIT - see [LICENSE](LICENSE).

@@ -1,4 +1,7 @@
 /target
+/fuzz/target
+/fuzz/artifacts
+/fuzz/coverage
 **/*.rs.bk
 .DS_Store
 .idea/
@@ -9,6 +12,7 @@
 !tests/fixtures/**/*.xlsx
 !examples/**/*.pdf
 !examples/**/*.xlsx
+!fuzz/corpus/**/*.pdf
 /out
 /debug
 sbom.json

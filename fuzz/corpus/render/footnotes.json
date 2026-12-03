@@ -1,0 +1,1 @@
+{"meta":{"title":"Footnotes","source_note":"Source: ERP."},"layout":{"total":{"label":"Total","format_mask":"float","alignment":"right","footnote":"Audited figures."},"status":{"label":"Status","format_mask":"str","alignment":"left","footnote":{"mark":"†","text":"As of closing."}}},"data":[{"total":10,"status":"A"}]}
