@@ -68,19 +68,17 @@ tracked for later work.
 3. **PDF debug failure cleanup** - Rust covers directory validation, size
    limits, artifacts and profile cleanup. Some Python failure-path tests
    (context-close failure, trace-stop failure) are not ported one-to-one.
-4. **CLI PDF flag forwarding** - `--header-template`, `--footer-template` and
-   `--allowed-hosts` are covered at the PDF/service layer; the CLI forwarding is
-   not exercised by a dedicated PDF CLI test.
-5. **Pandas / arbitrary DB-API** - Python-only. Rust provides `from_rows`,
+4. **Pandas / arbitrary DB-API** - Python-only. Rust provides `from_rows`,
    Arrow, Polars, DuckDB and SQLite adapters instead.
-6. **API reference test** - Python checks a Markdown API reference; Rust uses
+5. **API reference test** - Python checks a Markdown API reference; Rust uses
    rustdoc and docs.rs, verified with `cargo doc -D warnings`.
-7. **Crosstab integration** - Matrix/aggregation/validation are covered; the
-   HTML/CSV/XLSX rendering paths are shared with the general export tests rather
-   than crosstab-specific tests.
-8. **PDF e2e platform** - The real Chrome e2e suite runs on Linux. Windows and
+6. **PDF e2e platform** - The real Chrome e2e suite runs on Linux. Windows and
    macOS CI currently test the `cli` feature only; broader PDF platform coverage
    is a separate roadmap item.
+
+The crosstab HTML/CSV/XLSX path and the CLI PDF flag forwarding
+(`--header-template`, `--footer-template`, `--allowed-hosts`, `--debug-dir`) now
+have dedicated integration tests.
 
 ## How to maintain this matrix
 

@@ -106,6 +106,7 @@ jobs:
       - name: Point chromiumoxide at the installed browser
         run: echo "CHROME=${{ steps.setup-chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
       - run: "cargo test -p isis-report-lib --features pdf pdf_backend::tests:: -- --ignored --test-threads=1"
+      - run: "cargo test -p isis-report-lib --features cli --test cli_e2e -- --ignored --test-threads=1"
 
   coverage:
     name: Coverage (≥85%, PDF included)

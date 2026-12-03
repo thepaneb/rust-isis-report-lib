@@ -11,6 +11,8 @@ All notable changes to this project are documented here. The format follows
 - A Python-to-Rust parity audit (`docs/parity.md`) mapping all 29 Python test
   files and adding a 13-locale formatting matrix with documented CLDR grouping
   differences for `pt-PT`/`es-ES`.
+- Crosstab HTML/CSV/XLSX integration tests and an end-to-end CLI test for PDF
+  header/footer templates, allowed hosts and debug artifacts.
 - `cargo-fuzz` targets for TOON parsing, payload preparation, layout building,
   HTML rendering and signature verification, with corpus seeds and a scheduled
   fuzz workflow.

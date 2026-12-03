@@ -262,6 +262,48 @@ fn binary_keygen_ed25519_writes_public_key() {
     assert!(std::fs::read_to_string(&public).unwrap().contains("PUBLIC KEY"));
 }
 
+#[cfg(feature = "pdf")]
+#[test]
+#[ignore = "requires a local Chromium/Chrome installation"]
+fn binary_generates_pdf_with_header_footer_allowed_hosts_and_debug() {
+    let directory = tempfile::tempdir().unwrap();
+    let input = payload_file(&directory);
+    let header = directory.path().join("header.html");
+    let footer = directory.path().join("footer.html");
+    std::fs::write(&header, "<!doctype html><html><body>Header</body></html>").unwrap();
+    std::fs::write(&footer, "<!doctype html><html><body>Footer</body></html>").unwrap();
+    let output_pdf = directory.path().join("report.pdf");
+    let debug = directory.path().join("debug");
+
+    let output = Command::new(binary())
+        .args([
+            "generate",
+            input.to_str().unwrap(),
+            "--format",
+            "pdf",
+            "--output",
+            output_pdf.to_str().unwrap(),
+            "--page-format",
+            "Letter",
+            "--header-template",
+            header.to_str().unwrap(),
+            "--footer-template",
+            footer.to_str().unwrap(),
+            "--allowed-hosts",
+            "example.com",
+            "--debug-dir",
+            debug.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let pdf = std::fs::read(&output_pdf).unwrap();
+    assert!(pdf.starts_with(b"%PDF-"), "not a PDF");
+    for name in ["report.html", "report.png", "trace.json"] {
+        assert!(debug.join(name).exists(), "missing debug artifact {name}");
+    }
+}
+
 #[cfg(all(unix, feature = "sign"))]
 #[test]
 fn binary_warns_about_world_readable_keys_and_can_require_strict_modes() {

@@ -1,6 +1,8 @@
 //! Table collection and workbook edge cases ported from the Python export tests.
 
-use isis_report_lib::{collect_tables, prepare_report, Value};
+#[cfg(feature = "xlsx")]
+use isis_report_lib::generate_xlsx;
+use isis_report_lib::{collect_tables, generate_csv, prepare_report, render_html, Value};
 use serde_json::json;
 
 fn prepared(payload: serde_json::Value) -> (Value, Value) {
@@ -178,4 +180,52 @@ fn native_charts_match_the_requested_kind() {
     let mut chart = String::new();
     archive.by_name("xl/charts/chart1.xml").unwrap().read_to_string(&mut chart).unwrap();
     assert!(chart.contains("<c:barDir val=\"bar\"/>"), "{chart}");
+}
+
+#[test]
+fn crosstab_renders_html_csv_and_xlsx() {
+    let payload = Value::from_json(json!({
+        "meta": {"title": "T"},
+        "sections": [{
+            "type": "crosstab",
+            "title": "Sales",
+            "rows": "region",
+            "columns": "q",
+            "measure": "total",
+            "function": "sum",
+            "data": [
+                {"region": "N", "q": "Q1", "total": 10},
+                {"region": "N", "q": "Q2", "total": 20},
+                {"region": "S", "q": "Q1", "total": 5}
+            ]
+        }]
+    }));
+
+    let html = render_html(&payload, None, "tabular.jinja", false, None).unwrap();
+    assert!(html.contains("<table"), "{html}");
+    assert!(html.contains("Sales"), "{html}");
+    assert!(html.contains("35,00"), "{html}");
+    assert!(html.contains("Total"), "{html}");
+
+    let csv = generate_csv(&payload, ',', false, None).unwrap();
+    assert!(csv.contains("# table: Sales"), "{csv}");
+    assert!(csv.contains("Total"), "{csv}");
+
+    #[cfg(feature = "xlsx")]
+    {
+        use std::io::{Cursor, Read};
+
+        let bytes = generate_xlsx(&payload, None).unwrap();
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let mut workbook = String::new();
+        archive.by_name("xl/workbook.xml").unwrap().read_to_string(&mut workbook).unwrap();
+        assert!(workbook.contains("name=\"Sales\""), "{workbook}");
+        let mut sheet = String::new();
+        archive
+            .by_name("xl/worksheets/sheet1.xml")
+            .unwrap()
+            .read_to_string(&mut sheet)
+            .unwrap();
+        assert!(sheet.contains("35"), "{sheet}");
+    }
 }
