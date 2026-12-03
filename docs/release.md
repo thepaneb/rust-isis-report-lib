@@ -68,11 +68,23 @@ Only `isis-report-lib` is published. `crates/isis-report-pdf` has
 
 ## Publish
 
-```console
-git tag vX.Y.Z
-git push origin master --tags
-cargo publish -p isis-report-lib
-```
+The `Release` workflow (`.github/workflows/release.yml`) publishes from a
+`v*` tag using the `CARGO_REGISTRY_TOKEN` repository secret. It checks that the
+tag matches the crate version, runs `cargo publish --dry-run --locked`, then
+runs `cargo publish --locked`.
+
+1. Confirm CI is green on the commit being released.
+2. Create and push the tag:
+   ```console
+   git tag vX.Y.Z
+   git push origin master --tags
+   ```
+3. Watch the `Release` workflow in GitHub Actions.
+
+To publish without pushing a tag, run the workflow manually with `dry_run`
+enabled first. Run it again with `dry_run` disabled only after the dry run
+succeeds. Do not run `cargo publish` locally after the workflow has published
+the same version; crates.io rejects duplicate versions.
 
 Create a GitHub release from the tag using the changelog entry and attach the
 SBOM artifact.
