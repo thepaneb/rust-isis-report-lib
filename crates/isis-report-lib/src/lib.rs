@@ -30,6 +30,10 @@
 //! Runnable examples live in `examples/`: `quickstart`, `inputs`, `xlsx`,
 //! `signing` and `pdf_throughput`. The feature-gated APIs are documented under
 //! their modules (`pdf_backend`, `inputs`, `signing` and `export`).
+//!
+//! For a validated report that can be rendered and exported repeatedly, start
+//! with [`Report::builder`]. The free functions above remain available and
+//! unchanged.
 
 #![forbid(unsafe_code)]
 
@@ -45,11 +49,13 @@ pub mod inputs;
 pub mod layout;
 pub mod logging;
 pub mod media;
+pub mod options;
 pub mod payload;
 #[cfg(feature = "pdf")]
 pub mod pdf_backend;
 pub mod pyops;
 pub mod rendering;
+pub mod report;
 pub mod service;
 pub mod signing;
 pub mod text;
@@ -90,6 +96,7 @@ pub use layout::{
     is_template_format, split_layout_node, template_header_layout, AGGREGATIONS,
 };
 pub use media::{normalize_image_src, normalize_watermark, Watermark};
+pub use options::{CsvOptions, RenderOptions, XlsxOptions};
 pub use payload::{
     check_quotas, normalize_limits, normalize_payload, validate_payload_shape, Limits, Meta, Payload, DEFAULT_MAX_BYTES, DEFAULT_MAX_ROWS,
 };
@@ -99,6 +106,7 @@ pub use pdf_backend::{
     PdfOptions, PdfPoolStats,
 };
 pub use rendering::{render_report_html, resolve_css_vars};
+pub use report::{Report, ReportBuilder};
 pub use service::{prepare_report, PreparedReport, ReportService, TabularReportService};
 pub use signing::{
     generate_ed25519_keypair, generate_hmac_key, sign_pdf, verify_pdf, verify_pdf_with_key, KeyMaterial, SignatureAlg, SignatureInfo,

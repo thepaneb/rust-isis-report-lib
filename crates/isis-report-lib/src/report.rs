@@ -1,0 +1,587 @@
+//! Typed report builder and one-shot render/export entry points.
+//!
+//! [`Report`] owns a validated payload and the prepared dataset, layout and
+//! metadata produced by the same pipeline used by the free functions and by
+//! [`ReportService`]. The builder is additive sugar: it
+//! does not change payload validation, formatting or export semantics.
+//!
+//! ```
+//! use isis_report_lib::{CsvOptions, RenderOptions, Report};
+//! use serde_json::json;
+//!
+//! let report = Report::builder()
+//!     .title("Sales")
+//!     .locale("en-US")
+//!     .layout(json!({
+//!         "product": {"label": "Product", "format_mask": "str"},
+//!         "total": {"label": "Total", "format_mask": "currency"}
+//!     }))
+//!     .data(json!([{"product": "Pen", "total": 12.5}]))
+//!     .build()?;
+//!
+//! let html = report.render(&RenderOptions::default())?;
+//! let csv = report.export_csv(CsvOptions::default())?;
+//! assert!(html.contains("Sales"));
+//! assert!(csv.contains("Pen"));
+//! # Ok::<(), isis_report_lib::Error>(())
+//! ```
+
+use std::borrow::Cow;
+
+use indexmap::IndexMap;
+
+use crate::error::Result;
+use crate::export::{build_workbook, collect_tables, render_csv};
+use crate::options::{CsvOptions, RenderOptions, XlsxOptions};
+use crate::payload::{Limits, Meta};
+use crate::service::{prepare_report, PreparedReport, ReportService};
+use crate::text::{sanitize_text, wrap_report_text};
+use crate::value::Value;
+
+/// Builder for a validated [`Report`].
+///
+/// Metadata keys follow the payload schema (`title`, `sub_title`, `company`,
+/// `locale`, `currency`, `direction`, ...). `layout`, `data` and `sections`
+/// accept anything that converts into [`Value`], including
+/// `serde_json::Value`, [`Value`] and index maps.
+#[derive(Debug, Clone, Default)]
+pub struct ReportBuilder {
+    meta: IndexMap<String, Value>,
+    layout: Option<Value>,
+    data: Option<Value>,
+    sections: Option<Value>,
+    limits: Option<Limits>,
+}
+
+impl ReportBuilder {
+    /// Start an empty builder.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Set the report title.
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.meta.insert("title".to_string(), Value::String(title.into()));
+        self
+    }
+
+    /// Set the report subtitle (payload key `sub_title`).
+    pub fn subtitle(mut self, subtitle: impl Into<String>) -> Self {
+        self.meta.insert("sub_title".to_string(), Value::String(subtitle.into()));
+        self
+    }
+
+    /// Set the company shown in the header.
+    pub fn company(mut self, company: impl Into<String>) -> Self {
+        self.meta.insert("company".to_string(), Value::String(company.into()));
+        self
+    }
+
+    /// Set the BCP-47 locale used by formatting and localized labels.
+    pub fn locale(mut self, locale: impl Into<String>) -> Self {
+        self.meta.insert("locale".to_string(), Value::String(locale.into()));
+        self
+    }
+
+    /// Set the default currency (ISO-4217 code).
+    pub fn currency(mut self, currency: impl Into<String>) -> Self {
+        self.meta.insert("currency".to_string(), Value::String(currency.into()));
+        self
+    }
+
+    /// Set the text direction (`ltr` or `rtl`).
+    pub fn direction(mut self, direction: impl Into<String>) -> Self {
+        self.meta.insert("direction".to_string(), Value::String(direction.into()));
+        self
+    }
+
+    /// Set any other metadata key accepted by the payload schema.
+    pub fn meta(mut self, key: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.meta.insert(key.into(), value.into());
+        self
+    }
+
+    /// Replace the hierarchical layout.
+    pub fn layout(mut self, layout: impl Into<Value>) -> Self {
+        self.layout = Some(layout.into());
+        self
+    }
+
+    /// Replace the report data array.
+    pub fn data(mut self, data: impl Into<Value>) -> Self {
+        self.data = Some(data.into());
+        self
+    }
+
+    /// Append one data row.
+    pub fn row(mut self, row: impl Into<Value>) -> Self {
+        let mut rows = match self.data.take() {
+            Some(Value::Array(rows)) => rows,
+            Some(other) => vec![other],
+            None => Vec::new(),
+        };
+        rows.push(row.into());
+        self.data = Some(Value::Array(rows));
+        self
+    }
+
+    /// Replace the data array from an iterator of rows.
+    pub fn rows<I, T>(mut self, rows: I) -> Self
+    where
+        I: IntoIterator<Item = T>,
+        T: Into<Value>,
+    {
+        self.data = Some(Value::Array(rows.into_iter().map(Into::into).collect()));
+        self
+    }
+
+    /// Replace the composed `sections` array.
+    pub fn sections(mut self, sections: impl Into<Value>) -> Self {
+        self.sections = Some(sections.into());
+        self
+    }
+
+    /// Append one composed section.
+    pub fn section(mut self, section: impl Into<Value>) -> Self {
+        let mut sections = match self.sections.take() {
+            Some(Value::Array(sections)) => sections,
+            Some(other) => vec![other],
+            None => Vec::new(),
+        };
+        sections.push(section.into());
+        self.sections = Some(Value::Array(sections));
+        self
+    }
+
+    /// Apply operator quotas. Payload `meta.limits` can only tighten them.
+    pub fn limits(mut self, limits: Limits) -> Self {
+        self.limits = Some(limits);
+        self
+    }
+
+    /// Validate the payload and build a [`Report`].
+    ///
+    /// Validation matches [`normalize_payload`](crate::normalize_payload):
+    /// unknown keys, mistyped metadata and non-array `data`/`sections` fail
+    /// here instead of at the first export.
+    pub fn build(self) -> Result<Report> {
+        let mut payload = IndexMap::new();
+        if !self.meta.is_empty() {
+            payload.insert("meta".to_string(), Value::Object(self.meta));
+        }
+        if let Some(layout) = self.layout {
+            payload.insert("layout".to_string(), layout);
+        }
+        if let Some(data) = self.data {
+            payload.insert("data".to_string(), data);
+        }
+        if let Some(sections) = self.sections {
+            payload.insert("sections".to_string(), sections);
+        }
+        let payload = Value::Object(payload);
+        let prepared = prepare_report(&payload, self.limits)?;
+        Ok(Report {
+            payload,
+            prepared,
+            limits: self.limits,
+        })
+    }
+}
+
+/// A validated report payload with its prepared dataset, layout and metadata.
+///
+/// Exports reuse the prepared report built by [`Report::builder`] or
+/// [`Report::try_from`]. Options that carry explicit limits re-run the payload
+/// checks with the tighter caps before exporting.
+#[derive(Debug, Clone)]
+pub struct Report {
+    payload: Value,
+    prepared: PreparedReport,
+    limits: Option<Limits>,
+}
+
+impl Report {
+    /// Start a builder.
+    pub fn builder() -> ReportBuilder {
+        ReportBuilder::new()
+    }
+
+    /// Validate an existing payload.
+    pub fn from_value(payload: Value) -> Result<Self> {
+        Self::try_from(payload)
+    }
+
+    /// Validate a JSON payload.
+    pub fn from_json(payload: serde_json::Value) -> Result<Self> {
+        Self::from_value(Value::from_json(payload))
+    }
+
+    /// Parse and validate a `.toon` payload.
+    pub fn from_toon(text: &str) -> Result<Self> {
+        Self::from_value(crate::toon::parse_toon(text)?)
+    }
+
+    /// Build a report from an iterator of rows, inferring the layout.
+    pub fn from_rows<I, T>(rows: I) -> Result<Self>
+    where
+        I: IntoIterator<Item = T>,
+        T: Into<Value>,
+    {
+        Self::builder().rows(rows).build()
+    }
+
+    /// The validated payload.
+    pub fn payload(&self) -> &Value {
+        &self.payload
+    }
+
+    /// The prepared dataset, layout and metadata.
+    pub fn prepared(&self) -> &PreparedReport {
+        &self.prepared
+    }
+
+    /// The normalized metadata (including generated defaults).
+    pub fn meta(&self) -> &Meta {
+        &self.prepared.meta
+    }
+
+    fn prepared_with(&self, limits: Option<Limits>) -> Result<Cow<'_, PreparedReport>> {
+        let effective = limits.map(|extra| match self.limits {
+            Some(base) => base.tightened_with(extra),
+            None => extra,
+        });
+        match effective {
+            Some(limits) => Ok(Cow::Owned(prepare_report(&self.payload, Some(limits))?)),
+            None => Ok(Cow::Borrowed(&self.prepared)),
+        }
+    }
+
+    /// Render the HTML output.
+    pub fn render(&self, options: &RenderOptions) -> Result<String> {
+        let prepared = self.prepared_with(options.limits)?;
+        let service = ReportService {
+            template_dir: options.template_dir.clone(),
+            template_name: options.template_name.clone(),
+            inline_css: options.inline_css,
+            limits: options.limits,
+            #[cfg(feature = "pdf")]
+            pdf_options: None,
+        };
+        service.render_prepared_html(&prepared)
+    }
+
+    /// Render the HTML output with default options.
+    pub fn render_html(&self) -> Result<String> {
+        self.render(&RenderOptions::default())
+    }
+
+    /// Export CSV with explicit options.
+    pub fn export_csv(&self, options: CsvOptions) -> Result<String> {
+        let prepared = self.prepared_with(options.limits)?;
+        let meta = prepared.meta.to_value();
+        let (tables, summaries) = collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
+        let text = render_csv(&tables, &summaries, Some(&meta), options.delimiter)?;
+        Ok(if options.bom { format!("\u{feff}{text}") } else { text })
+    }
+
+    /// Render the visible-only plain-text export.
+    pub fn render_text(&self, sanitize: bool) -> Result<String> {
+        let text = self.export_csv(CsvOptions::default())?;
+        let text = if sanitize { sanitize_text(&text) } else { text };
+        Ok(wrap_report_text(&text))
+    }
+
+    /// Export an `.xlsx` workbook with explicit options.
+    pub fn export_xlsx(&self, options: XlsxOptions) -> Result<Vec<u8>> {
+        let prepared = self.prepared_with(options.limits)?;
+        let meta = prepared.meta.to_value();
+        let (tables, summaries) = collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
+        build_workbook(&tables, &summaries, Some(&meta))
+    }
+
+    /// Generate a PDF with default HTML render options. Requires the `pdf`
+    /// feature and a Chromium/Chrome installation.
+    #[cfg(feature = "pdf")]
+    pub fn export_pdf(&self, options: &crate::pdf_backend::PdfOptions) -> Result<Vec<u8>> {
+        self.export_pdf_with(&RenderOptions::default(), options)
+    }
+
+    /// Generate a PDF with explicit HTML and PDF options.
+    #[cfg(feature = "pdf")]
+    pub fn export_pdf_with(&self, render: &RenderOptions, options: &crate::pdf_backend::PdfOptions) -> Result<Vec<u8>> {
+        let prepared = self.prepared_with(render.limits)?;
+        let service = ReportService {
+            template_dir: render.template_dir.clone(),
+            template_name: render.template_name.clone(),
+            inline_css: render.inline_css,
+            limits: render.limits,
+            pdf_options: Some(options.clone()),
+        };
+        service.generate_pdf_prepared(&prepared, options)
+    }
+
+    /// Generate a PDF asynchronously with default HTML render options.
+    #[cfg(feature = "pdf")]
+    pub async fn export_pdf_async(&self, options: &crate::pdf_backend::PdfOptions) -> Result<Vec<u8>> {
+        self.export_pdf_with_async(&RenderOptions::default(), options).await
+    }
+
+    /// Generate a PDF asynchronously with explicit HTML and PDF options.
+    #[cfg(feature = "pdf")]
+    pub async fn export_pdf_with_async(&self, render: &RenderOptions, options: &crate::pdf_backend::PdfOptions) -> Result<Vec<u8>> {
+        let prepared = self.prepared_with(render.limits)?;
+        let service = ReportService {
+            template_dir: render.template_dir.clone(),
+            template_name: render.template_name.clone(),
+            inline_css: render.inline_css,
+            limits: render.limits,
+            pdf_options: Some(options.clone()),
+        };
+        service.generate_pdf_prepared_async(&prepared, options).await
+    }
+}
+
+impl TryFrom<Value> for Report {
+    type Error = crate::error::Error;
+
+    fn try_from(payload: Value) -> Result<Self> {
+        let prepared = prepare_report(&payload, None)?;
+        Ok(Self {
+            payload,
+            prepared,
+            limits: None,
+        })
+    }
+}
+
+impl TryFrom<serde_json::Value> for Report {
+    type Error = crate::error::Error;
+
+    fn try_from(payload: serde_json::Value) -> Result<Self> {
+        Self::from_json(payload)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::payload::Meta;
+    use serde_json::json;
+
+    fn sample() -> ReportBuilder {
+        Report::builder()
+            .title("Sales")
+            .subtitle("Quarterly")
+            .company("ACME")
+            .locale("en-US")
+            .currency("USD")
+            .layout(json!({
+                "product": {"label": "Product", "format_mask": "str"},
+                "total": {"label": "Total", "format_mask": "currency"}
+            }))
+    }
+
+    #[test]
+    fn builder_sets_metadata_and_validates() {
+        let report = sample().data(json!([{"product": "Pen", "total": 12.5}])).build().unwrap();
+
+        assert_eq!(report.meta().title(), Some("Sales"));
+        assert_eq!(report.meta().sub_title(), Some("Quarterly"));
+        assert_eq!(report.meta().company(), Some("ACME"));
+        assert_eq!(report.meta().locale(), "en-US");
+        assert_eq!(report.meta().currency(), Some("USD"));
+        assert_eq!(report.meta().direction(), "ltr");
+        assert_eq!(
+            report.payload().get("meta").and_then(|m| m.get("title")).and_then(Value::as_str),
+            Some("Sales")
+        );
+        assert!(report.prepared().dataset.get("groups").is_some());
+    }
+
+    #[test]
+    fn builder_rejects_invalid_payloads() {
+        assert!(Report::builder().layout(json!("not-an-object")).build().is_err());
+        assert!(Report::builder().data(json!({"not": "an array"})).build().is_err());
+        assert!(Report::builder().sections(json!("not-an-array")).build().is_err());
+        assert!(Report::builder().meta("bogus", 1).build().is_err());
+        assert!(Report::builder()
+            .limits(Limits {
+                max_rows: Some(1),
+                max_bytes: None
+            })
+            .data(json!([{"a": 1}, {"a": 2}]))
+            .build()
+            .is_err());
+    }
+
+    #[test]
+    fn rows_and_sections_append() {
+        let report = Report::builder()
+            .title("Rows")
+            .row(json!({"a": 1}))
+            .row(json!({"a": 2}))
+            .build()
+            .unwrap();
+        assert_eq!(
+            report.prepared().dataset.get("groups").and_then(Value::as_array).map(Vec::len),
+            Some(2)
+        );
+
+        let report = Report::builder()
+            .data(json!({"template": "summary"}))
+            .row(json!({"a": 1}))
+            .build()
+            .unwrap();
+        assert!(report.payload().get("data").and_then(Value::as_array).is_some());
+
+        let rows = vec![json!({"a": 1}), json!({"a": 2})];
+        let report = Report::from_rows(rows).unwrap();
+        assert_eq!(report.meta().title(), None);
+
+        let section = json!({"type": "table", "data": [{"a": 1}]});
+        let report = Report::builder().section(section.clone()).section(section).build().unwrap();
+        assert_eq!(
+            report.prepared().dataset.get("sections").and_then(Value::as_array).map(Vec::len),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn render_and_export_paths() {
+        let report = sample().data(json!([{"product": "Pen", "total": 12.5}])).build().unwrap();
+
+        let html = report.render_html().unwrap();
+        assert!(html.contains("Sales"));
+        assert!(html.contains("Pen"));
+
+        #[cfg(feature = "email")]
+        {
+            let html = report.render(&RenderOptions::default().with_inline_css(true)).unwrap();
+            assert!(html.contains("<style") || html.contains("style="));
+        }
+        #[cfg(not(feature = "email"))]
+        {
+            let error = report.render(&RenderOptions::default().with_inline_css(true)).unwrap_err();
+            assert!(error.to_string().contains("email"));
+        }
+
+        let csv = report.export_csv(CsvOptions::default()).unwrap();
+        assert!(csv.contains("Pen"));
+        let csv = report.export_csv(CsvOptions::new().with_delimiter(';').with_bom(true)).unwrap();
+        assert!(csv.starts_with('\u{feff}'));
+        assert!(csv.contains(';'));
+
+        let text = report.render_text(true).unwrap();
+        assert!(text.contains("Pen"));
+        assert!(report.render_text(false).unwrap().contains("Pen"));
+    }
+
+    #[test]
+    fn export_options_tighten_limits() {
+        let report = sample()
+            .data(json!([{"product": "Pen", "total": 12.5}, {"product": "Pencil", "total": 3.0}]))
+            .build()
+            .unwrap();
+
+        let csv = CsvOptions::new().with_limits(Limits {
+            max_rows: Some(1),
+            max_bytes: None,
+        });
+        assert!(report.export_csv(csv).is_err());
+        assert!(report
+            .export_xlsx(XlsxOptions::new().with_limits(Limits {
+                max_rows: Some(1),
+                max_bytes: None
+            }))
+            .is_err());
+
+        let render = RenderOptions::new().with_limits(Limits {
+            max_rows: Some(1),
+            max_bytes: None,
+        });
+        assert!(report.render(&render).is_err());
+        assert!(report.render(&RenderOptions::default()).is_ok());
+    }
+
+    #[cfg(feature = "xlsx")]
+    #[test]
+    fn exports_xlsx_bytes() {
+        let report = sample().data(json!([{"product": "Pen", "total": 12.5}])).build().unwrap();
+        let bytes = report.export_xlsx(XlsxOptions::default()).unwrap();
+        assert!(bytes.starts_with(b"PK"));
+    }
+
+    #[test]
+    fn parses_json_value_and_toon() {
+        let report = Report::from_json(json!({
+            "meta": {"title": "JSON"},
+            "data": [{"a": 1}]
+        }))
+        .unwrap();
+        assert_eq!(report.meta().title(), Some("JSON"));
+
+        let report = Report::from_value(Value::from_json(json!({
+            "meta": {"title": "Value"},
+            "data": [{"a": 1}]
+        })))
+        .unwrap();
+        assert_eq!(report.meta().title(), Some("Value"));
+
+        let report = Report::from_toon("meta:\n  title: TOON\ndata[1]{a}:\n  1").unwrap();
+        assert_eq!(report.meta().title(), Some("TOON"));
+
+        assert!(Report::try_from(Value::from_json(json!({"bogus": true}))).is_err());
+        assert!(Report::try_from(json!({"bogus": true})).is_err());
+        assert!(Report::from_toon("meta: [").is_err());
+
+        let text = include_str!("../examples/sales_order.toon");
+        let report = Report::from_toon(text).unwrap();
+        assert!(report.meta().title().is_some());
+    }
+
+    #[test]
+    fn meta_chainable_setters() {
+        let meta = Meta::new()
+            .with_title("T")
+            .with_subtitle("S")
+            .with_company("C")
+            .with_locale("pt-BR")
+            .with_currency("BRL")
+            .with_direction("rtl")
+            .with_accent_color("#123456")
+            .with_source_note("Source")
+            .with_meta("mode", "summary");
+        assert_eq!(meta.title(), Some("T"));
+        assert_eq!(meta.sub_title(), Some("S"));
+        assert_eq!(meta.company(), Some("C"));
+        assert_eq!(meta.locale(), "pt-BR");
+        assert_eq!(meta.currency(), Some("BRL"));
+        assert_eq!(meta.direction(), "rtl");
+        assert_eq!(meta.accent_color(), Some("#123456"));
+        assert_eq!(meta.source_note(), Some("Source"));
+        assert_eq!(meta.mode(), Some("summary"));
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    #[ignore = "requires a local Chromium/Chrome installation"]
+    fn exports_real_pdfs() {
+        let report = sample().data(json!([{"product": "Pen", "total": 12.5}])).build().unwrap();
+        let options = crate::pdf_backend::PdfOptions::default();
+
+        let pdf = report.export_pdf(&options).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let pdf = report
+            .export_pdf_with(&RenderOptions::default().with_template_name("tabular.jinja"), &options)
+            .unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let pdf = futures::executor::block_on(report.export_pdf_async(&options)).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let pdf = futures::executor::block_on(report.export_pdf_with_async(&RenderOptions::default(), &options)).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        crate::pdf_backend::shutdown_pdf_pool();
+    }
+}

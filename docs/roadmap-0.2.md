@@ -14,18 +14,27 @@ documented deprecations**; no public API is removed before `1.0`.
 - Deprecations produce warnings with a replacement path and remain until `1.0`.
 - Semver checks, coverage and performance gates stay green.
 
+## Status
+
+- **M1 implemented** (2026-12-03): `ReportBuilder`/`Report`, `RenderOptions`,
+  `CsvOptions`, `XlsxOptions`, chainable `Meta` setters and root re-exports.
+  Tests cover the builder, CSV/text/XLSX exports, quota tightening, JSON/TOON
+  inputs and the ignored Chromium PDF path.
+- **M2 in progress**: README, migration guide and `quickstart` now show the
+  builder first; `missing_docs` and rustdoc coverage remain.
+
 ## Milestones
 
 ### M1: Typed entry points (additive)
 
-- `ReportBuilder`/`Report`:
+- [x] `ReportBuilder`/`Report`:
   - title, subtitle, company, locale, currency, direction
   - layout and data from `Value`, `serde_json::Value`, rows or TOON
   - validation at `build()` with the existing payload rules
-- `RenderOptions`, `CsvOptions`, `XlsxOptions` option structs with `Default`.
-- `MetaBuilder` or chainable `Meta` setters for common metadata.
-- `impl From<serde_json::Value> for Value` and small scalar conversions.
-- Re-export the new types from the crate root and document feature gates.
+- [x] `RenderOptions`, `CsvOptions`, `XlsxOptions` option structs with `Default`.
+- [x] `MetaBuilder` or chainable `Meta` setters for common metadata.
+- [x] `impl From<serde_json::Value> for Value` and small scalar conversions.
+- [x] Re-export the new types from the crate root and document feature gates.
 
 Target sketch:
 
@@ -81,11 +90,11 @@ let csv = report.export_csv(CsvOptions::default())?;
 
 ## Acceptance criteria
 
-- [ ] Existing tests, examples and Python aliases unchanged.
-- [ ] `cargo semver-checks` reports no breaking change against 0.1.1.
+- [x] Existing tests, examples and Python aliases unchanged.
+- [x] `cargo semver-checks` reports no breaking change against 0.1.1.
 - [ ] `cargo doc` has no warnings and public API docs coverage is at least 80%.
-- [ ] New builder has doctests and is used by the quickstart example.
-- [ ] Coverage stays at or above 90% and performance budgets pass.
+- [x] New builder has doctests and is used by the quickstart example.
+- [x] Coverage stays at or above 90% and performance budgets pass.
 - [ ] `0.2.0` published via Trusted Publishing with the SBOM attached.
 
 ## Risks

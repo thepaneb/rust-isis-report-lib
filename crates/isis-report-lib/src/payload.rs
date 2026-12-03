@@ -99,6 +99,10 @@ pub struct Meta {
 }
 
 impl Meta {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
     pub fn from_object(object: IndexMap<String, Value>) -> Self {
         Self { object }
     }
@@ -117,6 +121,60 @@ impl Meta {
 
     pub fn set(&mut self, key: impl Into<String>, value: impl Into<Value>) {
         self.object.insert(key.into(), value.into());
+    }
+
+    /// Chainable [`set`](Self::set) for any metadata key.
+    pub fn with_meta(mut self, key: impl Into<String>, value: impl Into<Value>) -> Self {
+        self.set(key, value);
+        self
+    }
+
+    /// Chainable title setter.
+    pub fn with_title(mut self, title: impl Into<String>) -> Self {
+        self.set("title", title.into());
+        self
+    }
+
+    /// Chainable subtitle setter (payload key `sub_title`).
+    pub fn with_subtitle(mut self, subtitle: impl Into<String>) -> Self {
+        self.set("sub_title", subtitle.into());
+        self
+    }
+
+    /// Chainable company setter.
+    pub fn with_company(mut self, company: impl Into<String>) -> Self {
+        self.set("company", company.into());
+        self
+    }
+
+    /// Chainable locale setter.
+    pub fn with_locale(mut self, locale: impl Into<String>) -> Self {
+        self.set("locale", locale.into());
+        self
+    }
+
+    /// Chainable currency setter.
+    pub fn with_currency(mut self, currency: impl Into<String>) -> Self {
+        self.set("currency", currency.into());
+        self
+    }
+
+    /// Chainable text direction setter (`ltr` or `rtl`).
+    pub fn with_direction(mut self, direction: impl Into<String>) -> Self {
+        self.set("direction", direction.into());
+        self
+    }
+
+    /// Chainable accent color setter.
+    pub fn with_accent_color(mut self, accent_color: impl Into<String>) -> Self {
+        self.set("accent_color", accent_color.into());
+        self
+    }
+
+    /// Chainable source note setter.
+    pub fn with_source_note(mut self, source_note: impl Into<String>) -> Self {
+        self.set("source_note", source_note.into());
+        self
     }
 
     pub fn title(&self) -> Option<&str> {

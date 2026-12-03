@@ -32,46 +32,49 @@ generate the golden fixtures in `crates/isis-report-lib/tests/fixtures/golden/`.
 ## Usage
 
 ```rust
-use isis_report_lib::{generate_xlsx, render_html, Value};
+use isis_report_lib::{CsvOptions, RenderOptions, Report, XlsxOptions};
 
-let payload = Value::from_json(serde_json::json!({
-    "meta": {"title": "Sales", "locale": "pt-BR"},
-    "layout": {
+let report = Report::builder()
+    .title("Sales")
+    .locale("pt-BR")
+    .layout(serde_json::json!({
         "company": {"label": "Empresa", "format_mask": "str"},
         "orders": {
             "total": {"label": "Total", "format_mask": "currency", "aggregate": "sum"}
         }
-    },
-    "data": [
+    }))
+    .data(serde_json::json!([
         {"company": "ACME", "orders": [{"total": 1250.5}]}
-    ]
-}));
+    ]))
+    .build()?;
 
-let html = render_html(&payload, None, "tabular.jinja", false, None)?;
-let xlsx = generate_xlsx(&payload, None)?;
+let html = report.render(&RenderOptions::default())?;
+let csv = report.export_csv(CsvOptions::default())?;
+let xlsx = report.export_xlsx(XlsxOptions::default())?;
 # Ok::<(), isis_report_lib::Error>(())
 ```
 
 PDF:
 
 ```rust
-use isis_report_lib::{generate_pdf, generate_pdf_with, PdfOptions};
+use isis_report_lib::{PdfOptions, RenderOptions};
 
-let pdf = generate_pdf(&payload, None)?;
+let pdf = report.export_pdf(&PdfOptions::default())?;
 
 let options = PdfOptions {
     landscape: true,
     page_ranges: Some("1-3".to_string()),
     ..PdfOptions::default()
 };
-let pdf = generate_pdf_with(&payload, &options, None, "tabular.jinja", None)?;
+let pdf = report.export_pdf_with(&RenderOptions::default(), &options)?;
 # Ok::<(), isis_report_lib::Error>(())
 ```
 
 The sync API starts a private Tokio runtime; async callers should use
-`generate_pdf_async` / `generate_pdf_with_async` instead. PDF generation uses a
-process-wide pool of Chromium workers (one browser per worker), so consecutive
-reports avoid a launch. Pages run with JavaScript disabled, service workers
+`Report::export_pdf_async` / `export_pdf_with_async` or the free
+`generate_pdf_async` / `generate_pdf_with_async` functions instead. PDF
+generation uses a process-wide pool of Chromium workers (one browser per
+worker), so consecutive reports avoid a launch. Pages run with JavaScript disabled, service workers
 bypassed and outbound HTTP(S) blocked unless `allowed_hosts` is set. Call
 `isis_report_lib::shutdown_pdf_pool()` to close the workers in a long-lived
 process; the CLI does this automatically. `ISIS_REPORT_PDF_WORKERS` (1-8)

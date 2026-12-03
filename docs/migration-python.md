@@ -28,6 +28,35 @@ isis-report-lib = { version = "0.1.1", features = ["cli"] }
 The Python extras map to features: `[xlsx]` -> `xlsx`, `[email]` -> `email`,
 `[sign]` -> `sign`, `[arrow]` -> `arrow`, etc.
 
+## Typed builder
+
+The `Report` builder is the recommended Rust entry point: it validates the
+payload in `build()` and reuses the prepared dataset, layout and metadata for
+every export.
+
+```rust
+use isis_report_lib::{CsvOptions, RenderOptions, Report};
+use serde_json::json;
+
+let report = Report::builder()
+    .title("Sales")
+    .locale("en-US")
+    .layout(json!({
+        "product": {"label": "Product", "format_mask": "str"},
+        "total": {"label": "Total", "format_mask": "currency"}
+    }))
+    .data(json!([{"product": "Pen", "total": 12.5}]))
+    .build()?;
+
+let html = report.render(&RenderOptions::default())?;
+let csv = report.export_csv(CsvOptions::default())?;
+# Ok::<(), isis_report_lib::Error>(())
+```
+
+`Report::from_toon`, `Report::from_json`, `Report::from_value` and
+`Report::from_rows` cover payloads you already have. The free functions below
+remain available and unchanged.
+
 ## Entry points
 
 Python and Rust share names, except that Rust returns `Result<T, Error>` instead

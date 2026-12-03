@@ -315,6 +315,12 @@ impl From<DateTime<FixedOffset>> for Value {
     }
 }
 
+impl From<IndexMap<String, Value>> for Value {
+    fn from(value: IndexMap<String, Value>) -> Self {
+        Self::Object(value)
+    }
+}
+
 impl<T> From<Vec<T>> for Value
 where
     T: Into<Value>,
@@ -392,6 +398,17 @@ mod tests {
         assert!(!Value::Int(0).truthy());
         assert!(!Value::Null.truthy());
         assert_eq!(Value::Int(1).to_string(), "1");
+    }
+
+    #[test]
+    fn from_index_map_and_option() {
+        let mut map = IndexMap::new();
+        map.insert("a".to_string(), Value::Int(1));
+        let value = Value::from(map);
+        assert_eq!(value.get("a"), Some(&Value::Int(1)));
+        assert_eq!(Value::from(Some(2)), Value::Int(2));
+        assert_eq!(Value::from(Option::<i64>::None), Value::Null);
+        assert_eq!(Value::from(vec![1, 2]), Value::Array(vec![Value::Int(1), Value::Int(2)]));
     }
 
     #[test]

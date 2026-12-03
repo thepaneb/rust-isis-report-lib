@@ -9,17 +9,21 @@ Updated after the `0.1.1` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **285 Rust test entries**; the Python suite has **29 files / 452 tests**
+- **298 Rust test entries**; the Python suite has **29 files / 452 tests**
   mapped in the [parity audit](parity.md).
-- Line coverage: **91.86%** with `--include-ignored`; the CI gate is 85%.
+- Line coverage: **92.18%** with `--include-ignored` (`report.rs` 98.36%);
+  the CI gate is 85%.
 - CI: 12 jobs covering fmt, clippy, semver, fuzz compilation, Linux/Windows/macOS
   tests, MSRV, cargo-deny, full Chromium PDF e2e on all three platforms,
   performance budgets and coverage.
 
 ## Now
 
-No release-blocking work: `0.1.1` shipped with Trusted Publishing. Keep CI green
-and monitor the first OIDC release on crates.io/docs.rs.
+- `0.2.0` **M1 is implemented**: typed `Report` builder, option structs,
+  chainable `Meta` setters, root re-exports, docs and an ignored Chromium PDF
+  test. M2 (public docs and deprecations) is next.
+- No release-blocking work: `0.1.1` shipped with Trusted Publishing. Keep CI
+  green and monitor the release on crates.io/docs.rs.
 
 ## Next
 

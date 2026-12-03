@@ -495,7 +495,9 @@ impl ReportService {
         Ok(options)
     }
 
-    fn render_prepared_html(&self, prepared: &PreparedReport) -> Result<String> {
+    /// Render HTML from an already prepared report, applying this service's
+    /// template, inline-CSS and section-template settings.
+    pub fn render_prepared_html(&self, prepared: &PreparedReport) -> Result<String> {
         let mut template_name = self.template_name.clone();
         if prepared.dataset.get("sections").is_some() && template_name == "tabular.jinja" {
             template_name = "sections.jinja".to_string();
