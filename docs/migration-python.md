@@ -1,0 +1,170 @@
+# Migrating from the Python library
+
+The Rust crate intentionally mirrors the Python API: the same payload contract,
+layout semantics, exports, CLI commands and signature envelope. This guide maps
+the common entry points and calls out the differences.
+
+## Installation and features
+
+```toml
+[dependencies]
+isis-report-lib = { version = "0.1.0", features = ["cli"] }
+```
+
+| Feature | Enables |
+| --- | --- |
+| `pdf` | Chromium/CDP PDF backend |
+| `xlsx` | Native Excel workbook, charts and data bars |
+| `email` | CSS inlining for email-friendly HTML |
+| `sign` | Ed25519 signatures (HMAC-SHA256 is always available) |
+| `arrow` | `from_arrow_batch` |
+| `polars` | `from_polars` |
+| `duckdb` | `from_duckdb` / `from_duckdb_connection` |
+| `sqlite` | `from_sqlite` / `from_sqlite_connection` |
+| `schema` | Payload JSON Schema (default) |
+| `weasyprint-cli` | Optional external `weasyprint` shim |
+| `cli` | `isis-report` binary plus all browser/export features |
+
+The Python extras map to features: `[xlsx]` -> `xlsx`, `[email]` -> `email`,
+`[sign]` -> `sign`, `[arrow]` -> `arrow`, etc.
+
+## Entry points
+
+Python and Rust share names, except that Rust returns `Result<T, Error>` instead
+of raising exceptions:
+
+| Python | Rust |
+| --- | --- |
+| `render_html(payload)` | `render_html(&payload, None, "tabular.jinja", false, None)?` |
+| `render_text(payload)` | `render_text(&payload, true, None)?` |
+| `generate_csv(payload)` | `generate_csv(&payload, ',', false, None)?` |
+| `generate_xlsx(payload)` | `generate_xlsx(&payload, None)?` |
+| `generate_pdf(payload)` | `generate_pdf(&payload, None)?` |
+| `agenerate_csv(payload)` | `agenerate_csv(...)` (alias, sync in Rust) |
+| `render_html_from_toon(text)` | `render_html_from_toon(text, ...) ?` |
+| `prepare_report(payload)` | `prepare_report(&payload, None)?` |
+| `collect_tables(dataset, layout)` | `collect_tables(&dataset, &layout, meta)` |
+
+`Value` is the Rust payload type. Build it from JSON with
+`Value::from_json(serde_json::json!({...}))` or parse a TOON document with
+`parse_toon(text)`. Both `render_html` and `generate_*` validate the payload
+envelope, so unknown keys and mistyped values fail closed before rendering.
+
+### Async
+
+```rust
+let pdf = isis_report_lib::generate_pdf_async(&payload, None).await?;
+let many = isis_report_lib::agenerate_many(&payloads, 4, None).await?;
+```
+
+The synchronous `generate_pdf` / `generate_many` APIs are safe to call inside a
+Tokio runtime; they dispatch PDF work to dedicated pool threads. Use
+`generate_pdf_async` when you already have an async runtime and want to avoid
+the extra thread.
+
+### PDF options
+
+Python `meta.page`, `pdf_options` and Playwright arguments map to `PdfOptions`:
+
+```rust
+use isis_report_lib::{generate_pdf_with, PdfOptions};
+
+let options = PdfOptions {
+    format: isis_report_lib::PageFormat::Letter,
+    landscape: true,
+    margin: isis_report_lib::Margins { top: "0.5in".into(), ..Default::default() },
+    display_header_footer: false,
+    ..PdfOptions::default()
+};
+let pdf = generate_pdf_with(&payload, &options, None, "tabular.jinja", None)?;
+```
+
+- Chromium is pooled per process: consecutive PDFs reuse browsers.
+- `ISIS_REPORT_PDF_WORKERS` (1-8) and `ISIS_REPORT_PDF_IDLE_SECS` (default 300,
+  `0` disables) tune the pool.
+- `pdf_pool_stats()` reports workers, in-flight jobs, launches, renders and idle
+  closes.
+- Call `shutdown_pdf_pool()` when a long-lived process exits; the CLI does it
+  automatically.
+- `debug_dir` writes `report.html`, `report.png` and `trace.json`.
+- `allowed_hosts` is deny-by-default; external HTTP(S) is blocked unless listed.
+- WeasyPrint is an optional external shim (`weasyprint-cli`); it rejects RTL,
+  `allowed_hosts`, `debug_dir`, page ranges/scale/timeout, header/footer
+  templates and external resources.
+
+## Inputs
+
+| Python | Rust |
+| --- | --- |
+| `from_json(path)` | `from_json(path, meta, layout)` |
+| `from_json(handle)` | `from_json_str(text, meta, layout)` |
+| `from_csv(path)` | `from_csv(path, meta, layout, delimiter)` |
+| `from_csv(handle)` | `from_csv_reader(reader, meta, layout, delimiter)` |
+| `from_jsonl(path)` | `from_jsonl(path, meta, layout)` |
+| `from_dataframe(df)` | not provided (pandas is Python-only) |
+| `from_polars(df)` / `from_arrow(t)` | `from_polars(df)` / `from_arrow_batch(&[RecordBatch])` |
+| `from_duckdb(conn, sql)` | `from_duckdb(conn, sql)` / `from_duckdb_connection(...)` |
+| `from_dbapi(conn, sql)` | `from_sqlite(conn, sql)` / `from_sqlite_connection(...)` |
+
+`from_rows(columns, rows, meta, layout)` is the portable escape hatch for any
+other database adapter. Dates and decimals from columnar/database inputs stay
+native; JSON/TOON dates stay strings.
+
+## Signing
+
+```rust
+use isis_report_lib::{generate_hmac_key, sign_pdf, verify_pdf, KeyMaterial, SignatureAlg};
+
+let key = generate_hmac_key(32)?;
+let signed = sign_pdf(&pdf, &key, SignatureAlg::HmacSha256, Some("key-1"), None)?;
+let info = verify_pdf(&signed, KeyMaterial::Single(&key), SignatureAlg::HmacSha256);
+assert!(info.valid);
+```
+
+Ed25519 is available with the `sign` feature. Verification never panics on
+malformed input; inspect `SignatureInfo::valid` and `reason`.
+
+## CLI
+
+The binary is named `isis-report` and keeps the Python commands:
+
+```console
+isis-report generate report.json -o report.pdf
+isis-report generate report.json --format xlsx -o report.xlsx
+isis-report generate report.json --format csv --bom
+isis-report render report.toon --format html -o report.html
+isis-report render report.json --format text
+isis-report schema --output schema.json
+isis-report keygen --kind hmac --output key.bin
+isis-report sign report.pdf --key-file key.bin -o report.signed.pdf
+isis-report verify report.signed.pdf --key-file key.bin --json
+```
+
+PDF flags: `--page-format`, `--header-template`, `--footer-template`,
+`--allowed-hosts` (repeatable), `--debug-dir`.
+
+## Known differences
+
+- **PDF byte identity:** PDFs are structurally/textually equivalent, not
+  byte-for-byte identical to Playwright output.
+- **PDF pool:** the Python Playwright browser pool is replaced by dedicated
+  worker threads with their own browser/profile. The public behavior (reuse,
+  isolation, shutdown) is preserved.
+- **Pandas / DBAPI:** pandas and arbitrary DB-API connections are Python-only;
+  use `from_rows`, `from_arrow_batch`, Polars, DuckDB or SQLite in Rust.
+- **WeasyPrint:** requires an external `weasyprint` binary and intentionally
+  rejects options it cannot honor.
+- **Locales:** `pt-BR` and `en-US` are exact; other locales use ICU4X/CLDR and
+  can differ from Babel in edge cases.
+- **Errors/logs:** returned as `Error` values; payload values are not echoed.
+- **Custom templates:** Jinja-compatible minijinja templates, but Python object
+  introspection and unsafe constructs are blocked.
+
+## Migration checklist
+
+1. Add the crate and enable the features you used as Python extras.
+2. Replace `dict` payloads with `Value::from_json(json!({...}))` or `parse_toon`.
+3. Replace `try/except ValueError` with `?` / `Result`.
+4. Replace pandas/DBAPI adapters with `from_rows` or a supported adapter.
+5. Move Playwright-specific launch arguments into `PdfOptions`.
+6. Call `shutdown_pdf_pool()` on long-lived process shutdown.

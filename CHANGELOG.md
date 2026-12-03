@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-02
+
+Initial Rust port of the Python `isis-report-lib`.
+
+### Added
+
+- `Value`/`pyops` Python-compatible value semantics, strict payload validation,
+  TOON parser and operator quotas.
+- Layout engine with hierarchical groups, detail tables, aggregates, filters,
+  sorting, running balances, conditions, footnotes and summary sides.
+- Formatting with ICU4X locales, Babel-compatible `pt-BR`/`en-US` currency
+  symbols, cell rules, color scales, sparklines and data bars.
+- HTML rendering with minijinja templates, CSS-variable resolution, email CSS
+  inlining, RTL, media/logo/watermark and optional custom templates.
+- CSV, plain text and native XLSX exports (charts, data bars, native dates,
+  notes, print setup and cell styles).
+- Chromium/CDP PDF backend with a reusable worker pool, JavaScript disabled,
+  service-worker bypass, deny-by-default network allowlist, page options,
+  header/footer, outline/tagged output and debug artifacts.
+- Optional external WeasyPrint shim with fail-closed option validation.
+- HMAC-SHA256 and Ed25519 PDF signatures, keyring verification and CLI tools.
+- Input adapters for JSON/JSONL/CSV/TOON, Arrow `RecordBatch`, Polars, DuckDB
+  and SQLite.
+- `isis-report` CLI with generate/render/schema/keygen/sign/verify commands.
+- Python-generated golden parity fixtures (HTML/CSV/text/XLSX) and a regression
+  suite for security, media, email, inputs, signing, layout, exports and CLI.
+- GitHub Actions CI: fmt, clippy, tests on Linux/Windows/macOS, MSRV 1.89,
+  cargo-deny and Chromium PDF e2e.
+- Documentation: README, ADRs and Python-to-Rust migration guide.
+
+[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/thepaneb/rust-isis-report-lib/releases/tag/v0.1.0
+

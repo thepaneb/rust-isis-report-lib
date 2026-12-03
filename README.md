@@ -6,8 +6,8 @@ A Rust port of [`isis-report-lib`](https://github.com/thepaneb/isis-report-lib):
 tabular reports with hierarchical layouts, rendered to HTML, PDF, XLSX, CSV and
 plain text.
 
-The Python library remains the behavioral reference. The `parity/` directory
-contains golden HTML/CSV/text fixtures generated from it.
+The Python library remains the behavioral reference. The scripts in `parity/`
+generate the golden fixtures in `crates/isis-report-lib/tests/fixtures/golden/`.
 
 ## Features
 
@@ -135,22 +135,33 @@ PDF flags: `--page-format`, `--header-template`, `--footer-template`,
 ```text
 crates/isis-report-lib   # public library + `isis-report` binary + PDF backend
 crates/isis-report-pdf   # compatibility facade (publish = false)
-parity/                  # Python-generated golden fixtures
+parity/                  # Python fixture generators
+crates/isis-report-lib/tests/fixtures/golden  # generated golden fixtures
 ```
+
+## Documentation
+
+- [Python-to-Rust migration guide](https://github.com/thepaneb/rust-isis-report-lib/blob/master/docs/migration-python.md)
+- [Architecture Decision Records](https://github.com/thepaneb/rust-isis-report-lib/blob/master/docs/adr/README.md)
+- [Release checklist](https://github.com/thepaneb/rust-isis-report-lib/blob/master/docs/release.md)
+- [Changelog](https://github.com/thepaneb/rust-isis-report-lib/blob/master/CHANGELOG.md)
+- [Security policy](https://github.com/thepaneb/rust-isis-report-lib/blob/master/SECURITY.md)
 
 ## Testing
 
 ```console
-cargo test --all-features
-cargo clippy --all-features --all-targets -- -D warnings
+cargo test --workspace --all-features
+cargo clippy --workspace --all-features --all-targets -- -D warnings
 cargo fmt --all -- --check
+cargo llvm-cov --workspace --all-features --summary-only -- --include-ignored --test-threads=1
 ```
 
-PDF browser tests are ignored by default because they require a local
+The coverage command also requires Chrome because it includes the PDF e2e
+tests. PDF browser tests are ignored by default because they require a local
 Chromium/Chrome:
 
 ```console
-cargo test -p isis-report-lib --features pdf pdf_backend::tests:: -- --ignored
+cargo test -p isis-report-lib --features pdf pdf_backend::tests:: -- --ignored --test-threads=1
 ```
 
 CI runs formatting, clippy, the full test suite on Linux, `cli` tests on
