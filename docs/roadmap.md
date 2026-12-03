@@ -1,12 +1,13 @@
 # Roadmap
 
-Updated after the `0.1.0` release.
+Updated after the `0.1.1` release.
 
 ## Current state
 
-- `isis-report-lib 0.1.0` is published on crates.io and docs.rs;
-  `0.1.1` is in preparation.
-- GitHub release `v0.1.0` includes the CycloneDX SBOM.
+- `isis-report-lib 0.1.1` is published on crates.io and docs.rs.
+- GitHub release `v0.1.1` includes the CycloneDX SBOM.
+- Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
+  has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
 - **278 Rust test entries**; the Python suite has **29 files / 452 tests**
   mapped in the [parity audit](parity.md).
@@ -17,16 +18,8 @@ Updated after the `0.1.0` release.
 
 ## Now
 
-### 0.1.1 + Trusted Publishing
-
-1. Make `log` optional and enable it only with the `pdf` feature.
-2. Fix the unused `homepage` workspace metadata warning.
-3. Move `Unreleased` to `0.1.1`, bump `workspace.package.version` and update
-   docs that mention the version.
-4. Configure the crates.io Trusted Publisher for workflow `release.yml`.
-5. Create the GitHub variable `CRATES_IO_TRUSTED_PUBLISHING=true`.
-6. Tag `v0.1.1`; the `Release` workflow validates, publishes and attaches the
-   SBOM. Remove `CARGO_REGISTRY_TOKEN` after OIDC is verified.
+No release-blocking work: `0.1.1` shipped with Trusted Publishing. Keep CI green
+and monitor the first OIDC release on crates.io/docs.rs.
 
 ## Next
 
