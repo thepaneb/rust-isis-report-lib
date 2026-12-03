@@ -23,6 +23,9 @@ and monitor the first OIDC release on crates.io/docs.rs.
 
 ## Next
 
+- [0.2.0 plan: API ergonomics and stability](roadmap-0.2.md) - additive typed
+  builders and options, documented deprecations, docs coverage and a stable
+  path to 1.0.
 - Keep `pdf_backend` and `signing` above 90% while the APIs evolve.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
 - Review the [release checklist](release.md) after the first OIDC release.

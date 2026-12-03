@@ -167,6 +167,7 @@ crates/isis-report-lib/tests/fixtures/golden  # generated golden fixtures
 
 - [Python-to-Rust migration guide](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/migration-python.md)
 - [Roadmap](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/roadmap.md)
+- [0.2.0 API plan](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/roadmap-0.2.md)
 - [Python parity audit](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/parity.md)
 - [Architecture Decision Records](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/adr/README.md)
 - [Release checklist](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/release.md)
