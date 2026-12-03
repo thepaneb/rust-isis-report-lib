@@ -3,8 +3,8 @@
 ## Preconditions
 
 - [ ] Working tree is clean and `master` is up to date with `origin`.
-- [ ] CI is green on all jobs: fmt, clippy, Linux/Windows/macOS tests, MSRV,
-      cargo-deny, Chromium PDF e2e and the 85% coverage gate.
+- [ ] CI is green on all jobs: fmt, clippy, semver checks, Linux/Windows/macOS
+      tests, MSRV, cargo-deny, Chromium PDF e2e and the 85% coverage gate.
 - [ ] `cargo test --workspace --all-features` passes locally.
 - [ ] `cargo clippy --workspace --all-features --all-targets -- -D warnings`
       passes.
@@ -16,8 +16,8 @@
 - [ ] No leftover `isis-report-chromium-*` profile directories.
 - [ ] The crates.io account has a verified email address
       (<https://crates.io/settings/profile>).
-- [ ] The `CARGO_REGISTRY_TOKEN` repository secret is configured for the
-      `Release` workflow.
+- [ ] The `CARGO_REGISTRY_TOKEN` repository secret is configured, or crates.io
+      Trusted Publishing is enabled for the `Release` workflow.
 
 ## Version and changelog
 
@@ -41,21 +41,20 @@ coverage counts toward the 85% line gate.
 
 ## SBOM
 
-Install `cargo-cyclonedx` once:
+The `Release` workflow generates a CycloneDX JSON SBOM for the public crate and
+attaches it to the GitHub release automatically. The artifact is named
+`isis-report-lib-X.Y.Z.sbom.cdx.json`.
+
+To reproduce it locally:
 
 ```console
 cargo install cargo-cyclonedx --locked
-```
-
-Generate a CycloneDX JSON SBOM for the public crate:
-
-```console
 cd crates/isis-report-lib
 cargo cyclonedx --format json --override-filename sbom
 mv sbom.json sbom.cdx.json
 ```
 
-Attach `sbom.cdx.json` to the GitHub release (do not commit build artifacts).
+Do not commit the generated SBOM; it is a release artifact.
 
 ## Package review
 
@@ -70,12 +69,27 @@ sources, and does not contain `target/`, local profiles or secrets.
 Only `isis-report-lib` is published. `crates/isis-report-pdf` has
 `publish = false` and is only a workspace facade.
 
+## Trusted publishing (optional, recommended)
+
+The crate already exists on crates.io, so the long-lived token can be replaced
+by OIDC Trusted Publishing:
+
+1. Open the crate settings on crates.io and add a Trusted Publisher for
+   repository `thepaneb/rust-isis-report-lib`, workflow `release.yml`.
+2. In GitHub, create the repository variable
+   `CRATES_IO_TRUSTED_PUBLISHING=true` under
+   **Settings > Secrets and variables > Actions > Variables**.
+3. The workflow then exchanges a short-lived OIDC token with
+   `rust-lang/crates-io-auth-action`; `CARGO_REGISTRY_TOKEN` remains as a
+   fallback when the variable is absent.
+
 ## Publish
 
 The `Release` workflow (`.github/workflows/release.yml`) publishes from a
-`v*` tag using the `CARGO_REGISTRY_TOKEN` repository secret. It checks that the
-tag matches the crate version, runs `cargo publish --dry-run --locked`, then
-runs `cargo publish --locked`.
+`v*` tag. It checks that the tag matches the crate version, runs
+`cargo publish --dry-run --locked`, publishes with the configured credential,
+generates the SBOM, creates the GitHub release from the changelog entry and
+uploads the SBOM.
 
 1. Confirm CI is green on the commit being released.
 2. Create and push the tag:
@@ -87,15 +101,17 @@ runs `cargo publish --locked`.
 
 To publish without pushing a tag, run the workflow manually with `dry_run`
 enabled first. Run it again with `dry_run` disabled only after the dry run
-succeeds. Do not run `cargo publish` locally after the workflow has published
-the same version; crates.io rejects duplicate versions.
+succeeds. If crates.io succeeded but the GitHub release failed, rerun with
+`skip_publish=true` to retry only the release/SBOM steps.
 
-Create a GitHub release from the tag using the changelog entry and attach the
-SBOM artifact.
+Do not run `cargo publish` locally after the workflow has published the same
+version; crates.io rejects duplicate versions.
 
 ## Post-release
 
 - [ ] `cargo install isis-report-lib --version X.Y.Z --features cli` succeeds.
 - [ ] A fresh project can render HTML/CSV/XLSX and generate a PDF.
 - [ ] The published crate docs build without warnings.
+- [ ] The GitHub release contains the `isis-report-lib-X.Y.Z.sbom.cdx.json`
+      asset.
 - [ ] Open a follow-up issue for any deferred parity work.

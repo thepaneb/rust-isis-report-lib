@@ -1,6 +1,10 @@
 # isis-report-lib (Rust)
 
 [![CI](https://github.com/thepaneb/rust-isis-report-lib/actions/workflows/ci.yml/badge.svg)](https://github.com/thepaneb/rust-isis-report-lib/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/isis-report-lib.svg)](https://crates.io/crates/isis-report-lib)
+[![docs.rs](https://docs.rs/isis-report-lib/badge.svg)](https://docs.rs/isis-report-lib)
+[![MSRV](https://img.shields.io/badge/MSRV-1.89-blue.svg)](https://github.com/thepaneb/rust-isis-report-lib/blob/master/Cargo.toml)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A Rust port of [`isis-report-lib`](https://github.com/thepaneb/isis-report-lib):
 tabular reports with hierarchical layouts, rendered to HTML, PDF, XLSX, CSV and

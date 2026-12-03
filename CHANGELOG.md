@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The `Release` workflow now generates the CycloneDX SBOM, creates the GitHub
+  release from the changelog entry and uploads the SBOM automatically.
+- Release publishing supports crates.io Trusted Publishing through the
+  `CRATES_IO_TRUSTED_PUBLISHING` repository variable, with the API token as a
+  fallback.
+- CI now runs `cargo-semver-checks` against the latest published crate.
+
 ## [0.1.0] - 2026-12-03
 
 Initial Rust port of the Python `isis-report-lib`.
