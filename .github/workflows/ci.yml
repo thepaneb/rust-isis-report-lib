@@ -72,18 +72,23 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test -p isis-report-lib --features cli
+      # setup-chrome's macOS cache drops the .app bundle; use the runner image
+      # Chrome there and setup-chrome on Windows.
       - uses: browser-actions/setup-chrome@v1
+        if: runner.os != 'macOS'
         id: setup-chrome
         with:
           chrome-version: stable
       - name: PDF smoke (Chromium)
+        timeout-minutes: 5
         env:
-          CHROME: ${{ steps.setup-chrome.outputs.chrome-path }}
+          CHROME: ${{ runner.os == 'macOS' && '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' || steps.setup-chrome.outputs.chrome-path }}
         run: cargo test -p isis-report-lib --features cli --lib pdf_backend::tests::cross_platform_smoke -- --ignored --test-threads=1
 
   msrv:
