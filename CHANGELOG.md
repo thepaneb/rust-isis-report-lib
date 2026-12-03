@@ -36,6 +36,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- GitHub release titles now match the tag exactly (`vX.Y.Z`), without a crate
+  name prefix.
 - The `Release` workflow now generates the CycloneDX SBOM, creates the GitHub
   release from the changelog entry and uploads the SBOM automatically.
 - Release publishing supports crates.io Trusted Publishing through the

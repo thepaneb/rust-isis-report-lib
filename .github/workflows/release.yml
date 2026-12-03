@@ -130,7 +130,7 @@ jobs:
             echo "GitHub release $TAG already exists; keeping its notes."
           else
             gh release create "$TAG" \
-              --title "isis-report-lib $version" \
+              --title "$TAG" \
               --notes-file "$RUNNER_TEMP/release-notes.md" \
               --verify-tag
           fi

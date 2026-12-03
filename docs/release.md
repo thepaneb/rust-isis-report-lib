@@ -32,6 +32,13 @@
    add the date.
 4. Update any version in `README.md`/examples if present.
 
+## Release naming
+
+The GitHub release title is exactly the tag: `vX.Y.Z`. Do not prefix it with the
+crate name; the tag already identifies the package and version. The `Release`
+workflow passes the checked-out tag as `--title`, and the tag remains coupled to
+the crate version (`vX.Y.Z` for crate version `X.Y.Z`).
+
 ## Coverage
 
 ```console
