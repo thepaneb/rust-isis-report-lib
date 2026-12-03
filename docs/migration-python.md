@@ -170,8 +170,9 @@ intentional differences listed below.
   use `from_rows`, `from_arrow_batch`, Polars, DuckDB or SQLite in Rust.
 - **WeasyPrint:** requires an external `weasyprint` binary and intentionally
   rejects options it cannot honor.
-- **Locales:** `pt-BR` and `en-US` are exact; other locales use ICU4X/CLDR and
-  can differ from Babel in edge cases.
+- **Locales:** the 13-locale matrix matches Babel for numbers, currency and
+  medium dates; locales outside the matrix use ICU4X/CLDR and can differ in edge
+  cases.
 - **Errors/logs:** returned as `Error` values; payload values are not echoed.
 - **Custom templates:** Jinja-compatible minijinja templates, but Python object
   introspection and unsafe constructs are blocked.

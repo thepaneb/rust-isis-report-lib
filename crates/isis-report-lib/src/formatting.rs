@@ -95,7 +95,9 @@ fn manual_number(value: f64, decimals: usize, normalized: &str) -> String {
     };
     let (integer, fraction) = rendered.split_once('.').unwrap_or((rendered, ""));
     let language = normalized.split('-').next().unwrap_or("en");
-    let (group, decimal) = if matches!(
+    let (group, decimal) = if normalized == "pt-PT" {
+        ("\u{a0}", ",")
+    } else if matches!(
         language,
         "pt" | "de" | "fr" | "es" | "it" | "nl" | "ru" | "pl" | "cs" | "hu" | "ro" | "tr"
     ) {
@@ -131,7 +133,29 @@ pub fn format_number(value: f64, decimals: usize, locale: &str) -> Result<String
     }
     let mut decimal = Decimal::from(scaled as i64);
     decimal.multiply_pow10(-(decimals as i16));
-    Ok(formatter.format(&decimal).write_to_string().to_string())
+    let rendered = formatter.format(&decimal).write_to_string().to_string();
+    Ok(apply_babel_four_digit_grouping(rendered, &normalized))
+}
+
+/// Babel groups 4-digit numbers in `pt-PT`/`es-ES`; CLDR's
+/// `minimumGroupingDigits=2` makes ICU4X wait until 5 digits. Keep the ICU
+/// digits/separators and add the missing group separator for those locales.
+fn apply_babel_four_digit_grouping(rendered: String, normalized: &str) -> String {
+    let separator = match normalized {
+        "pt-PT" => "\u{a0}",
+        "es-ES" => ".",
+        _ => return rendered,
+    };
+    let (sign, rest) = match rendered.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", rendered.as_str()),
+    };
+    let integer_end = rest.find(|ch: char| !ch.is_ascii_digit()).unwrap_or(rest.len());
+    let integer = &rest[..integer_end];
+    if integer.len() != 4 {
+        return rendered;
+    }
+    format!("{sign}{}{separator}{}{}", &integer[..1], &integer[1..], &rest[integer_end..])
 }
 
 fn locale_parts(normalized: &str) -> Result<(String, String)> {
@@ -994,7 +1018,7 @@ mod tests {
     }
 
     #[test]
-    fn locale_matrix_matches_python_except_documented_grouping() {
+    fn locale_matrix_matches_python() {
         use chrono::NaiveDate;
 
         let date = Value::Date(NaiveDate::from_ymd_opt(2024, 12, 1).unwrap());
@@ -1014,6 +1038,8 @@ mod tests {
             ("ru-RU", "1\u{a0}234,50", "1\u{a0}234,50\u{a0}₽", "1 дек. 2024\u{202f}г."),
             ("zh-CN", "1,234.50", "¥1,234.50", "2024年12月1日"),
             ("hi-IN", "1,234.50", "₹1,234.50", "1 दिस॰ 2024"),
+            ("pt-PT", "1\u{a0}234,50", "1\u{a0}234,50\u{a0}\u{20ac}", "01/12/2024"),
+            ("es-ES", "1.234,50", "1.234,50\u{a0}\u{20ac}", "1 dic 2024"),
             ("en-GB", "1,234.50", "£1,234.50", "1 Dec 2024"),
         ];
         for (locale, number, currency, date_text) in cases {
@@ -1030,21 +1056,18 @@ mod tests {
             assert_eq!(format_value(&date, "date", locale, None, None).unwrap(), date_text, "date {locale}");
         }
 
-        // Babel groups 4-digit numbers for these locales; CLDR uses
-        // minimumGroupingDigits=2, so ICU4X leaves them ungrouped until 5 digits.
-        // This is a documented ADR 0003 difference, not a regression.
-        for locale in ["pt-PT", "es-ES"] {
+        for (locale, five_digit) in [("pt-PT", "12\u{a0}345,50"), ("es-ES", "12.345,50")] {
             assert_eq!(
-                format_value(&Value::Float(1234.5), "float", locale, None, None).unwrap(),
-                "1234,50",
-                "float {locale}"
-            );
-            assert_eq!(
-                format_value(&Value::Float(1234.5), "currency", locale, None, None).unwrap(),
-                "1234,50\u{a0}€",
-                "currency {locale}"
+                format_value(&Value::Float(12345.5), "float", locale, None, None).unwrap(),
+                five_digit,
+                "five digits {locale}"
             );
         }
+        assert_eq!(format_value(&Value::Int(1234), "int", "pt-PT", None, None).unwrap(), "1\u{a0}234");
+        assert_eq!(
+            format_value(&Value::Float(-1234.5), "float", "es-ES", None, None).unwrap(),
+            "-1.234,50"
+        );
     }
 
     #[test]

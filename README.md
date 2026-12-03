@@ -149,8 +149,10 @@ PDF flags: `--page-format`, `--header-template`, `--footer-template`,
   `True == 1`), `str()`/`repr()`, truthiness and `in` are isolated in `pyops`.
 - **Safety**: no payload value is echoed in errors/logs; quotas, depth limits,
   data-URI-only images and strict template autoescape are part of the design.
-- **Locales**: exact parity for `pt-BR`/`en-US`; other locales use ICU4X/CLDR
-  and may differ from Babel in edge cases.
+- **Locales**: the 13-locale matrix (`pt-BR`, `en-US`, `pt-PT`, `de-DE`,
+  `fr-FR`, `es-ES`, `ja-JP`, `ar-EG`, `he-IL`, `ru-RU`, `zh-CN`, `hi-IN`,
+  `en-GB`) matches Babel for numbers, currency and medium dates; locales outside
+  the matrix use ICU4X/CLDR and may differ in edge cases.
 
 ## Workspace
 

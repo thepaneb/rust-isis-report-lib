@@ -57,19 +57,14 @@ Status legend:
 These are the concrete differences found by the audit; they are intentional or
 tracked for later work.
 
-1. **Locale grouping (`pt-PT`, `es-ES`)** - Babel groups 4-digit numbers
-   (`1 234,50`); ICU4X follows CLDR `minimumGroupingDigits=2` and prints
-   `1234,50` until 5 digits. `pt-BR`/`en-US` remain exact. This is documented in
-   [ADR 0003](adr/0003-locale-strategy.md) and locked by the new locale-matrix
-   test.
-2. **Python logger filter** - Python installs a logging filter that encodes
+1. **Python logger filter** - Python installs a logging filter that encodes
    values. Rust exposes the safe `log_value` helper, leaving logger installation
    to the application; the filter integration is N/A by design.
-3. **Pandas / arbitrary DB-API** - Python-only. Rust provides `from_rows`,
+2. **Pandas / arbitrary DB-API** - Python-only. Rust provides `from_rows`,
    Arrow, Polars, DuckDB and SQLite adapters instead.
-4. **API reference test** - Python checks a Markdown API reference; Rust uses
+3. **API reference test** - Python checks a Markdown API reference; Rust uses
    rustdoc and docs.rs, verified with `cargo doc -D warnings`.
-5. **PDF e2e platform** - The real Chrome e2e suite runs on Linux. Windows and
+4. **PDF e2e platform** - The real Chrome e2e suite runs on Linux. Windows and
    macOS CI currently test the `cli` feature only; broader PDF platform coverage
    is a separate roadmap item.
 
@@ -77,7 +72,9 @@ The crosstab HTML/CSV/XLSX path, the CLI PDF flag forwarding
 (`--header-template`, `--footer-template`, `--allowed-hosts`, `--debug-dir`) and
 the debug-artifact cleanup on render failure now have dedicated integration
 tests. If trace finalization fails after a successful PDF, the PDF is still
-returned and the failure is logged.
+returned and the failure is logged. The 13-locale formatting matrix now matches
+Babel, including the 4-digit grouping in `pt-PT`/`es-ES` that CLDR leaves
+ungrouped by default.
 
 ## How to maintain this matrix
 

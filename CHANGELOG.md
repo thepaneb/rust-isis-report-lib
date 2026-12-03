@@ -9,8 +9,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - A Python-to-Rust parity audit (`docs/parity.md`) mapping all 29 Python test
-  files and adding a 13-locale formatting matrix with documented CLDR grouping
-  differences for `pt-PT`/`es-ES`.
+  files and a 13-locale formatting matrix that matches Babel, including 4-digit
+  grouping for `pt-PT`/`es-ES`.
 - Crosstab HTML/CSV/XLSX integration tests and an end-to-end CLI test for PDF
   header/footer templates, allowed hosts and debug artifacts.
 - PDF debug artifacts are removed when rendering fails, and trace-finalization
@@ -26,6 +26,11 @@ All notable changes to this project are documented here. The format follows
   compiling crate-level quickstart and expanded migration/README guidance.
 - A `perf_check` smoke gate with Python-compatible workload and budgets in CI,
   alongside the Criterion benchmarks.
+
+### Fixed
+
+- Match Babel's 4-digit grouping for `pt-PT` and `es-ES` while keeping the
+  locale's CLDR separators and decimal digits.
 
 ### Changed
 
