@@ -459,3 +459,85 @@ mod tests {
         assert!(sparkline(&Value::Array(vec![]), "line", 96, 28, "#000").unwrap().is_empty());
     }
 }
+
+#[cfg(test)]
+mod extra_tests {
+    use super::*;
+
+    fn labels(values: &[&str]) -> Vec<Value> {
+        values.iter().map(|value| Value::String((*value).to_string())).collect()
+    }
+
+    fn numbers(values: &[f64]) -> Vec<Value> {
+        values.iter().map(|value| Value::Float(*value)).collect()
+    }
+
+    #[test]
+    fn build_chart_dispatch_and_options() {
+        let mut spec = indexmap::IndexMap::new();
+        spec.insert("kind".into(), Value::String("bar".into()));
+        spec.insert("labels".into(), Value::Array(labels(&["A"])));
+        spec.insert("values".into(), Value::Array(numbers(&[1.0])));
+        spec.insert("orientation".into(), Value::String("horizontal".into()));
+        spec.insert("width".into(), Value::Int(400));
+        spec.insert("height".into(), Value::Int(200));
+        spec.insert("color".into(), Value::String("#123456".into()));
+        assert!(build_chart(&spec).unwrap().contains("#123456"));
+
+        spec.insert("kind".into(), Value::String("line".into()));
+        assert!(build_chart(&spec).unwrap().contains("<polyline"));
+        spec.insert("kind".into(), Value::String("pie".into()));
+        assert!(build_chart(&spec).unwrap().contains("<path"));
+        spec.insert("kind".into(), Value::String("donut".into()));
+        assert!(build_chart(&spec).unwrap().contains("<circle"));
+        spec.insert("kind".into(), Value::String("area".into()));
+        assert!(build_chart(&spec).is_err());
+
+        spec.insert("kind".into(), Value::String("bar".into()));
+        spec.insert("orientation".into(), Value::String("sideways".into()));
+        assert!(build_chart(&spec).is_err());
+        spec.insert("orientation".into(), Value::String("vertical".into()));
+        spec.insert("width".into(), Value::Int(-1));
+        assert!(build_chart(&spec).is_err());
+        spec.insert("width".into(), Value::String("wide".into()));
+        assert!(build_chart(&spec).is_err());
+    }
+
+    #[test]
+    fn pie_and_sparkline_edges() {
+        assert!(pie_chart(&labels(&["A"]), &numbers(&[0.0]), 200, 100, None, false).is_err());
+        assert!(pie_chart(&[], &[], 200, 100, None, false).is_err());
+        let svg = pie_chart(
+            &labels(&["A", "B"]),
+            &numbers(&[1.0, 2.0]),
+            200,
+            100,
+            Some(&["#111111".into(), "#222222".into()]),
+            false,
+        )
+        .unwrap();
+        assert!(svg.contains("#111111") && svg.contains("#222222"));
+
+        let scalar = sparkline(&Value::Float(5.0), "line", 96, 28, "#000").unwrap();
+        assert_eq!(scalar.matches("<circle").count(), 1);
+        assert_eq!(sparkline(&Value::Array(vec![]), "bar", 96, 28, "#000").unwrap(), "");
+        assert!(sparkline(&Value::Array(vec![Value::Int(1)]), "area", 96, 28, "#000").is_err());
+        assert_eq!(
+            sparkline(&Value::Array(vec![Value::Int(1)]), "bar", 96, 28, "#000")
+                .unwrap()
+                .matches("<rect")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn horizontal_bar_structure() {
+        let svg = horizontal_bar_chart(&labels(&["A", "B"]), &numbers(&[1.0, 2.0]), 400, 200, "#0A2F46").unwrap();
+        assert!(svg.contains("A") && svg.contains("B"));
+        assert_eq!(svg.matches("<rect").count(), 2);
+        assert!(bar_chart(&labels(&["A"]), &numbers(&[1.0]), 400, 200, "#0A2F46", "horizontal").is_ok());
+        assert!(bar_chart(&labels(&["A"]), &numbers(&[1.0]), 400, 200, "#0A2F46", "vertical").is_ok());
+        assert!(bar_chart(&labels(&["A"]), &numbers(&[1.0]), 400, 200, "#0A2F46", "diagonal").is_err());
+    }
+}

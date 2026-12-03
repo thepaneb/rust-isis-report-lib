@@ -7,13 +7,13 @@ use isis_report_lib::generate_xlsx;
 
 fn fixture(name: &str) -> serde_json::Value {
     let text = match name {
-        "simple" => include_str!("../../../parity/golden/simple.json"),
-        "nested" => include_str!("../../../parity/golden/nested.json"),
-        "sections" => include_str!("../../../parity/golden/sections.json"),
-        "formatting" => include_str!("../../../parity/golden/formatting.json"),
-        "rtl" => include_str!("../../../parity/golden/rtl.json"),
-        "missing" => include_str!("../../../parity/golden/missing.json"),
-        "footnotes" => include_str!("../../../parity/golden/footnotes.json"),
+        "simple" => include_str!("fixtures/golden/simple.json"),
+        "nested" => include_str!("fixtures/golden/nested.json"),
+        "sections" => include_str!("fixtures/golden/sections.json"),
+        "formatting" => include_str!("fixtures/golden/formatting.json"),
+        "rtl" => include_str!("fixtures/golden/rtl.json"),
+        "missing" => include_str!("fixtures/golden/missing.json"),
+        "footnotes" => include_str!("fixtures/golden/footnotes.json"),
         other => panic!("Unknown fixture: {other}"),
     };
     serde_json::from_str(text).expect("fixture is valid JSON")
@@ -309,7 +309,7 @@ fn parse_cells(xml: &str, shared: &[String], styles: &XlsxStyles) -> Vec<ParsedC
 #[cfg(feature = "xlsx")]
 #[test]
 fn xlsx_cells_match_python_semantics() {
-    let fixtures: serde_json::Value = serde_json::from_str(include_str!("../../../parity/golden/xlsx_cells.json")).unwrap();
+    let fixtures: serde_json::Value = serde_json::from_str(include_str!("fixtures/golden/xlsx_cells.json")).unwrap();
     let fixtures = fixtures.as_object().expect("fixture map");
     assert!(!fixtures.is_empty());
     for (name, fixture) in fixtures {

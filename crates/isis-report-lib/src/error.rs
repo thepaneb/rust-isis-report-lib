@@ -101,3 +101,28 @@ impl Error {
         Self::Message(message.into())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn constructors_and_display_cover_every_variant() {
+        assert_eq!(Error::payload("p").to_string(), "p");
+        assert_eq!(Error::layout("l").to_string(), "l");
+        assert_eq!(Error::option("o").to_string(), "o");
+        assert_eq!(Error::template("t").to_string(), "Template error: t");
+        assert_eq!(Error::pdf("p").to_string(), "PDF error: p");
+        assert_eq!(Error::signature("s").to_string(), "Signature error: s");
+        assert_eq!(Error::message("m").to_string(), "m");
+        assert_eq!(Error::FeatureDisabled("x").to_string(), "Feature disabled: x");
+        assert!(Error::TemplateDirNotFound(PathBuf::from("/tmp/x")).to_string().contains("/tmp/x"));
+
+        let io = Error::from(std::io::Error::other("io"));
+        assert!(io.to_string().contains("I/O error"));
+        let json = Error::from(serde_json::from_str::<serde_json::Value>("{").unwrap_err());
+        assert!(json.to_string().contains("JSON error"));
+        let mut csv = csv::Reader::from_reader("a,b\n1\n".as_bytes());
+        assert!(csv.records().any(|record| record.is_err()));
+    }
+}

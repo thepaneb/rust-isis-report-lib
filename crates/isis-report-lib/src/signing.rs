@@ -528,3 +528,72 @@ mod tests {
         assert!(error.to_string().contains("at least 32 bytes"));
     }
 }
+
+#[cfg(test)]
+mod extra_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn algorithm_names_parse_and_display() {
+        assert_eq!(SignatureAlg::parse("hmac-sha256"), Some(SignatureAlg::HmacSha256));
+        assert_eq!(SignatureAlg::parse("ed25519"), Some(SignatureAlg::Ed25519));
+        assert_eq!(SignatureAlg::parse("other"), None);
+        assert_eq!(SignatureAlg::HmacSha256.to_string(), "hmac-sha256");
+        assert_eq!(SignatureAlg::Ed25519.to_string(), "ed25519");
+    }
+
+    #[test]
+    fn canonical_json_is_stable_and_escaped() {
+        assert_eq!(
+            json_escape_ascii("a\"b\\c\n\r\t\u{08}\u{0c}\u{01}"),
+            "\"a\\\"b\\\\c\\n\\r\\t\\b\\f\\u0001\""
+        );
+        assert_eq!(json_escape_ascii("é😀"), "\"\\u00e9\\ud83d\\ude00\"");
+        let value = Value::from_json(json!({"b": 1, "a": {"z": true, "y": null}}));
+        let canonical = String::from_utf8(canonical_json(&value)).unwrap();
+        assert_eq!(canonical, "{\"a\":{\"y\":null,\"z\":true},\"b\":1}");
+        assert_eq!(
+            canonical_value(&Value::from_json(json!([Value::Float(f64::NAN), Value::Float(1.5)]))),
+            "[null,1.5]"
+        );
+        assert_eq!(canonical_value(&Value::Decimal(rust_decimal::Decimal::new(15, 1))), "\"1.5\"");
+    }
+
+    #[test]
+    fn split_blocks_reports_missing_pdf_and_corrupt_blocks() {
+        assert!(split_blocks(b"not a pdf").is_err());
+        let mut corrupt = b"%PDF-1.4\n%%EOF\n".to_vec();
+        corrupt.extend_from_slice(MARKER);
+        corrupt.extend_from_slice(b"{not-json}\n");
+        assert!(split_blocks(&corrupt).is_err());
+        let signed = sign_pdf(b"%PDF-1.4\n%%EOF\n", &[7u8; 32], SignatureAlg::HmacSha256, None, None).unwrap();
+        let (original, envelopes) = split_blocks(&signed).unwrap();
+        assert!(original.starts_with(b"%PDF-1.4"));
+        assert_eq!(envelopes.len(), 1);
+        assert!(envelopes[0].contains_key("sig"));
+    }
+
+    #[test]
+    fn verification_rejects_unsigned_and_algorithm_mismatch() {
+        let key = [3u8; 32];
+        let unsigned = verify_pdf(b"%PDF-1.4\n%%EOF\n", KeyMaterial::Single(&key), SignatureAlg::HmacSha256);
+        assert!(!unsigned.valid);
+        assert!(unsigned.reason.contains("no signature"));
+
+        let signed = sign_pdf(b"%PDF-1.4\n%%EOF\n", &key, SignatureAlg::HmacSha256, Some("k"), None).unwrap();
+        let mismatch = verify_pdf(&signed, KeyMaterial::Single(&key), SignatureAlg::Ed25519);
+        assert!(!mismatch.valid);
+        assert!(mismatch.reason.contains("algorithm"), "{}", mismatch.reason);
+
+        let list = verify_pdf(
+            &signed,
+            KeyMaterial::List(&[[9u8; 32].to_vec(), key.to_vec()]),
+            SignatureAlg::HmacSha256,
+        );
+        assert!(list.valid);
+        let mut keyring = IndexMap::new();
+        keyring.insert("k".to_string(), key.to_vec());
+        assert!(verify_pdf(&signed, KeyMaterial::Keyring(&keyring), SignatureAlg::HmacSha256).valid);
+    }
+}

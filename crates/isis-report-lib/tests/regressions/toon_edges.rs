@@ -66,7 +66,7 @@ fn tolerant_lines_are_ignored() {
 
 #[test]
 fn full_example_parses_and_passes_the_envelope() {
-    let text = include_str!("../../../../examples/sales_order.toon");
+    let text = include_str!("../../examples/sales_order.toon");
     let parsed = parse(text);
     assert_eq!(
         parsed.get("meta").and_then(|meta| meta.get("title")).and_then(Value::as_str),

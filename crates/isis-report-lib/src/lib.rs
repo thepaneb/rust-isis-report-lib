@@ -32,9 +32,9 @@ pub mod value;
 
 pub use api::{
     agenerate_csv, agenerate_csv_from_toon, agenerate_many, agenerate_pdf, agenerate_pdf_from_toon, agenerate_xlsx,
-    agenerate_xlsx_from_toon, arender_html, arender_html_from_toon, arender_text, arender_text_from_toon, generate_csv,
-    generate_csv_from_toon, generate_many, generate_pdf, generate_pdf_from_toon, generate_xlsx, generate_xlsx_from_toon, render_html,
-    render_html_from_toon, render_text, render_text_from_toon,
+    agenerate_xlsx_from_toon, arender_html, arender_html_from_toon, arender_text, arender_text_from_toon, generate_csv, generate_csv_async,
+    generate_csv_from_toon, generate_many, generate_pdf, generate_pdf_from_toon, generate_xlsx, generate_xlsx_async,
+    generate_xlsx_from_toon, render_html, render_html_async, render_html_from_toon, render_text, render_text_async, render_text_from_toon,
 };
 
 #[cfg(feature = "pdf")]

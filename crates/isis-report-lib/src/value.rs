@@ -335,3 +335,135 @@ where
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::DateTime;
+    use rust_decimal::Decimal;
+    use serde_json::json;
+
+    fn object() -> Value {
+        let mut map = Value::object();
+        map.insert("a".to_string(), Value::Int(1));
+        Value::from_object(map)
+    }
+
+    #[test]
+    fn predicates_accessors_and_mutators() {
+        let mut value = object();
+        assert!(value.is_object());
+        assert!(value.contains_key("a"));
+        assert_eq!(value.get("a"), Some(&Value::Int(1)));
+        *value.get_mut("a").unwrap() = Value::Int(2);
+        assert_eq!(value.get("a"), Some(&Value::Int(2)));
+        assert_eq!(value.insert("b", true), None);
+        assert_eq!(value.insert("b", 3), Some(Value::Bool(true)));
+        assert!(!value.is_array());
+        assert!(value.as_array().is_none());
+        assert!(value.as_array_mut().is_none());
+        assert!(value.as_bool().is_none());
+        assert!(value.as_str().is_none());
+
+        let mut array = Value::from_array(vec![Value::Int(1)]);
+        assert!(array.is_array());
+        array.push(2);
+        assert_eq!(array.as_array().unwrap().len(), 2);
+        array.as_array_mut().unwrap().push(Value::Int(3));
+        assert_eq!(array.as_array().unwrap().len(), 3);
+        array.push(Value::Null); // ignored for non-object/array? array accepts.
+        assert_eq!(array.as_array().unwrap().len(), 4);
+
+        assert!(Value::Null.is_null());
+        assert!(Value::Bool(true).is_number());
+        assert!(Value::Decimal(Decimal::new(15, 1)).is_number());
+        assert!(Value::String("x".into()).is_string());
+    }
+
+    #[test]
+    fn numeric_and_python_accessors() {
+        assert_eq!(Value::Int(10).as_f64(), Some(10.0));
+        assert_eq!(Value::Float(10.5).as_i64(), Some(10));
+        assert_eq!(Value::String("3".into()).as_i64(), Some(3));
+        assert_eq!(Value::Null.as_f64(), None);
+        assert_eq!(Value::String("hello".into()).py_str(), "hello");
+        assert_eq!(Value::String("hello".into()).py_repr(), "'hello'");
+        assert!(Value::Int(1).truthy());
+        assert!(!Value::Int(0).truthy());
+        assert!(!Value::Null.truthy());
+        assert_eq!(Value::Int(1).to_string(), "1");
+    }
+
+    #[test]
+    fn json_roundtrip_for_every_variant() {
+        let date = NaiveDate::from_ymd_opt(2024, 1, 2).unwrap();
+        let datetime = DateTime::parse_from_rfc3339("2024-01-02T03:04:05+00:00").unwrap();
+        let decimal = Decimal::new(12345, 2);
+        let values = vec![
+            Value::Null,
+            Value::Bool(true),
+            Value::Int(-1),
+            Value::UInt(1),
+            Value::Float(1.5),
+            Value::Float(f64::NAN),
+            Value::Float(f64::INFINITY),
+            Value::Decimal(decimal),
+            Value::String("x".into()),
+            Value::Date(date),
+            Value::DateTime(datetime),
+            Value::Array(vec![Value::Int(1), Value::Null]),
+            object(),
+        ];
+        for value in values {
+            let json = value.to_json();
+            let parsed = Value::from_json(json);
+            if matches!(value, Value::Float(f) if !f.is_finite()) {
+                assert!(parsed.is_null());
+            } else if let Value::Decimal(decimal) = value {
+                assert_eq!(parsed, Value::String(decimal.to_string()));
+            } else if let Value::UInt(value) = value {
+                assert_eq!(parsed, Value::Int(value as i64));
+            } else if let Value::Date(date) = value {
+                assert_eq!(parsed, Value::String(date.format("%Y-%m-%d").to_string()));
+            } else if let Value::DateTime(datetime) = value {
+                assert_eq!(parsed, Value::String(datetime.to_rfc3339()));
+            } else {
+                assert_eq!(parsed, value);
+            }
+            assert!(!value.to_json_string().is_empty());
+        }
+        assert_eq!(
+            Value::from_json(json!({"a": [1, 2]})).get("a").unwrap().as_array().unwrap().len(),
+            2
+        );
+        assert_eq!(Value::from_json(json!(1.25)), Value::Float(1.25));
+        assert_eq!(Value::from_json(json!(u64::MAX)), Value::UInt(u64::MAX));
+    }
+
+    #[test]
+    fn conversions_and_serde() {
+        assert_eq!(Value::from(true), Value::Bool(true));
+        assert_eq!(Value::from(1_i64), Value::Int(1));
+        assert_eq!(Value::from(1_i32), Value::Int(1));
+        assert_eq!(Value::from(1_u64), Value::UInt(1));
+        assert_eq!(Value::from(1.5_f64), Value::Float(1.5));
+        assert_eq!(Value::from("x"), Value::String("x".into()));
+        assert_eq!(Value::from(String::from("x")), Value::String("x".into()));
+        assert_eq!(Value::from(Some(1_i64)), Value::Int(1));
+        assert_eq!(Value::from(None::<i64>), Value::Null);
+        assert_eq!(Value::from(vec![1_i64, 2]), Value::Array(vec![Value::Int(1), Value::Int(2)]));
+
+        let decimal = Decimal::new(15, 1);
+        assert_eq!(Value::from(decimal), Value::Decimal(decimal));
+        let date = NaiveDate::from_ymd_opt(2024, 1, 2).unwrap();
+        assert_eq!(Value::from(date), Value::Date(date));
+        let datetime = DateTime::parse_from_rfc3339("2024-01-02T03:04:05+00:00").unwrap();
+        assert_eq!(Value::from(datetime), Value::DateTime(datetime));
+
+        let value = object();
+        let encoded = serde_json::to_string(&value).unwrap();
+        let decoded: Value = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded, value);
+        assert_eq!(serde_json::Value::from(value.clone()), value.to_json());
+    }
+}

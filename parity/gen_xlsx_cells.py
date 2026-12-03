@@ -11,7 +11,7 @@ from openpyxl.utils.datetime import to_excel
 from isis_report_lib.api import generate_xlsx
 
 HERE = Path(__file__).resolve().parent
-GOLDEN = HERE / "golden"
+GOLDEN = HERE.parent / "crates" / "isis-report-lib" / "tests" / "fixtures" / "golden"
 FIXTURES = ["simple", "nested", "sections", "formatting", "rtl", "missing", "footnotes"]
 
 
@@ -73,3 +73,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+

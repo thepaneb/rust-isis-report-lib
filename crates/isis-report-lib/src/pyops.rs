@@ -514,3 +514,104 @@ mod tests {
         assert_ne!(distinct_key(&Value::Int(1)), distinct_key(&Value::String("1".into())));
     }
 }
+
+#[cfg(test)]
+mod extra_tests {
+    use super::*;
+    use chrono::{DateTime, NaiveDate};
+    use rust_decimal::Decimal;
+    use std::cmp::Ordering;
+
+    #[test]
+    fn comparisons_cover_numeric_and_container_edges() {
+        assert_eq!(py_cmp(&Value::Int(-1), &Value::UInt(1)), Some(Ordering::Less));
+        assert_eq!(py_cmp(&Value::UInt(1), &Value::Int(-1)), Some(Ordering::Greater));
+        assert_eq!(py_cmp(&Value::Int(1), &Value::UInt(1)), Some(Ordering::Equal));
+        assert_eq!(py_cmp(&Value::UInt(1), &Value::Int(1)), Some(Ordering::Equal));
+        assert_eq!(
+            py_cmp(&Value::Decimal(Decimal::new(15, 1)), &Value::Int(1)),
+            Some(Ordering::Greater)
+        );
+        assert_eq!(py_cmp(&Value::Int(1), &Value::Decimal(Decimal::new(15, 1))), Some(Ordering::Less));
+        assert_eq!(py_cmp(&Value::UInt(1), &Value::Decimal(Decimal::new(15, 1))), Some(Ordering::Less));
+        assert_eq!(
+            py_cmp(&Value::Decimal(Decimal::new(15, 1)), &Value::UInt(1)),
+            Some(Ordering::Greater)
+        );
+        assert_eq!(
+            py_cmp(
+                &Value::Array(vec![Value::Int(1)]),
+                &Value::Array(vec![Value::Int(1), Value::Int(2)])
+            ),
+            Some(Ordering::Less)
+        );
+        assert_eq!(py_cmp(&Value::Bool(true), &Value::Int(1)), Some(Ordering::Equal));
+        assert_eq!(py_cmp(&Value::String("a".into()), &Value::String("b".into())), Some(Ordering::Less));
+        assert_eq!(py_cmp(&Value::Null, &Value::Int(1)), None);
+    }
+
+    #[test]
+    fn equality_handles_containers_dates_and_decimals() {
+        assert!(py_eq(&Value::Array(vec![Value::Int(1)]), &Value::Array(vec![Value::Float(1.0)])));
+        assert!(!py_eq(&Value::Array(vec![Value::Int(1)]), &Value::Array(vec![Value::Int(2)])));
+        assert!(py_eq(
+            &Value::Date(NaiveDate::from_ymd_opt(2024, 1, 1).unwrap()),
+            &Value::Date(NaiveDate::from_ymd_opt(2024, 1, 1).unwrap())
+        ));
+        assert!(!py_eq(
+            &Value::Date(NaiveDate::from_ymd_opt(2024, 1, 1).unwrap()),
+            &Value::String("2024-01-01".into())
+        ));
+        let datetime = DateTime::parse_from_rfc3339("2024-01-01T00:00:00+00:00").unwrap();
+        assert!(py_eq(&Value::DateTime(datetime), &Value::DateTime(datetime)));
+        assert!(py_eq(&Value::Decimal(Decimal::new(1, 0)), &Value::Int(1)));
+        assert!(!py_eq(&Value::Bool(true), &Value::String("True".into())));
+    }
+
+    #[test]
+    fn containers_fail_closed_on_type_errors() {
+        assert!(py_contains(&Value::String("abc".into()), &Value::Int(1)).is_err());
+        assert!(py_contains(&Value::Int(1), &Value::Int(1)).is_err());
+        assert!(py_contains(&Value::Object(Value::object()), &Value::Array(vec![])).is_err());
+        assert!(!py_contains(&Value::Object(Value::object()), &Value::Int(1)).unwrap());
+        assert!(py_membership(&Value::String("a".into()), &Value::Int(1)).is_err());
+        assert!(py_membership(&Value::Array(vec![]), &Value::Object(Value::object())).is_err());
+    }
+
+    #[test]
+    fn distinct_and_sort_keys_cover_every_variant() {
+        assert_eq!(distinct_key(&Value::Null), None);
+        assert_eq!(distinct_key(&Value::Float(-0.0)), Some("n:0".into()));
+        assert_eq!(distinct_key(&Value::Float(2.0)), distinct_key(&Value::Int(2)));
+        assert_eq!(distinct_key(&Value::Float(1.5)), Some("n:f:1.5".into()));
+        assert_eq!(distinct_key(&Value::Decimal(Decimal::new(2, 0))), Some("n:2".into()));
+        assert_eq!(distinct_key(&Value::Decimal(Decimal::new(15, 1))), Some("n:d:1.5".into()));
+        assert_eq!(
+            distinct_key(&Value::Date(NaiveDate::from_ymd_opt(2024, 1, 1).unwrap())),
+            Some("d:2024-01-01".into())
+        );
+        assert!(distinct_key(&Value::Array(vec![])).unwrap().starts_with("r:"));
+        assert!(distinct_key(&Value::Object(Value::object())).unwrap().starts_with("r:"));
+
+        assert!(sort_key(&Value::Bool(true)) < sort_key(&Value::String("a".into())));
+        assert!(sort_key(&Value::UInt(1)) < sort_key(&Value::String("a".into())));
+        assert!(sort_key(&Value::Decimal(Decimal::new(15, 1))) < sort_key(&Value::String("a".into())));
+        assert_eq!(sort_key(&Value::Null), SortKey::Null);
+    }
+
+    #[test]
+    fn numeric_parsing_rejects_garbage_and_overflow() {
+        assert_eq!(py_int(&Value::Bool(true)).unwrap(), 1);
+        assert_eq!(py_int(&Value::Float(2.9)).unwrap(), 2);
+        assert_eq!(py_int(&Value::String(" 4 ".into())).unwrap(), 4);
+        assert!(py_int(&Value::Date(NaiveDate::from_ymd_opt(2024, 1, 1).unwrap())).is_err());
+        assert_eq!(py_float(&Value::Int(2)).unwrap(), 2.0);
+        assert_eq!(py_float(&Value::UInt(2)).unwrap(), 2.0);
+        assert_eq!(py_float(&Value::Decimal(Decimal::new(15, 1))).unwrap(), 1.5);
+        assert!(py_float(&Value::String("x".into())).is_err());
+        assert!(parse_py_int("").is_err());
+        assert!(parse_py_int("9223372036854775808").is_err());
+        assert!(parse_py_float("").is_err());
+        assert!(parse_py_float("1,2").is_err());
+    }
+}

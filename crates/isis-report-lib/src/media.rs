@@ -216,3 +216,51 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod extra_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn uri(mime: &str, raw: &[u8]) -> String {
+        format!("data:{mime};base64,{}", STANDARD.encode(raw))
+    }
+
+    #[test]
+    fn image_magic_and_base64_edges() {
+        assert!(normalize_image_src(&Value::String(uri("image/jpeg", b"\xff\xd8\xff\xe0rest")), "image").is_ok());
+        assert!(normalize_image_src(&Value::String(uri("image/gif", b"GIF89a...")), "image").is_ok());
+        assert!(normalize_image_src(&Value::String(uri("image/webp", b"RIFF\x00\x00\x00\x00WEBP...")), "image").is_ok());
+        assert!(normalize_image_src(&Value::String("data:image/png;base64,AAAAA".into()), "image").is_err());
+        assert!(normalize_image_src(&Value::String("data:image/svg+xml;base64,PHN2Zz4=".into()), "image").is_err());
+        assert!(normalize_image_src(&Value::String("data:image/png;base64,".into()), "image").is_err());
+        assert!(normalize_image_src(&Value::Int(1), "image").is_err());
+        assert!(normalize_image_src(&Value::String("file:///x.png".into()), "image").is_err());
+
+        let raw = vec![0u8; MAX_IMAGE_BYTES + 1];
+        assert!(normalize_image_src(&Value::String(uri("image/png", &raw)), "image").is_err());
+    }
+
+    #[test]
+    fn logos_and_watermarks_roundtrip() {
+        assert_eq!(normalize_logo(&Value::Null).unwrap(), None);
+        let png = uri("image/png", b"\x89PNG\r\n\x1a\n...");
+        assert_eq!(normalize_logo(&Value::String(png.clone())).unwrap(), Some(png));
+
+        let watermark = normalize_watermark(&Value::from_json(json!({"text": " X ", "opacity": 0, "angle": 90, "size": 200})))
+            .unwrap()
+            .unwrap();
+        assert_eq!(watermark.text, " X ");
+        assert_eq!(watermark.opacity, 0.0);
+        assert_eq!(watermark.angle, 90.0);
+        assert_eq!(watermark.size, 200);
+        let roundtrip = normalize_watermark(&watermark.to_value()).unwrap().unwrap();
+        assert_eq!(roundtrip, watermark);
+
+        assert!(normalize_watermark(&Value::from_json(json!({"text": "x".repeat(MAX_WATERMARK_LENGTH + 1)}))).is_err());
+        assert!(normalize_watermark(&Value::from_json(json!({"text": "x", "angle": 100}))).is_err());
+        assert!(normalize_watermark(&Value::from_json(json!({"text": "x", "size": true}))).is_err());
+        assert!(normalize_watermark(&Value::from_json(json!({"text": "x", "size": 4}))).is_err());
+        assert_eq!(normalize_watermark(&Value::Null).unwrap(), None);
+    }
+}

@@ -436,3 +436,96 @@ mod tests {
         assert_eq!(ct.mask, "currency");
     }
 }
+
+#[cfg(test)]
+mod extra_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn value(value: serde_json::Value) -> Value {
+        Value::from_json(value)
+    }
+
+    fn data() -> Vec<Value> {
+        value(json!([
+            {"r": "N", "c": "Q1", "v": 10},
+            {"r": "N", "c": "Q1", "v": 20},
+            {"r": "S", "c": "Q2", "v": 5},
+            "not-a-row",
+            42
+        ]))
+        .as_array()
+        .unwrap()
+        .clone()
+    }
+
+    #[test]
+    fn aggregates_and_empty_text() {
+        for (func, expected) in [("min", 5.0), ("max", 20.0), ("median", 10.0)] {
+            let spec = value(json!({"rows": "r", "columns": "c", "measure": "v", "function": func}));
+            let ct = build_crosstab(&data(), &spec).unwrap();
+            assert_eq!(ct.grand_total.as_f64(), Some(expected), "{func}");
+        }
+        let distinct = build_crosstab(
+            &data(),
+            &value(json!({"rows": "r", "columns": "c", "measure": "v", "function": "distinct"})),
+        )
+        .unwrap();
+        assert_eq!(distinct.grand_total, Value::UInt(3));
+
+        let ct = build_crosstab(
+            &data(),
+            &value(json!({"rows": "r", "columns": "c", "measure": "v", "function": "sum", "empty_text": "none"})),
+        )
+        .unwrap();
+        assert_eq!(ct.empty_text, "none");
+        assert_eq!(ct.cells[0][1], Value::Int(0));
+
+        let null_text = build_crosstab(
+            &data(),
+            &value(json!({"rows": "r", "columns": "c", "measure": "v", "function": "sum", "empty_text": null})),
+        )
+        .unwrap();
+        assert_eq!(null_text.empty_text, "");
+        assert!(build_crosstab(
+            &data(),
+            &value(json!({"rows": "r", "columns": "c", "measure": "v", "function": "sum", "empty_text": 1}))
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn color_scale_and_measure_definitions() {
+        let ct = build_crosstab(
+            &data(),
+            &value(json!({
+                "rows": "r",
+                "columns": "c",
+                "measure": {"field": "v", "label": "Sales", "format_mask": "float", "color_scale": {"min": "#000000", "max": "#ffffff"}},
+                "function": "sum"
+            })),
+        )
+        .unwrap();
+        assert_eq!(ct.mask, "float");
+        let domain = ct.measure_field.get("color_domain").and_then(Value::as_array).unwrap();
+        assert_eq!(domain.len(), 2);
+        assert_eq!(domain[0].as_f64(), Some(0.0));
+        assert_eq!(domain[1].as_f64(), Some(35.0));
+
+        let ct = build_crosstab(&[], &value(json!({"rows": "r", "columns": "c", "function": "count"}))).unwrap();
+        assert!(!ct.has_data());
+        assert!(ct.row_headers.is_empty());
+        assert!(ct.col_headers.is_empty());
+    }
+
+    #[test]
+    fn count_with_measure_and_non_object_data() {
+        let ct = build_crosstab(
+            &data(),
+            &value(json!({"rows": "r", "columns": "c", "measure": "v", "function": "count"})),
+        )
+        .unwrap();
+        assert_eq!(ct.grand_total.as_i64(), Some(3));
+        assert!(build_crosstab(&[Value::Int(1)], &value(json!({"rows": "r", "columns": "c", "function": "count"}))).is_ok());
+    }
+}

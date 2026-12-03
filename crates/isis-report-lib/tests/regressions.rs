@@ -1,5 +1,7 @@
 //! Consolidated regression suite (one test binary to keep link times bounded).
 
+#[path = "regressions/api_aliases.rs"]
+mod api_aliases;
 #[path = "regressions/email.rs"]
 mod email;
 #[path = "regressions/export_edges.rs"]

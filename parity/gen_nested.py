@@ -52,7 +52,8 @@ out = {
     "csv": generate_csv(payload),
     "text": render_text(payload),
 }
-(Path(__file__).resolve().parent / "golden" / "nested.json").write_text(
+(Path(__file__).resolve().parent.parent / "crates" / "isis-report-lib" / "tests" / "fixtures" / "golden" / "nested.json").write_text(
     json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8"
 )
 print("wrote", len(out["html"]), len(out["csv"]), len(out["text"]))
+
