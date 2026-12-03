@@ -27,8 +27,8 @@ the same without leaking payload values into logs or errors.
   control characters escaped, bounded length).
 - Sign PDFs with HMAC-SHA256 or Ed25519; verification never panics on malformed
   bytes and reports invalid instead of raising.
-- Limit PDF page count/size and keep network deny-by-default with an explicit
-  host allowlist.
+- Keep PDF network access deny-by-default with an explicit host allowlist and
+  block WebSockets/service workers.
 
 ## Consequences
 

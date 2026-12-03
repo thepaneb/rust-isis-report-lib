@@ -12,6 +12,9 @@ keywords.workspace = true
 categories.workspace = true
 readme = "../../README.md"
 
+[package.metadata.docs.rs]
+features = ["cli", "arrow", "sqlite", "weasyprint-cli"]
+
 [lib]
 name = "isis_report_lib"
 path = "src/lib.rs"

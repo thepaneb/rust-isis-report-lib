@@ -4,7 +4,7 @@
 
 - [ ] Working tree is clean and `master` is up to date with `origin`.
 - [ ] CI is green on all jobs: fmt, clippy, Linux/Windows/macOS tests, MSRV,
-      cargo-deny and Chromium PDF e2e.
+      cargo-deny, Chromium PDF e2e and the 85% coverage gate.
 - [ ] `cargo test --workspace --all-features` passes locally.
 - [ ] `cargo clippy --workspace --all-features --all-targets -- -D warnings`
       passes.
@@ -27,7 +27,7 @@
 
 ```console
 cargo llvm-cov --workspace --all-features --summary-only
-cargo llvm-cov --workspace --all-features --fail-under-lines 85
+cargo llvm-cov --workspace --all-features --fail-under-lines 85 -- --include-ignored --test-threads=1
 ```
 
 The threshold is a release gate; if a new feature lowers coverage, add a
@@ -79,7 +79,7 @@ SBOM artifact.
 
 ## Post-release
 
-- [ ] `cargo install isis-report-lib --version X.Y.Z` succeeds.
+- [ ] `cargo install isis-report-lib --version X.Y.Z --features cli` succeeds.
 - [ ] A fresh project can render HTML/CSV/XLSX and generate a PDF.
 - [ ] The published crate docs build without warnings.
 - [ ] Open a follow-up issue for any deferred parity work.

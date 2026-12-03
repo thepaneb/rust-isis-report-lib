@@ -13,7 +13,7 @@ generate the golden fixtures in `crates/isis-report-lib/tests/fixtures/golden/`.
 
 | Feature | Enables |
 | --- | --- |
-| `pdf` (default via `cli`) | Chromium/CDP PDF backend (`chromiumoxide` + Tokio), pooled per process |
+| `pdf` (enabled by `cli`) | Chromium/CDP PDF backend (`chromiumoxide` + Tokio), pooled per process |
 | `xlsx` | Native Excel workbook, charts, data bars and conditional formats |
 | `email` | CSS inlining for email-friendly HTML |
 | `sign` | Ed25519 signatures (HMAC-SHA256 is always available) |
@@ -102,6 +102,10 @@ Dates, datetimes and decimals are kept as native `Value` variants; `NaN` is
 normalized to `Null`.
 
 ## CLI
+
+```console
+cargo install isis-report-lib --features cli
+```
 
 ```console
 isis-report generate report.json -o report.pdf --locale pt-BR

@@ -129,6 +129,7 @@ malformed input; inspect `SignatureInfo::valid` and `reason`.
 The binary is named `isis-report` and keeps the Python commands:
 
 ```console
+cargo install isis-report-lib --features cli
 isis-report generate report.json -o report.pdf
 isis-report generate report.json --format xlsx -o report.xlsx
 isis-report generate report.json --format csv --bom

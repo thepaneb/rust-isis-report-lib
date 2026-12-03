@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-02
+## [0.1.0] - 2026-12-03
 
 Initial Rust port of the Python `isis-report-lib`.
 
@@ -33,8 +33,9 @@ Initial Rust port of the Python `isis-report-lib`.
 - Python-generated golden parity fixtures (HTML/CSV/text/XLSX) and a regression
   suite for security, media, email, inputs, signing, layout, exports and CLI.
 - GitHub Actions CI: fmt, clippy, tests on Linux/Windows/macOS, MSRV 1.89,
-  cargo-deny and Chromium PDF e2e.
-- Documentation: README, ADRs and Python-to-Rust migration guide.
+  cargo-deny, Chromium PDF e2e and an 85% line coverage gate with PDF included.
+- Documentation: README, ADRs, Python-to-Rust migration guide and release
+  checklist.
 
 [Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/thepaneb/rust-isis-report-lib/releases/tag/v0.1.0

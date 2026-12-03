@@ -17,7 +17,7 @@ We will acknowledge the report and coordinate a fix and disclosure.
 
 The library treats report payloads, templates, image data and signed PDFs as
 untrusted. The security model is documented in
-[ADR 0006](adr/0006-security-model.md). Reports about XSS/template injection,
+[ADR 0006](docs/adr/0006-security-model.md). Reports about XSS/template injection,
 SSRF/network allowlist bypass, spreadsheet formula injection, quota/depth
 bypasses, signature verification failures, secret/payload leakage in errors or
 logs, and unsafe media handling are in scope.

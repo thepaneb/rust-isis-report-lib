@@ -123,7 +123,7 @@ impl From<AlgArg> for SignatureAlg {
 pub struct GenerateArgs {
     /// Input file (.json, .jsonl, .toon or .csv).
     pub input: PathBuf,
-    /// Output path (default: <input>.<format>).
+    /// Output path (default: `<input>.<format>`).
     #[arg(short, long)]
     pub output: Option<PathBuf>,
     #[arg(long, value_enum, default_value = "auto")]
