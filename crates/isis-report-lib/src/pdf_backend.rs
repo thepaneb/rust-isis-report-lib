@@ -1165,6 +1165,30 @@ mod tests {
         }
     }
 
+    fn profile_dirs_for_current_process() -> Vec<PathBuf> {
+        let prefix = format!("isis-report-chromium-{}-", std::process::id());
+        let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
+            return Vec::new();
+        };
+        entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with(&prefix))
+            })
+            .collect()
+    }
+
+    fn page_size(bytes: &[u8]) -> (f32, f32) {
+        let document = lopdf::Document::load_mem(bytes).unwrap();
+        let page_id = *document.get_pages().values().next().unwrap();
+        let page = document.get_object(page_id).unwrap().as_dict().unwrap();
+        let media_box = page.get(b"MediaBox").unwrap().as_array().unwrap();
+        (media_box[2].as_float().unwrap(), media_box[3].as_float().unwrap())
+    }
+
     #[test]
     fn css_lengths() {
         assert!((css_inches(".15in").unwrap() - 0.15).abs() < 1e-9);
@@ -1301,6 +1325,117 @@ mod tests {
             .await
             .unwrap();
         assert!(pdf_pool_stats().browser_launches > launches, "{:?}", pdf_pool_stats());
+    }
+
+    #[test]
+    #[ignore = "requires a local Chromium/Chrome installation"]
+    fn pool_handles_a_batch_under_concurrency() {
+        let _cleanup = PoolCleanup;
+        shutdown_pdf_pool();
+        let before = pdf_pool_stats();
+        let payloads: Vec<Value> = (0..12)
+            .map(|index| {
+                Value::from_json(serde_json::json!({
+                    "meta": {"title": format!("Batch {index}"), "locale": "en-US"},
+                    "layout": {"name": {"label": "Name", "format_mask": "str"}},
+                    "data": [{"name": format!("Item {index}")}]
+                }))
+            })
+            .collect();
+        let pdfs = crate::api::generate_many(&payloads, 4, None).unwrap();
+        assert_eq!(pdfs.len(), 12);
+        assert!(pdfs.iter().all(|pdf| pdf.starts_with(b"%PDF-")));
+        let stats = pdf_pool_stats();
+        assert_eq!(stats.renders - before.renders, 12, "{stats:?}");
+        assert_eq!(stats.in_flight, 0, "{stats:?}");
+        assert!(stats.browser_launches - before.browser_launches <= stats.workers, "{stats:?}");
+        shutdown_pdf_pool();
+        assert!(
+            profile_dirs_for_current_process().is_empty(),
+            "{:?}",
+            profile_dirs_for_current_process()
+        );
+    }
+
+    #[test]
+    #[ignore = "requires a local Chromium/Chrome installation"]
+    fn pool_respects_the_configured_worker_limit() {
+        let _cleanup = PoolCleanup;
+        shutdown_pdf_pool();
+        let _workers = EnvGuard::set("ISIS_REPORT_PDF_WORKERS", "1");
+        let before = pdf_pool_stats();
+        let payloads: Vec<Value> = (0..2)
+            .map(|index| {
+                Value::from_json(serde_json::json!({
+                    "meta": {"title": format!("Limited {index}")},
+                    "data": [{"a": index}]
+                }))
+            })
+            .collect();
+        let pdfs = crate::api::generate_many(&payloads, 2, None).unwrap();
+        assert_eq!(pdfs.len(), 2);
+        assert!(pdfs.iter().all(|pdf| pdf.starts_with(b"%PDF-")));
+        let stats = pdf_pool_stats();
+        assert_eq!(stats.workers, 1, "{stats:?}");
+        assert_eq!(stats.renders - before.renders, 2, "{stats:?}");
+        assert!(stats.browser_launches - before.browser_launches <= 1, "{stats:?}");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a local Chromium/Chrome installation"]
+    async fn pool_isolates_page_options() {
+        let _cleanup = PoolCleanup;
+        shutdown_pdf_pool();
+        let html = "<html><body><p>format</p></body></html>";
+        let a4 = PdfOptions::default();
+        let letter = PdfOptions {
+            format: PageFormat::Letter,
+            ..PdfOptions::default()
+        };
+        let landscape = PdfOptions {
+            landscape: true,
+            ..PdfOptions::default()
+        };
+        let (a4, letter, landscape) = tokio::join!(
+            render_html_to_pdf(html, &a4),
+            render_html_to_pdf(html, &letter),
+            render_html_to_pdf(html, &landscape)
+        );
+        let (a4_w, a4_h) = page_size(&a4.unwrap());
+        let (letter_w, letter_h) = page_size(&letter.unwrap());
+        let (landscape_w, landscape_h) = page_size(&landscape.unwrap());
+        assert!((a4_w - 595.0).abs() < 3.0 && (a4_h - 842.0).abs() < 3.0, "{a4_w}x{a4_h}");
+        assert!(
+            (letter_w - 612.0).abs() < 3.0 && (letter_h - 792.0).abs() < 3.0,
+            "{letter_w}x{letter_h}"
+        );
+        assert!(
+            (landscape_w - 842.0).abs() < 3.0 && (landscape_h - 595.0).abs() < 3.0,
+            "{landscape_w}x{landscape_h}"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a local Chromium/Chrome installation"]
+    async fn pool_recovers_after_a_timeout() {
+        let _cleanup = PoolCleanup;
+        shutdown_pdf_pool();
+        let timeout = PdfOptions {
+            timeout_ms: Some(1),
+            ..PdfOptions::default()
+        };
+        let error = render_html_to_pdf("<html><body><p>timeout</p></body></html>", &timeout)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("timed out"), "{error}");
+        let launches = pdf_pool_stats().browser_launches;
+        let pdf = render_html_to_pdf("<html><body><p>after timeout</p></body></html>", &PdfOptions::default())
+            .await
+            .unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        let stats = pdf_pool_stats();
+        assert!(stats.browser_launches <= launches + 1, "{stats:?}");
+        assert_eq!(stats.in_flight, 0, "{stats:?}");
     }
 
     #[test]
