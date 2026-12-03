@@ -13,7 +13,7 @@ contains golden HTML/CSV/text fixtures generated from it.
 
 | Feature | Enables |
 | --- | --- |
-| `pdf` (default via `cli`) | Chromium/CDP PDF backend (`chromiumoxide` + Tokio) |
+| `pdf` (default via `cli`) | Chromium/CDP PDF backend (`chromiumoxide` + Tokio), pooled per process |
 | `xlsx` | Native Excel workbook, charts, data bars and conditional formats |
 | `email` | CSS inlining for email-friendly HTML |
 | `sign` | Ed25519 signatures (HMAC-SHA256 is always available) |
@@ -65,9 +65,12 @@ let pdf = generate_pdf_with(&payload, &options, None, "tabular.jinja", None)?;
 ```
 
 The sync API starts a private Tokio runtime; async callers should use
-`generate_pdf_async` / `generate_pdf_with_async` instead. PDF generation launches
-Chromium per call and runs with JavaScript disabled, service workers bypassed
-and outbound HTTP(S) blocked unless `allowed_hosts` is set.
+`generate_pdf_async` / `generate_pdf_with_async` instead. PDF generation uses a
+process-wide pool of Chromium workers (one browser per worker), so consecutive
+reports avoid a launch. Pages run with JavaScript disabled, service workers
+bypassed and outbound HTTP(S) blocked unless `allowed_hosts` is set. Call
+`isis_report_lib::shutdown_pdf_pool()` to close the workers in a long-lived
+process; the CLI does this automatically.
 
 `debug_dir` writes `report.html`, a full-page `report.png` and a real Chrome
 Trace Format dump (`trace.json`) from CDP. It may contain report data; protect or

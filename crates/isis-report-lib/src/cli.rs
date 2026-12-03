@@ -538,15 +538,25 @@ pub fn main() -> std::process::ExitCode {
             require_key_permissions,
         } => run_verify(&input, &key_file, alg, json, require_key_permissions),
     };
-    match result {
+    let code = match result {
         Ok(true) => std::process::ExitCode::SUCCESS,
         Ok(false) => std::process::ExitCode::from(1),
         Err(error) => {
             eprintln!("isis-report: error: {error}");
             std::process::ExitCode::from(2)
         }
-    }
+    };
+    shutdown_browser_pool();
+    code
 }
+
+#[cfg(feature = "pdf")]
+fn shutdown_browser_pool() {
+    crate::pdf_backend::shutdown_pdf_pool();
+}
+
+#[cfg(not(feature = "pdf"))]
+fn shutdown_browser_pool() {}
 
 /// Testable command dispatcher.
 pub fn run_with_args(args: &[&str]) -> i32 {
@@ -594,14 +604,16 @@ pub fn run_with_args(args: &[&str]) -> i32 {
             require_key_permissions,
         } => run_verify(&input, &key_file, alg, json, require_key_permissions),
     };
-    match result {
+    let code = match result {
         Ok(true) => 0,
         Ok(false) => 1,
         Err(error) => {
             eprintln!("isis-report: error: {error}");
             2
         }
-    }
+    };
+    shutdown_browser_pool();
+    code
 }
 
 #[cfg(test)]

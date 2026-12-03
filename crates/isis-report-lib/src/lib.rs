@@ -68,7 +68,9 @@ pub use payload::{
     check_quotas, normalize_limits, normalize_payload, validate_payload_shape, Limits, Meta, Payload, DEFAULT_MAX_BYTES, DEFAULT_MAX_ROWS,
 };
 #[cfg(feature = "pdf")]
-pub use pdf_backend::{default_footer, is_host_allowed, validate_allowed_hosts, Margins, PageFormat, PdfBackend, PdfError, PdfOptions};
+pub use pdf_backend::{
+    default_footer, is_host_allowed, shutdown_pdf_pool, validate_allowed_hosts, Margins, PageFormat, PdfBackend, PdfError, PdfOptions,
+};
 pub use rendering::{render_report_html, resolve_css_vars};
 pub use service::{prepare_report, PreparedReport, ReportService, TabularReportService};
 pub use signing::{
