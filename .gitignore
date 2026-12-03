@@ -11,5 +11,7 @@
 !examples/**/*.xlsx
 /out
 /debug
+sbom.json
+*.cdx.json
 .venv/
 __pycache__/

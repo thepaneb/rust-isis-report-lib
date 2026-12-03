@@ -43,10 +43,12 @@ Install `cargo-cyclonedx` once:
 cargo install cargo-cyclonedx --locked
 ```
 
-Generate a CycloneDX JSON SBOM for the workspace:
+Generate a CycloneDX JSON SBOM for the public crate:
 
 ```console
-cargo cyclonedx --format json --output-file sbom.cdx.json
+cd crates/isis-report-lib
+cargo cyclonedx --format json --override-filename sbom
+mv sbom.json sbom.cdx.json
 ```
 
 Attach `sbom.cdx.json` to the GitHub release (do not commit build artifacts).
