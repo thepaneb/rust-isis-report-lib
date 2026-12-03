@@ -4,7 +4,7 @@ Reference: Python `tests/test_*.py` in
 [`thepaneb/isis-report-lib`](https://github.com/thepaneb/isis-report-lib/tree/main/tests).
 
 The Python suite has **29 test files / 452 test functions**. The Rust workspace
-currently has **278 test entries**; the counts are not directly comparable
+currently has **285 test entries**; the counts are not directly comparable
 because several Python tests are parametrized or cover Python-only integrations,
 while Rust groups related cases into larger tests.
 
@@ -83,3 +83,4 @@ When adding or changing a Python test:
 3. For intentional differences, update the ADR and add a test that locks the
    Rust behavior.
 4. Keep `cargo test --workspace --all-features` and the coverage gate green.
+
