@@ -1539,6 +1539,21 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires a local Chromium/Chrome installation"]
+    async fn cross_platform_smoke() {
+        let _cleanup = PoolCleanup;
+        let options = PdfOptions {
+            format: PageFormat::Letter,
+            ..PdfOptions::default()
+        };
+        let pdf = render_html_to_pdf("<!doctype html><html><body><h1>Cross-platform PDF</h1></body></html>", &options)
+            .await
+            .unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        assert!(pdf.len() > 1000);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a local Chromium/Chrome installation"]
     async fn renders_a_real_pdf() {
         let _cleanup = PoolCleanup;
         let options = PdfOptions::default();

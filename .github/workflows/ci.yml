@@ -77,6 +77,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test -p isis-report-lib --features cli
+      - uses: browser-actions/setup-chrome@v1
+        id: setup-chrome
+        with:
+          chrome-version: stable
+      - name: PDF smoke (Chromium)
+        env:
+          CHROME: ${{ steps.setup-chrome.outputs.chrome-path }}
+        run: cargo test -p isis-report-lib --features cli --lib pdf_backend::tests::cross_platform_smoke -- --ignored --test-threads=1
 
   msrv:
     name: MSRV 1.89

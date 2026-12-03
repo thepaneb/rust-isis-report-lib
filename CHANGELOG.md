@@ -15,6 +15,8 @@ All notable changes to this project are documented here. The format follows
   header/footer templates, allowed hosts and debug artifacts.
 - PDF debug artifacts are removed when rendering fails, and trace-finalization
   errors no longer discard a successfully generated PDF.
+- A Chrome PDF smoke test now runs on Windows and macOS CI in addition to the
+  Linux PDF e2e suite.
 - `cargo-fuzz` targets for TOON parsing, payload preparation, layout building,
   HTML rendering and signature verification, with corpus seeds and a scheduled
   fuzz workflow.

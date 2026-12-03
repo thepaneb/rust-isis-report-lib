@@ -64,9 +64,9 @@ tracked for later work.
    Arrow, Polars, DuckDB and SQLite adapters instead.
 3. **API reference test** - Python checks a Markdown API reference; Rust uses
    rustdoc and docs.rs, verified with `cargo doc -D warnings`.
-4. **PDF e2e platform** - The real Chrome e2e suite runs on Linux. Windows and
-   macOS CI currently test the `cli` feature only; broader PDF platform coverage
-   is a separate roadmap item.
+4. **PDF platform coverage** - The full Chrome e2e suite runs on Linux. Windows
+   and macOS now run a basic Chrome PDF smoke test plus the `cli` suite; broader
+   platform-specific PDF coverage remains a separate roadmap item.
 
 The crosstab HTML/CSV/XLSX path, the CLI PDF flag forwarding
 (`--header-template`, `--footer-template`, `--allowed-hosts`, `--debug-dir`) and

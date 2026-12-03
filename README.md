@@ -189,9 +189,10 @@ Chromium/Chrome:
 cargo test -p isis-report-lib --features pdf pdf_backend::tests:: -- --ignored --test-threads=1
 ```
 
-CI runs formatting, clippy, the full test suite on Linux, `cli` tests on
-Windows/macOS, the PDF end-to-end tests against a Chrome installed by
-`browser-actions/setup-chrome`, `cargo-deny`, and an MSRV check with Rust 1.89.
+CI runs formatting, clippy, the full test suite on Linux, `cli` tests plus a
+Chrome PDF smoke test on Windows/macOS, the PDF end-to-end tests against a
+Chrome installed by `browser-actions/setup-chrome`, `cargo-deny`, and an MSRV
+check with Rust 1.89.
 
 Fuzzing targets for TOON, payload/layout, HTML rendering and signatures live in
 [`fuzz/`](fuzz/README.md) and run on a weekly GitHub Actions schedule.
