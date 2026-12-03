@@ -1,0 +1,126 @@
+//! Performance smoke gate for the fixed Python-compatible workload.
+//!
+//! ```console
+//! cargo run --release -p isis-report-lib --features cli --example perf_check
+//! cargo run --release -p isis-report-lib --features xlsx --example perf_check -- --no-pdf
+//! ```
+//!
+//! Budgets live in `benches/budgets.json`. This is a deliberately generous
+//! regression gate, not a micro-benchmark; use `cargo bench` for measurements.
+
+use std::hint::black_box;
+use std::time::Instant;
+
+#[cfg(feature = "pdf")]
+use isis_report_lib::generate_pdf;
+use isis_report_lib::{generate_csv, generate_xlsx, render_html, Value};
+use serde_json::json;
+
+fn make_payload(orders: usize, items_per_order: usize) -> Value {
+    let orders: Vec<serde_json::Value> = (0..orders)
+        .map(|order| {
+            let items: Vec<serde_json::Value> = (0..items_per_order)
+                .map(|item| {
+                    json!({
+                        "qty": item,
+                        "unit_price": 10.0 * item as f64,
+                        "line_total": 10.0 * item as f64
+                    })
+                })
+                .collect();
+            json!({"order": order, "total": order as f64 * 100.0, "items": items})
+        })
+        .collect();
+    Value::from_json(json!({
+        "meta": {"title": "Bench", "mode": "exact"},
+        "layout": {
+            "company": {"label": "Company", "format_mask": "str", "alignment": "left"},
+            "orders": {
+                "order": {"label": "Code", "format_mask": "int", "alignment": "right"},
+                "total": {"label": "Total", "format_mask": "float", "alignment": "right", "aggregate": "sum"},
+                "items": {
+                    "qty": {"label": "Qty", "format_mask": "int", "alignment": "right", "aggregate": "sum"},
+                    "unit_price": {"label": "Unit", "format_mask": "float", "alignment": "right"},
+                    "line_total": {"label": "Line", "format_mask": "float", "alignment": "right"}
+                }
+            }
+        },
+        "data": [{"company": "ACME", "orders": orders}]
+    }))
+}
+
+fn measure(name: &str, budget: f64, repeats: usize, mut run: impl FnMut()) -> bool {
+    run();
+    let mut samples = Vec::with_capacity(repeats);
+    for _ in 0..repeats {
+        let start = Instant::now();
+        run();
+        samples.push(start.elapsed().as_secs_f64());
+    }
+    samples.sort_by(f64::total_cmp);
+    let median = samples[samples.len() / 2];
+    let status = if median <= budget { "OK" } else { "OVER" };
+    println!("{name:<16} {median:8.4}s / budget {budget:6.2}s  [{status}]");
+    median <= budget
+}
+
+fn main() {
+    let config: serde_json::Value = serde_json::from_str(include_str!("../benches/budgets.json")).expect("budget config");
+    let rows = config["args"]["rows"].as_u64().unwrap_or(300) as usize;
+    let orders = config["args"]["orders"].as_u64().unwrap_or(5) as usize;
+    let repeats = config["args"]["repeats"].as_u64().unwrap_or(3) as usize;
+    let items_per_order = rows / orders.max(1);
+    let payload = make_payload(orders, items_per_order);
+    let no_pdf = std::env::args().any(|argument| argument == "--no-pdf");
+
+    let mut ok = true;
+    ok &= measure(
+        "render_html",
+        config["budgets"]["render_html"].as_f64().unwrap_or(0.5),
+        repeats,
+        || {
+            black_box(render_html(&payload, None, "tabular.jinja", false, None).expect("render_html"));
+        },
+    );
+    ok &= measure(
+        "generate_csv",
+        config["budgets"]["generate_csv"].as_f64().unwrap_or(0.5),
+        repeats,
+        || {
+            black_box(generate_csv(&payload, ',', false, None).expect("generate_csv"));
+        },
+    );
+    ok &= measure(
+        "generate_xlsx",
+        config["budgets"]["generate_xlsx"].as_f64().unwrap_or(0.75),
+        repeats,
+        || {
+            black_box(generate_xlsx(&payload, None).expect("generate_xlsx"));
+        },
+    );
+
+    #[cfg(feature = "pdf")]
+    if no_pdf {
+        println!("generate_pdf     skipped (--no-pdf)");
+    } else {
+        ok &= measure(
+            "generate_pdf",
+            config["budgets"]["generate_pdf"].as_f64().unwrap_or(12.0),
+            repeats,
+            || {
+                black_box(generate_pdf(&payload, None).expect("generate_pdf"));
+            },
+        );
+    }
+    #[cfg(not(feature = "pdf"))]
+    {
+        let _ = no_pdf;
+        println!("generate_pdf     skipped (feature `pdf` disabled)");
+    }
+
+    if !ok {
+        eprintln!("performance budget exceeded");
+        std::process::exit(1);
+    }
+    println!("all performance budgets met");
+}

@@ -132,6 +132,27 @@ jobs:
           tool: cargo-llvm-cov
       - run: cargo llvm-cov --workspace --all-features --summary-only --fail-under-lines 85 -- --include-ignored --test-threads=1
 
+  perf:
+    name: Performance budgets
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: browser-actions/setup-chrome@v1
+        id: setup-chrome
+        with:
+          chrome-version: stable
+      - name: Fix the Chromium sandbox helper permissions
+        run: |
+          chrome_dir="$(dirname "${{ steps.setup-chrome.outputs.chrome-path }}")"
+          sudo chown root:root "$chrome_dir/chrome-sandbox"
+          sudo chmod 4755 "$chrome_dir/chrome-sandbox"
+      - name: Point chromiumoxide at the installed browser
+        run: echo "CHROME=${{ steps.setup-chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
+      - run: cargo run --release -p isis-report-lib --features cli --example perf_check
+
   deny:
     name: cargo-deny
     runs-on: ubuntu-latest

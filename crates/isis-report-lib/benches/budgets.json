@@ -1,0 +1,10 @@
+{
+  "comment": "Smoke-level performance budgets for `perf_check`. Generous headroom for shared CI runners; the gate catches pathological regressions, not small drifts.",
+  "args": {"rows": 300, "orders": 5, "repeats": 3},
+  "budgets": {
+    "render_html": 0.5,
+    "generate_csv": 0.5,
+    "generate_xlsx": 0.75,
+    "generate_pdf": 12.0
+  }
+}

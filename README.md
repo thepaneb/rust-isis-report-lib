@@ -213,6 +213,16 @@ the Python benchmark (5 orders, 300 detail rows) so medians are comparable;
 PDF timings include browser-pool warmup and should be compared on the same
 machine.
 
+CI also runs a smoke-level performance gate with generous budgets:
+
+```console
+cargo run --release -p isis-report-lib --features cli --example perf_check
+```
+
+Use `-- --no-pdf` to skip the Chromium step locally. Budgets live in
+`crates/isis-report-lib/benches/budgets.json`; the gate catches pathological
+regressions, not small drifts.
+
 ## License
 
 MIT - see [LICENSE](LICENSE).

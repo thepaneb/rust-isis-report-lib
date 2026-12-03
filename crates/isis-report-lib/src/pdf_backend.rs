@@ -1043,9 +1043,9 @@ async fn render_weasyprint(html: &str, options: &PdfOptions) -> Result<Vec<u8>, 
     #[cfg(not(feature = "weasyprint-cli"))]
     {
         let _ = (html, options);
-        return Err(PdfError::Message(
+        Err(PdfError::Message(
             "WeasyPrint backend requires the 'weasyprint-cli' feature and a weasyprint binary".to_string(),
-        ));
+        ))
     }
     #[cfg(feature = "weasyprint-cli")]
     {

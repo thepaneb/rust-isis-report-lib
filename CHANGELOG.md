@@ -17,6 +17,8 @@ All notable changes to this project are documented here. The format follows
   inputs, locale/BOM/delimiter flags and signing error paths.
 - Runnable examples for quickstart, input adapters, XLSX and signing, plus a
   compiling crate-level quickstart and expanded migration/README guidance.
+- A `perf_check` smoke gate with Python-compatible workload and budgets in CI,
+  alongside the Criterion benchmarks.
 
 ### Changed
 

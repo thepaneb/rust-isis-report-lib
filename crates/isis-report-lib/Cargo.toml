@@ -34,6 +34,11 @@ name = "xlsx"
 path = "examples/xlsx.rs"
 required-features = ["xlsx"]
 
+[[example]]
+name = "perf_check"
+path = "examples/perf_check.rs"
+required-features = ["xlsx"]
+
 [[bench]]
 name = "pipeline"
 path = "benches/pipeline.rs"

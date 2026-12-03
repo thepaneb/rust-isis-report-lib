@@ -4,8 +4,8 @@
 
 - [ ] Working tree is clean and `master` is up to date with `origin`.
 - [ ] CI is green on all jobs: fmt, clippy, semver checks, fuzz target
-      compilation, Linux/Windows/macOS tests, MSRV, cargo-deny, Chromium PDF e2e
-      and the 85% coverage gate.
+      compilation, Linux/Windows/macOS tests, MSRV, cargo-deny, Chromium PDF e2e,
+      performance budgets and the 85% coverage gate.
 - [ ] `cargo test --workspace --all-features` passes locally.
 - [ ] `cargo clippy --workspace --all-features --all-targets -- -D warnings`
       passes.
@@ -13,6 +13,8 @@
 - [ ] `cargo deny check` passes.
 - [ ] `cargo +1.89 check -p isis-report-lib --features cli` passes.
 - [ ] `cargo check --manifest-path fuzz/Cargo.toml --all-targets` passes.
+- [ ] `cargo run --release -p isis-report-lib --features cli --example perf_check`
+      passes.
 - [ ] PDF e2e passes locally (or in CI):
       `cargo test -p isis-report-lib --features pdf pdf_backend::tests:: -- --ignored --test-threads=1`.
 - [ ] No leftover `isis-report-chromium-*` profile directories.

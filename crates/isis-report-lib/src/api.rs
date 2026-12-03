@@ -23,12 +23,22 @@ pub fn render_html(
     inline_css: bool,
     limits: Option<Limits>,
 ) -> Result<String> {
+    let template_dir = template_dir.map(Path::to_path_buf);
+    let template_name = template_name.to_string();
+    #[cfg(feature = "pdf")]
     let service = ReportService {
-        template_dir: template_dir.map(Path::to_path_buf),
-        template_name: template_name.to_string(),
+        template_dir,
+        template_name,
         inline_css,
         limits,
         ..ReportService::default()
+    };
+    #[cfg(not(feature = "pdf"))]
+    let service = ReportService {
+        template_dir,
+        template_name,
+        inline_css,
+        limits,
     };
     service.render_html(payload)
 }
