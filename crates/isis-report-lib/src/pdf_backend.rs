@@ -1243,6 +1243,103 @@ mod tests {
     }
 
     #[test]
+    fn page_formats_and_css_lengths() {
+        let cases = [
+            (PageFormat::A0, (33.11, 46.81)),
+            (PageFormat::A1, (23.39, 33.11)),
+            (PageFormat::A2, (16.54, 23.39)),
+            (PageFormat::A3, (11.69, 16.54)),
+            (PageFormat::A4, (8.27, 11.69)),
+            (PageFormat::A5, (5.83, 8.27)),
+            (PageFormat::A6, (4.13, 5.83)),
+            (PageFormat::Letter, (8.5, 11.0)),
+            (PageFormat::Legal, (8.5, 14.0)),
+            (PageFormat::Tabloid, (11.0, 17.0)),
+            (PageFormat::Ledger, (17.0, 11.0)),
+        ];
+        for (format, expected) in cases {
+            assert_eq!(format.inches(), Some(expected), "{format:?}");
+        }
+        assert_eq!(
+            PageFormat::Custom {
+                width: "1in".to_string(),
+                height: "2in".to_string()
+            }
+            .inches(),
+            Some((1.0, 2.0))
+        );
+        assert!(PageFormat::Custom {
+            width: "bad".to_string(),
+            height: "2in".to_string()
+        }
+        .inches()
+        .is_none());
+
+        assert!((css_inches("1in").unwrap() - 1.0).abs() < 1e-9);
+        assert!((css_inches("2.54cm").unwrap() - 1.0).abs() < 1e-9);
+        assert!((css_inches("25.4mm").unwrap() - 1.0).abs() < 1e-9);
+        assert!((css_inches("72pt").unwrap() - 1.0).abs() < 1e-9);
+        assert!((css_inches("6pc").unwrap() - 1.0).abs() < 1e-9);
+        assert!((css_inches("96px").unwrap() - 1.0).abs() < 1e-9);
+        assert!((css_inches("96").unwrap() - 1.0).abs() < 1e-9);
+        assert!(css_inches("").is_none());
+        assert!(css_inches("bad").is_none());
+    }
+
+    #[test]
+    fn validates_custom_sizes_timeouts_scales_and_margins() {
+        let mut options = PdfOptions {
+            width: Some("8in".to_string()),
+            ..PdfOptions::default()
+        };
+        assert!(options.validate().is_err());
+        options.width = Some("bad".to_string());
+        options.height = Some("11in".to_string());
+        assert!(options.validate().is_err());
+        options.width = None;
+        options.height = None;
+        options.format = PageFormat::Custom {
+            width: "0in".to_string(),
+            height: "1in".to_string(),
+        };
+        assert!(options.validate().is_err());
+        options.format = PageFormat::Custom {
+            width: "1in".to_string(),
+            height: "2in".to_string(),
+        };
+        assert!(options.validate().is_ok());
+        options.timeout_ms = Some(0);
+        assert!(options.validate().is_err());
+        options.timeout_ms = None;
+        options.scale = Some(0.05);
+        assert!(options.validate().is_err());
+        options.scale = Some(1.0);
+        options.margin.bottom = " ".to_string();
+        assert!(options.validate().is_err());
+        options.margin.bottom = "0in".to_string();
+        options.debug_dir = Some(std::path::PathBuf::new());
+        assert!(options.validate().is_err());
+    }
+
+    #[test]
+    fn debug_artifact_size_limits() {
+        let directory = tempfile::tempdir().unwrap();
+        let oversized = vec![0u8; DEBUG_MAX_BYTES as usize + 1];
+        assert!(write_debug_png(directory.path(), &oversized).is_err());
+        assert!(write_debug_trace(directory.path(), &oversized).is_err());
+    }
+
+    #[cfg(feature = "weasyprint-cli")]
+    #[test]
+    fn temp_workspace_creates_and_removes() {
+        let workspace = TempWorkspace::new().unwrap();
+        let path = workspace.path().to_path_buf();
+        assert!(path.exists());
+        drop(workspace);
+        assert!(!path.exists());
+    }
+
+    #[test]
     fn debug_dir_validation_and_size_limit() {
         let options = PdfOptions {
             debug_dir: Some(std::path::PathBuf::new()),
@@ -1475,6 +1572,8 @@ mod tests {
         assert!(!is_host_allowed("https://evil.example.com/a.png", Some(&hosts)));
         assert!(!is_host_allowed("http://example.com/a.png", None));
         assert!(is_host_allowed("data:image/png;base64,AA==", None));
+        assert!(is_host_allowed("mailto:user@example.com", None));
+        assert!(!is_host_allowed("not a url", None));
         assert!(validate_allowed_hosts(&["https://example.com".to_string()]).is_err());
         assert!(validate_allowed_hosts(&["*.example.com".to_string()]).is_err());
     }

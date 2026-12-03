@@ -9,7 +9,7 @@ Updated after the `0.1.0` release.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
 - **278 Rust test entries**; the Python suite has **29 files / 452 tests**
   mapped in the [parity audit](parity.md).
-- Line coverage: **90.80%** with `--include-ignored`; the CI gate is 85%.
+- Line coverage: **91.86%** with `--include-ignored`; the CI gate is 85%.
 - CI: 12 jobs covering fmt, clippy, semver, fuzz compilation, Linux/Windows/macOS
   tests, MSRV, cargo-deny, full Chromium PDF e2e on all three platforms,
   performance budgets and coverage.
@@ -29,8 +29,7 @@ Updated after the `0.1.0` release.
 
 ## Next
 
-- Raise `pdf_backend` (85.70%) and `signing` (83.49%) coverage toward 90% and
-  keep the overall coverage trend above 90%.
+- Keep `pdf_backend` and `signing` above 90% while the APIs evolve.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
 - Review the [release checklist](release.md) after the first OIDC release.
 

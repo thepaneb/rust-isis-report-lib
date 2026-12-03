@@ -596,4 +596,85 @@ mod extra_tests {
         keyring.insert("k".to_string(), key.to_vec());
         assert!(verify_pdf(&signed, KeyMaterial::Keyring(&keyring), SignatureAlg::HmacSha256).valid);
     }
+
+    fn signed_block(json: &str) -> Vec<u8> {
+        let mut data = b"%PDF-1.4\n%%EOF\n".to_vec();
+        data.extend_from_slice(MARKER);
+        data.extend_from_slice(json.as_bytes());
+        data.push(b'\n');
+        data
+    }
+
+    #[test]
+    fn key_errors_and_canonical_value_edges() {
+        assert!(generate_hmac_key(31).is_err());
+        assert_eq!(canonical_value(&Value::Null), "null");
+        assert_eq!(
+            canonical_value(&Value::Date(chrono::NaiveDate::from_ymd_opt(2024, 1, 1).unwrap())),
+            "\"2024-01-01\""
+        );
+        assert_eq!(
+            canonical_value(&Value::DateTime(
+                chrono::DateTime::parse_from_rfc3339("2024-01-01T00:00:00+00:00").unwrap()
+            )),
+            "\"2024-01-01T00:00:00+00:00\""
+        );
+
+        let signed = sign_pdf(b"%PDF-1.4\n%%EOF\n", &[1u8; 32], SignatureAlg::HmacSha256, None, None).unwrap();
+        let empty_list: Vec<Vec<u8>> = Vec::new();
+        let info = verify_pdf(&signed, KeyMaterial::List(&empty_list), SignatureAlg::HmacSha256);
+        assert!(!info.valid);
+        assert!(info.reason.contains("empty keyring"));
+        let empty_map = IndexMap::new();
+        let info = verify_pdf(&signed, KeyMaterial::Keyring(&empty_map), SignatureAlg::HmacSha256);
+        assert!(!info.valid);
+        assert!(info.reason.contains("empty keyring"));
+
+        let info = verify_pdf(&signed, KeyMaterial::Single(&[2u8; 32]), SignatureAlg::HmacSha256);
+        assert!(!info.valid);
+        assert!(info.reason.contains("signature mismatch"), "{}", info.reason);
+    }
+
+    #[test]
+    fn malformed_envelopes_fail_closed() {
+        let cases = [
+            ("{}", "missing \"v\""),
+            (r#"{"v":1}"#, "missing \"alg\""),
+            (r#"{"v":1,"alg":"hmac-sha256"}"#, "missing \"sha256\""),
+            (r#"{"v":1,"alg":"hmac-sha256","sha256":"x"}"#, "missing \"sig\""),
+            (r#"{"v":1,"alg":"hmac-sha256","sha256":"x","sig":1}"#, "non-string 'sig'"),
+            (
+                r#"{"v":2,"alg":"hmac-sha256","sha256":"x","sig":"x"}"#,
+                "unsupported signature version",
+            ),
+            (r#"{"v":1,"alg":1,"sha256":"x","sig":"x"}"#, "non-string 'alg'"),
+            (r#"{"v":1,"alg":"hmac-sha256","sha256":1,"sig":"x"}"#, "non-string 'sha256'"),
+        ];
+        for (json, expected) in cases {
+            let info = verify_pdf(&signed_block(json), KeyMaterial::Single(&[1u8; 32]), SignatureAlg::HmacSha256);
+            assert!(!info.valid, "{json}");
+            assert!(info.reason.contains(expected), "{json}: {}", info.reason);
+        }
+    }
+
+    #[test]
+    fn legacy_short_hmac_key_is_accepted_with_warning() {
+        let key = b"short-key";
+        let original = b"%PDF-1.4\n%%EOF\n";
+        let mut envelope = IndexMap::new();
+        envelope.insert("v".to_string(), Value::UInt(SIGNATURE_VERSION as u64));
+        envelope.insert("alg".to_string(), Value::String("hmac-sha256".into()));
+        envelope.insert("sha256".to_string(), Value::String(sha256_hex(original)));
+        let signature = sign_bytes(&canonical_json(&Value::Object(envelope.clone())), key, SignatureAlg::HmacSha256).unwrap();
+        envelope.insert("sig".to_string(), Value::String(signature));
+        let mut signed = original.to_vec();
+        signed.push(b'\n');
+        signed.extend_from_slice(MARKER);
+        signed.extend_from_slice(canonical_value(&Value::Object(envelope)).as_bytes());
+        signed.push(b'\n');
+
+        let info = verify_pdf(&signed, KeyMaterial::Single(key), SignatureAlg::HmacSha256);
+        assert!(info.valid, "{}", info.reason);
+        assert!(info.details.get("warning").and_then(Value::as_str).unwrap().contains("legacy"));
+    }
 }

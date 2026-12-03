@@ -9,8 +9,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Expanded coverage for Arrow/Polars/DuckDB/SQLite inputs, payload validation
-  and meta helpers, and service section/PDF paths; total line coverage is now
-  about 90.8%.
+  and meta helpers, service section/PDF paths, PDF page/option/debug helpers and
+  signing envelopes; total line coverage is about 91.9%.
 - A persistent roadmap (`docs/roadmap.md`) and refreshed parity test counts.
 - A Python-to-Rust parity audit (`docs/parity.md`) mapping all 29 Python test
   files and a 13-locale formatting matrix that matches Babel, including 4-digit
