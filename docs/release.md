@@ -2,7 +2,7 @@
 
 ## Preconditions
 
-- [ ] Working tree is clean and `master` is up to date with `origin`.
+- [ ] Working tree is clean and `main` is up to date with `origin`.
 - [ ] CI is green on all jobs: fmt, clippy, semver checks, fuzz target
       compilation, Linux/Windows/macOS tests (with full Chrome PDF e2e on all
       three), MSRV, cargo-deny, performance budgets and the 85% coverage gate.
@@ -106,7 +106,7 @@ uploads the SBOM.
 2. Create and push the tag:
    ```console
    git tag vX.Y.Z
-   git push origin master --tags
+   git push origin main --tags
    ```
 3. Watch the `Release` workflow in GitHub Actions.
 
