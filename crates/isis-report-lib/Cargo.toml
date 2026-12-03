@@ -29,6 +29,18 @@ name = "pdf_throughput"
 path = "examples/pdf_throughput.rs"
 required-features = ["pdf"]
 
+[[bench]]
+name = "pipeline"
+path = "benches/pipeline.rs"
+harness = false
+required-features = ["xlsx"]
+
+[[bench]]
+name = "pdf"
+path = "benches/pdf.rs"
+harness = false
+required-features = ["pdf"]
+
 [features]
 default = ["schema"]
 pdf = ["dep:chromiumoxide", "dep:url", "dep:tokio", "dep:futures"]
@@ -85,3 +97,4 @@ proptest = "1"
 lopdf = "0.47"
 roxmltree = "0.20"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+criterion = "0.8"

@@ -1,0 +1,105 @@
+//! Pipeline benchmarks for shaping, HTML rendering and CSV/XLSX export.
+//!
+//! ```console
+//! cargo bench -p isis-report-lib --features xlsx --bench pipeline
+//! ```
+
+use std::hint::black_box;
+
+use criterion::{criterion_group, criterion_main, Criterion};
+use isis_report_lib::{
+    build_workbook, collect_tables, generate_csv, generate_xlsx, parse_toon, prepare_report, render_csv, render_report_html, Value,
+};
+use serde_json::json;
+
+const ORDERS: usize = 5;
+const ITEMS_PER_ORDER: usize = 60;
+
+fn make_payload() -> Value {
+    let orders: Vec<serde_json::Value> = (0..ORDERS)
+        .map(|order| {
+            let items: Vec<serde_json::Value> = (0..ITEMS_PER_ORDER)
+                .map(|item| {
+                    json!({
+                        "qty": item,
+                        "unit_price": 10.0 * item as f64,
+                        "line_total": 10.0 * item as f64
+                    })
+                })
+                .collect();
+            json!({
+                "order": order,
+                "total": order as f64 * 100.0,
+                "items": items
+            })
+        })
+        .collect();
+    Value::from_json(json!({
+        "meta": {"title": "Bench", "mode": "exact"},
+        "layout": {
+            "company": {"label": "Company", "format_mask": "str", "alignment": "left"},
+            "orders": {
+                "order": {"label": "Code", "format_mask": "int", "alignment": "right"},
+                "total": {"label": "Total", "format_mask": "float", "alignment": "right", "aggregate": "sum"},
+                "items": {
+                    "qty": {"label": "Qty", "format_mask": "int", "alignment": "right", "aggregate": "sum"},
+                    "unit_price": {"label": "Unit", "format_mask": "float", "alignment": "right"},
+                    "line_total": {"label": "Line", "format_mask": "float", "alignment": "right"}
+                }
+            }
+        },
+        "data": [{"company": "ACME", "orders": orders}]
+    }))
+}
+
+fn bench_pipeline(c: &mut Criterion) {
+    let payload = make_payload();
+    let prepared = prepare_report(&payload, None).expect("bench payload");
+    let meta = prepared.meta.to_value();
+    let toon = include_str!("../examples/sales_order.toon");
+
+    let mut group = c.benchmark_group("report");
+    group.bench_function("prepare_report", |b| {
+        b.iter(|| black_box(prepare_report(black_box(&payload), None).expect("prepare")));
+    });
+    group.bench_function("render_html", |b| {
+        b.iter(|| {
+            black_box(
+                render_report_html(
+                    black_box(&prepared.dataset),
+                    black_box(&prepared.layout),
+                    black_box(&meta),
+                    "tabular.jinja",
+                    None,
+                    false,
+                )
+                .expect("render"),
+            )
+        });
+    });
+    group.bench_function("collect_tables+render_csv", |b| {
+        b.iter(|| {
+            let (tables, summaries) = collect_tables(black_box(&prepared.dataset), black_box(&prepared.layout), Some(&meta));
+            black_box(render_csv(&tables, &summaries, Some(&meta), ',').expect("csv"))
+        });
+    });
+    group.bench_function("generate_csv", |b| {
+        b.iter(|| black_box(generate_csv(black_box(&payload), ',', false, None).expect("csv")));
+    });
+    group.bench_function("generate_xlsx", |b| {
+        b.iter(|| black_box(generate_xlsx(black_box(&payload), None).expect("xlsx")));
+    });
+    group.bench_function("collect_tables+build_workbook", |b| {
+        b.iter(|| {
+            let (tables, summaries) = collect_tables(black_box(&prepared.dataset), black_box(&prepared.layout), Some(&meta));
+            black_box(build_workbook(&tables, &summaries, Some(&meta)).expect("xlsx"))
+        });
+    });
+    group.bench_function("parse_toon", |b| {
+        b.iter(|| black_box(parse_toon(black_box(toon)).expect("toon")));
+    });
+    group.finish();
+}
+
+criterion_group!(benches, bench_pipeline);
+criterion_main!(benches);

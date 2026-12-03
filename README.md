@@ -179,6 +179,26 @@ Windows/macOS, the PDF end-to-end tests against a Chrome installed by
 Fuzzing targets for TOON, payload/layout, HTML rendering and signatures live in
 [`fuzz/`](fuzz/README.md) and run on a weekly GitHub Actions schedule.
 
+## Benchmarks
+
+Criterion benchmarks cover shaping, HTML rendering, CSV/XLSX export and TOON
+parsing:
+
+```console
+cargo bench -p isis-report-lib --features xlsx --bench pipeline
+```
+
+The PDF benchmark needs a local Chromium/Chrome:
+
+```console
+cargo bench -p isis-report-lib --features pdf --bench pdf
+```
+
+Criterion writes HTML reports under `target/criterion/`. The workload matches
+the Python benchmark (5 orders, 300 detail rows) so medians are comparable;
+PDF timings include browser-pool warmup and should be compared on the same
+machine.
+
 ## License
 
 MIT - see [LICENSE](LICENSE).

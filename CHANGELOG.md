@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format follows
 - `cargo-fuzz` targets for TOON parsing, payload preparation, layout building,
   HTML rendering and signature verification, with corpus seeds and a scheduled
   fuzz workflow.
+- Criterion benchmarks for shaping, HTML rendering, CSV/XLSX export and TOON
+  parsing, plus a Chromium PDF benchmark.
+- CLI unit coverage for default output paths, all export formats, JSONL/TOON/CSV
+  inputs, locale/BOM/delimiter flags and signing error paths.
 
 ### Changed
 

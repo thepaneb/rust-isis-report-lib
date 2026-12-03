@@ -814,4 +814,406 @@ mod extra_tests {
         assert_eq!(detect_output_format(&OutputFormat::Auto, None, "csv").unwrap(), "csv");
         assert!(detect_output_format(&OutputFormat::Auto, Some(Path::new("x.bin")), "html").is_err());
     }
+
+    #[test]
+    fn input_format_detection_covers_extensions_and_explicit_values() {
+        for (path, expected) in [
+            ("x.json", "json"),
+            ("x.JSON", "json"),
+            ("x.jsonl", "jsonl"),
+            ("x.toon", "toon"),
+            ("x.csv", "csv"),
+        ] {
+            assert_eq!(detect_input_format(Path::new(path), &InputFormat::Auto).unwrap(), expected);
+        }
+        for (explicit, expected) in [
+            (InputFormat::Json, "json"),
+            (InputFormat::Jsonl, "jsonl"),
+            (InputFormat::Toon, "toon"),
+            (InputFormat::Csv, "csv"),
+        ] {
+            assert_eq!(detect_input_format(Path::new("x.unknown"), &explicit).unwrap(), expected);
+        }
+        assert!(detect_input_format(Path::new("x.unknown"), &InputFormat::Auto).is_err());
+        assert!(detect_input_format(Path::new("x"), &InputFormat::Auto).is_err());
+    }
+
+    #[test]
+    fn output_format_detection_covers_all_extensions() {
+        for (path, expected) in [
+            ("x.pdf", "pdf"),
+            ("x.xlsx", "xlsx"),
+            ("x.csv", "csv"),
+            ("x.html", "html"),
+            ("x.HTM", "html"),
+            ("x.txt", "text"),
+        ] {
+            assert_eq!(
+                detect_output_format(&OutputFormat::Auto, Some(Path::new(path)), "html").unwrap(),
+                expected
+            );
+        }
+        assert_eq!(detect_output_format(&OutputFormat::Auto, None, "html").unwrap(), "html");
+        assert!(detect_output_format(&OutputFormat::Auto, Some(Path::new("x")), "html").is_err());
+    }
+
+    #[test]
+    fn jsonl_payloads_and_invalid_lines() {
+        let directory = tempfile::tempdir().unwrap();
+        let jsonl = directory.path().join("in.jsonl");
+        std::fs::write(&jsonl, "{\"a\": 1}\n\n{\"a\": 2}\n").unwrap();
+        let payload = load_payload(&jsonl, "jsonl", ',').unwrap();
+        assert_eq!(payload.get("data").and_then(Value::as_array).map(Vec::len), Some(2));
+        std::fs::write(&jsonl, "{\"a\": 1}\nnot-json\n").unwrap();
+        assert!(load_payload(&jsonl, "jsonl", ',').is_err());
+    }
+
+    #[test]
+    fn generate_default_paths_and_export_flags() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(
+            &input,
+            r#"{"meta":{"title":"CLI Report"},"data":[{"name":"A","total":1234.5},{"name":"B","total":2}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            run_with_args(&["isis-report", "generate", input.to_str().unwrap(), "--format", "text"]),
+            0
+        );
+        assert!(directory.path().join("payload.txt").exists());
+
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input.to_str().unwrap(),
+                "--format",
+                "html",
+                "--inline-css"
+            ]),
+            0
+        );
+        let html = std::fs::read_to_string(directory.path().join("payload.html")).unwrap();
+        assert!(html.contains("CLI Report"));
+
+        let csv = directory.path().join("report.csv");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input.to_str().unwrap(),
+                "--format",
+                "csv",
+                "--output",
+                csv.to_str().unwrap(),
+                "--bom",
+                "--delimiter",
+                ";",
+                "--locale",
+                "en-US"
+            ]),
+            0
+        );
+        let bytes = std::fs::read(&csv).unwrap();
+        assert!(bytes.starts_with(&[0xEF, 0xBB, 0xBF]));
+        let text = String::from_utf8(bytes).unwrap();
+        assert!(text.contains("A"));
+        assert!(text.contains("1,234.50"));
+
+        assert_eq!(
+            run_with_args(&["isis-report", "generate", input.to_str().unwrap(), "--format", "csv", "--unlimited"]),
+            0
+        );
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input.to_str().unwrap(),
+                "--format",
+                "csv",
+                "--max-rows",
+                "1"
+            ]),
+            2
+        );
+    }
+
+    #[test]
+    fn generate_reads_jsonl_toon_and_csv_inputs() {
+        let directory = tempfile::tempdir().unwrap();
+        let jsonl = directory.path().join("in.jsonl");
+        std::fs::write(&jsonl, "{\"a\": 1}\n{\"a\": 2}\n").unwrap();
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                jsonl.to_str().unwrap(),
+                "--format",
+                "csv",
+                "--output",
+                directory.path().join("jsonl.csv").to_str().unwrap()
+            ]),
+            0
+        );
+
+        let toon = directory.path().join("in.toon");
+        std::fs::write(&toon, "meta:\n  title: T\ndata[1]:\n  - a: 1").unwrap();
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                toon.to_str().unwrap(),
+                "--format",
+                "text",
+                "--output",
+                directory.path().join("toon.txt").to_str().unwrap()
+            ]),
+            0
+        );
+
+        let csv = directory.path().join("in.csv");
+        std::fs::write(&csv, "a;b\n1;2\n").unwrap();
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                csv.to_str().unwrap(),
+                "--input-format",
+                "csv",
+                "--delimiter",
+                ";",
+                "--format",
+                "csv",
+                "--output",
+                directory.path().join("csv.csv").to_str().unwrap()
+            ]),
+            0
+        );
+    }
+
+    #[test]
+    fn generate_rejects_bad_inputs_and_delimiters() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(&input, r#"{"data":[]}"#).unwrap();
+
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                directory.path().join("x.unknown").to_str().unwrap(),
+                "--format",
+                "csv"
+            ]),
+            2
+        );
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input.to_str().unwrap(),
+                "--delimiter",
+                "",
+                "--format",
+                "csv"
+            ]),
+            2
+        );
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input.to_str().unwrap(),
+                "--output",
+                directory.path().join("x.bin").to_str().unwrap()
+            ]),
+            2
+        );
+        assert_eq!(
+            run_with_args(&["isis-report", "generate", input.to_str().unwrap(), "--max-rows", "1", "--unlimited"]),
+            2
+        );
+
+        let invalid = directory.path().join("invalid.json");
+        std::fs::write(&invalid, "{").unwrap();
+        assert_eq!(
+            run_with_args(&["isis-report", "generate", invalid.to_str().unwrap(), "--format", "csv"]),
+            2
+        );
+    }
+
+    #[test]
+    fn render_text_and_invalid_formats() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(&input, r#"{"meta":{"title":"T"},"data":[{"a":1}]}"#).unwrap();
+
+        assert_eq!(
+            run_with_args(&["isis-report", "render", input.to_str().unwrap(), "--format", "text"]),
+            0
+        );
+        let text = directory.path().join("rendered.txt");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "render",
+                input.to_str().unwrap(),
+                "--format",
+                "text",
+                "--output",
+                text.to_str().unwrap()
+            ]),
+            0
+        );
+        assert!(std::fs::read_to_string(&text).unwrap().contains("T"));
+        assert_eq!(
+            run_with_args(&["isis-report", "render", input.to_str().unwrap(), "--format", "csv"]),
+            2
+        );
+        assert_eq!(
+            run_with_args(&["isis-report", "render", directory.path().join("x.unknown").to_str().unwrap()]),
+            2
+        );
+    }
+
+    #[test]
+    fn schema_and_keygen_paths() {
+        let directory = tempfile::tempdir().unwrap();
+        let schema = directory.path().join("schema.json");
+        assert_eq!(run_with_args(&["isis-report", "schema", "--output", schema.to_str().unwrap()]), 0);
+        assert!(std::fs::read_to_string(&schema).unwrap().contains("properties"));
+
+        let key = directory.path().join("key.bin");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "keygen",
+                "--kind",
+                "hmac",
+                "--output",
+                key.to_str().unwrap(),
+                "--public-out",
+                directory.path().join("public.bin").to_str().unwrap()
+            ]),
+            2
+        );
+
+        assert_eq!(run_with_args(&["isis-report", "keygen", "--kind", "hmac"]), 2);
+        assert_eq!(run_with_args(&["isis-report", "generate"]), 2);
+        assert_eq!(run_with_args(&["isis-report", "generate", "x.json", "--format", "bogus"]), 2);
+    }
+
+    #[cfg(feature = "sign")]
+    #[test]
+    fn ed25519_keygen_writes_both_keys() {
+        let directory = tempfile::tempdir().unwrap();
+        let private = directory.path().join("private.pem");
+        let public = directory.path().join("public.pem");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "keygen",
+                "--kind",
+                "ed25519",
+                "--output",
+                private.to_str().unwrap(),
+                "--public-out",
+                public.to_str().unwrap()
+            ]),
+            0
+        );
+        assert!(!std::fs::read(&private).unwrap().is_empty());
+        assert!(!std::fs::read(&public).unwrap().is_empty());
+    }
+
+    #[test]
+    fn sign_default_output_and_verify_json_failure() {
+        let directory = tempfile::tempdir().unwrap();
+        let key = directory.path().join("key.bin");
+        assert_eq!(
+            run_with_args(&["isis-report", "keygen", "--kind", "hmac", "--output", key.to_str().unwrap()]),
+            0
+        );
+        let pdf = directory.path().join("report.pdf");
+        std::fs::write(&pdf, b"%PDF-1.4\ntrailer\n%%EOF\n").unwrap();
+        assert_eq!(
+            run_with_args(&["isis-report", "sign", pdf.to_str().unwrap(), "--key-file", key.to_str().unwrap()]),
+            0
+        );
+        let signed = directory.path().join("report.signed.pdf");
+        assert!(signed.exists());
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "verify",
+                signed.to_str().unwrap(),
+                "--key-file",
+                key.to_str().unwrap()
+            ]),
+            0
+        );
+
+        std::fs::write(&signed, b"not a signed pdf").unwrap();
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "verify",
+                signed.to_str().unwrap(),
+                "--key-file",
+                key.to_str().unwrap(),
+                "--json"
+            ]),
+            1
+        );
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "sign",
+                directory.path().join("missing.pdf").to_str().unwrap(),
+                "--key-file",
+                key.to_str().unwrap()
+            ]),
+            2
+        );
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "verify",
+                signed.to_str().unwrap(),
+                "--key-file",
+                directory.path().join("missing-key").to_str().unwrap()
+            ]),
+            2
+        );
+    }
+
+    #[cfg(feature = "xlsx")]
+    #[test]
+    fn generate_xlsx_to_default_and_explicit_paths() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(&input, r#"{"meta":{"title":"T"},"data":[{"a":1}]}"#).unwrap();
+        assert_eq!(
+            run_with_args(&["isis-report", "generate", input.to_str().unwrap(), "--format", "xlsx"]),
+            0
+        );
+        assert!(directory.path().join("payload.xlsx").exists());
+
+        let output = directory.path().join("explicit.xlsx");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input.to_str().unwrap(),
+                "--format",
+                "xlsx",
+                "--output",
+                output.to_str().unwrap()
+            ]),
+            0
+        );
+        assert_eq!(&std::fs::read(&output).unwrap()[..2], b"PK");
+    }
 }
