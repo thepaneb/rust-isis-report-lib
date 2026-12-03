@@ -13,6 +13,8 @@ All notable changes to this project are documented here. The format follows
   differences for `pt-PT`/`es-ES`.
 - Crosstab HTML/CSV/XLSX integration tests and an end-to-end CLI test for PDF
   header/footer templates, allowed hosts and debug artifacts.
+- PDF debug artifacts are removed when rendering fails, and trace-finalization
+  errors no longer discard a successfully generated PDF.
 - `cargo-fuzz` targets for TOON parsing, payload preparation, layout building,
   HTML rendering and signature verification, with corpus seeds and a scheduled
   fuzz workflow.

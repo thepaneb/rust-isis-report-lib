@@ -38,7 +38,7 @@ Status legend:
 | `test_media.py` | 13 | `media::tests`, `media::extra_tests`, `regressions/media.rs` | Covered |
 | `test_missing_data.py` | 5 | `parity::missing_data`, `layout_edges` | Covered |
 | `test_pdf_backends.py` | 16 | `pdf_backend::tests`; Playwright/WeasyPrint stubs are N/A | Partial |
-| `test_pdf_debug.py` | 13 | `pdf_backend::tests` (debug directory, size, artifacts) | Partial |
+| `test_pdf_debug.py` | 13 | `pdf_backend::tests` (debug directory, size, artifacts, failure cleanup) | Covered |
 | `test_pdf_e2e.py` | 8 | ignored `pdf_backend` e2e tests, `api_aliases` PDF tests | Covered |
 | `test_pdf_optional.py` | 3 | Cargo feature gating replaces optional imports | N/A |
 | `test_pdf_options.py` | 6 | `pdf_backend::tests`, `service::tests` | Covered |
@@ -65,20 +65,19 @@ tracked for later work.
 2. **Python logger filter** - Python installs a logging filter that encodes
    values. Rust exposes the safe `log_value` helper, leaving logger installation
    to the application; the filter integration is N/A by design.
-3. **PDF debug failure cleanup** - Rust covers directory validation, size
-   limits, artifacts and profile cleanup. Some Python failure-path tests
-   (context-close failure, trace-stop failure) are not ported one-to-one.
-4. **Pandas / arbitrary DB-API** - Python-only. Rust provides `from_rows`,
+3. **Pandas / arbitrary DB-API** - Python-only. Rust provides `from_rows`,
    Arrow, Polars, DuckDB and SQLite adapters instead.
-5. **API reference test** - Python checks a Markdown API reference; Rust uses
+4. **API reference test** - Python checks a Markdown API reference; Rust uses
    rustdoc and docs.rs, verified with `cargo doc -D warnings`.
-6. **PDF e2e platform** - The real Chrome e2e suite runs on Linux. Windows and
+5. **PDF e2e platform** - The real Chrome e2e suite runs on Linux. Windows and
    macOS CI currently test the `cli` feature only; broader PDF platform coverage
    is a separate roadmap item.
 
-The crosstab HTML/CSV/XLSX path and the CLI PDF flag forwarding
-(`--header-template`, `--footer-template`, `--allowed-hosts`, `--debug-dir`) now
-have dedicated integration tests.
+The crosstab HTML/CSV/XLSX path, the CLI PDF flag forwarding
+(`--header-template`, `--footer-template`, `--allowed-hosts`, `--debug-dir`) and
+the debug-artifact cleanup on render failure now have dedicated integration
+tests. If trace finalization fails after a successful PDF, the PDF is still
+returned and the failure is logged.
 
 ## How to maintain this matrix
 

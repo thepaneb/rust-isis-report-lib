@@ -340,14 +340,14 @@ impl DebugTrace {
         }
         write_debug_html(directory, html)?;
 
-        let mut data_stream = browser
-            .event_listener::<EventDataCollected>()
-            .await
-            .map_err(|error| PdfError::Message(format!("Cannot listen for trace data: {error}")))?;
-        let mut complete_stream = browser
-            .event_listener::<EventTracingComplete>()
-            .await
-            .map_err(|error| PdfError::Message(format!("Cannot listen for trace completion: {error}")))?;
+        let mut data_stream = browser.event_listener::<EventDataCollected>().await.map_err(|error| {
+            cleanup_debug_artifacts(directory);
+            PdfError::Message(format!("Cannot listen for trace data: {error}"))
+        })?;
+        let mut complete_stream = browser.event_listener::<EventTracingComplete>().await.map_err(|error| {
+            cleanup_debug_artifacts(directory);
+            PdfError::Message(format!("Cannot listen for trace completion: {error}"))
+        })?;
         let events = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&events);
         let data_task = tokio::spawn(async move {
@@ -382,6 +382,7 @@ impl DebugTrace {
         if let Err(error) = browser.execute(start).await {
             data_task.abort();
             complete_task.abort();
+            cleanup_debug_artifacts(directory);
             return Err(PdfError::Message(format!("Cannot start the CDP trace: {error}")));
         }
 
@@ -820,9 +821,14 @@ async fn render_with_browser(
     let result = render_page(browser, html, options, allowed_hosts).await;
     if let Some(trace) = trace {
         if result.is_ok() {
-            trace.finish(browser).await?;
+            if let Err(error) = trace.finish(browser).await {
+                log::warn!("Cannot finish the PDF debug trace: {error}");
+            }
         } else {
             trace.abort(browser).await;
+            if let Some(directory) = options.debug_dir.as_deref() {
+                cleanup_debug_artifacts(directory);
+            }
         }
     }
     result
@@ -1011,6 +1017,12 @@ pub fn is_host_allowed(url: &str, allowed_hosts: Option<&[String]>) -> bool {
         && allowed_hosts
             .iter()
             .any(|allowed| allowed.trim().trim_end_matches('.').eq_ignore_ascii_case(host))
+}
+
+fn cleanup_debug_artifacts(directory: &Path) {
+    for name in ["report.html", "report.png", "trace.json"] {
+        let _ = std::fs::remove_file(directory.join(name));
+    }
 }
 
 fn write_debug_html(directory: &std::path::Path, html: &str) -> Result<(), PdfError> {
@@ -1248,6 +1260,20 @@ mod tests {
 
         write_debug_html(directory.path(), "<html>ok</html>").unwrap();
         assert!(directory.path().join("report.html").exists());
+    }
+
+    #[test]
+    fn debug_cleanup_removes_only_known_artifacts() {
+        let directory = tempfile::tempdir().unwrap();
+        for name in ["report.html", "report.png", "trace.json"] {
+            std::fs::write(directory.path().join(name), b"x").unwrap();
+        }
+        std::fs::write(directory.path().join("keep.txt"), b"keep").unwrap();
+        cleanup_debug_artifacts(directory.path());
+        for name in ["report.html", "report.png", "trace.json"] {
+            assert!(!directory.path().join(name).exists(), "{name} was not removed");
+        }
+        assert!(directory.path().join("keep.txt").exists());
     }
 
     #[test]
@@ -1565,6 +1591,25 @@ mod tests {
         assert!(png.starts_with(b"\x89PNG"));
         let trace = std::fs::read_to_string(directory.path().join("trace.json")).unwrap();
         assert!(trace.trim_start().starts_with('['));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a local Chromium/Chrome installation"]
+    async fn debug_dir_is_cleaned_after_render_failure() {
+        let _cleanup = PoolCleanup;
+        let directory = tempfile::tempdir().unwrap();
+        let options = PdfOptions {
+            debug_dir: Some(directory.path().to_path_buf()),
+            timeout_ms: Some(1),
+            ..PdfOptions::default()
+        };
+        let error = render_html_to_pdf("<html><body><p>failure</p></body></html>", &options)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("timed out"), "{error}");
+        for name in ["report.html", "report.png", "trace.json"] {
+            assert!(!directory.path().join(name).exists(), "{name} was not cleaned up");
+        }
     }
 
     #[tokio::test]
