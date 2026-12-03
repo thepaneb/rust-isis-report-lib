@@ -736,3 +736,82 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod extra_tests {
+    use super::*;
+
+    #[test]
+    fn payload_helpers_cover_formats_and_errors() {
+        let directory = tempfile::tempdir().unwrap();
+        let json = directory.path().join("in.json");
+        std::fs::write(&json, r#"[{"a": 1}]"#).unwrap();
+        let payload = load_payload(&json, "json", ',').unwrap();
+        assert_eq!(payload.get("data").and_then(Value::as_array).map(Vec::len), Some(1));
+        std::fs::write(&json, r#"{"meta": {"title": "T"}, "data": []}"#).unwrap();
+        assert!(load_payload(&json, "json", ',').unwrap().get("meta").is_some());
+        std::fs::write(&json, "42").unwrap();
+        assert!(load_payload(&json, "json", ',').is_err());
+        std::fs::write(&json, "{").unwrap();
+        assert!(load_payload(&json, "json", ',').is_err());
+        assert!(load_payload(&directory.path().join("missing.json"), "json", ',').is_err());
+
+        let csv = directory.path().join("in.csv");
+        std::fs::write(&csv, "a,b\n1,2\n").unwrap();
+        assert!(load_payload(&csv, "csv", ',').unwrap().get("data").is_some());
+        let toon = directory.path().join("in.toon");
+        std::fs::write(&toon, "meta:\n  title: T\ndata[1]:\n  - a: 1").unwrap();
+        assert!(load_payload(&toon, "toon", ',').unwrap().get("meta").is_some());
+        assert!(load_payload(&json, "unknown", ',').is_err());
+    }
+
+    #[test]
+    fn locale_limits_and_delimiters() {
+        let mut payload = Value::from_json(serde_json::json!({"meta": {"title": "T"}, "data": []}));
+        apply_locale(&mut payload, Some("en-US"));
+        assert_eq!(
+            payload.get("meta").and_then(|meta| meta.get("locale")).and_then(Value::as_str),
+            Some("en-US")
+        );
+        apply_locale(&mut payload, None);
+
+        assert_eq!(limits_from_args(false, None, None).unwrap(), None);
+        let limits = limits_from_args(false, Some(2), Some(3)).unwrap().unwrap();
+        assert_eq!(limits.max_rows, Some(2));
+        assert_eq!(limits.max_bytes, Some(3));
+        assert!(limits_from_args(true, Some(1), None).is_err());
+
+        assert_eq!(first_delimiter(",").unwrap(), ',');
+        assert!(first_delimiter("").is_err());
+        assert!(first_delimiter(";;").is_err());
+    }
+
+    #[test]
+    fn output_format_detection_and_read_text() {
+        let directory = tempfile::tempdir().unwrap();
+        let text = directory.path().join("x.txt");
+        std::fs::write(&text, "hello").unwrap();
+        assert_eq!(read_text(&text, "File").unwrap(), "hello");
+        assert!(read_text(&directory.path().join("missing"), "File").is_err());
+
+        for (explicit, expected) in [
+            (OutputFormat::Pdf, "pdf"),
+            (OutputFormat::Xlsx, "xlsx"),
+            (OutputFormat::Csv, "csv"),
+            (OutputFormat::Html, "html"),
+            (OutputFormat::Text, "text"),
+        ] {
+            assert_eq!(detect_output_format(&explicit, None, "html").unwrap(), expected);
+        }
+        assert_eq!(
+            detect_output_format(&OutputFormat::Auto, Some(Path::new("x.htm")), "html").unwrap(),
+            "html"
+        );
+        assert_eq!(
+            detect_output_format(&OutputFormat::Auto, Some(Path::new("x.txt")), "html").unwrap(),
+            "text"
+        );
+        assert_eq!(detect_output_format(&OutputFormat::Auto, None, "csv").unwrap(), "csv");
+        assert!(detect_output_format(&OutputFormat::Auto, Some(Path::new("x.bin")), "html").is_err());
+    }
+}
