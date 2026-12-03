@@ -43,6 +43,6 @@ network isolation must work per render.
   independent workers and profiles.
 - The pool is process-local; each process gets isolated profiles.
 - Long-lived servers should call `shutdown_pdf_pool()` on shutdown.
-- Real PDF tests require Chrome and are ignored by default; CI runs them in a
-  dedicated Linux job.
+- Real PDF tests require Chrome and are ignored by default; CI runs the full
+  suite on Linux, Windows and macOS.
 

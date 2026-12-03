@@ -4,9 +4,8 @@
 
 - [ ] Working tree is clean and `master` is up to date with `origin`.
 - [ ] CI is green on all jobs: fmt, clippy, semver checks, fuzz target
-      compilation, Linux/Windows/macOS tests (with Chrome PDF smoke on
-      Windows/macOS), MSRV, cargo-deny, Chromium PDF e2e, performance budgets and
-      the 85% coverage gate.
+      compilation, Linux/Windows/macOS tests (with full Chrome PDF e2e on all
+      three), MSRV, cargo-deny, performance budgets and the 85% coverage gate.
 - [ ] `cargo test --workspace --all-features` passes locally.
 - [ ] `cargo clippy --workspace --all-features --all-targets -- -D warnings`
       passes.

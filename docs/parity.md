@@ -64,9 +64,6 @@ tracked for later work.
    Arrow, Polars, DuckDB and SQLite adapters instead.
 3. **API reference test** - Python checks a Markdown API reference; Rust uses
    rustdoc and docs.rs, verified with `cargo doc -D warnings`.
-4. **PDF platform coverage** - The full Chrome e2e suite runs on Linux. Windows
-   and macOS now run a basic Chrome PDF smoke test plus the `cli` suite; broader
-   platform-specific PDF coverage remains a separate roadmap item.
 
 The crosstab HTML/CSV/XLSX path, the CLI PDF flag forwarding
 (`--header-template`, `--footer-template`, `--allowed-hosts`, `--debug-dir`) and
@@ -74,7 +71,8 @@ the debug-artifact cleanup on render failure now have dedicated integration
 tests. If trace finalization fails after a successful PDF, the PDF is still
 returned and the failure is logged. The 13-locale formatting matrix now matches
 Babel, including the 4-digit grouping in `pt-PT`/`es-ES` that CLDR leaves
-ungrouped by default.
+ungrouped by default. The Chromium PDF e2e suite runs on Linux, Windows and
+macOS.
 
 ## How to maintain this matrix
 
