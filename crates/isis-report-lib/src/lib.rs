@@ -69,7 +69,8 @@ pub use payload::{
 };
 #[cfg(feature = "pdf")]
 pub use pdf_backend::{
-    default_footer, is_host_allowed, shutdown_pdf_pool, validate_allowed_hosts, Margins, PageFormat, PdfBackend, PdfError, PdfOptions,
+    default_footer, is_host_allowed, pdf_pool_stats, shutdown_pdf_pool, validate_allowed_hosts, Margins, PageFormat, PdfBackend, PdfError,
+    PdfOptions, PdfPoolStats,
 };
 pub use rendering::{render_report_html, resolve_css_vars};
 pub use service::{prepare_report, PreparedReport, ReportService, TabularReportService};

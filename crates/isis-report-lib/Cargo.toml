@@ -21,6 +21,11 @@ name = "isis-report"
 path = "src/bin/isis-report.rs"
 required-features = ["cli"]
 
+[[example]]
+name = "pdf_throughput"
+path = "examples/pdf_throughput.rs"
+required-features = ["pdf"]
+
 [features]
 default = ["schema"]
 pdf = ["dep:chromiumoxide", "dep:url", "dep:tokio", "dep:futures"]

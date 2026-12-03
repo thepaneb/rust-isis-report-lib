@@ -420,8 +420,12 @@ impl DebugTrace {
     }
 }
 
-const MAX_POOL_WORKERS: usize = 4;
+const DEFAULT_MAX_POOL_WORKERS: usize = 4;
+const MAX_POOL_WORKERS: usize = 8;
+const DEFAULT_IDLE_SECS: u64 = 300;
 static BROWSER_LAUNCHES: AtomicUsize = AtomicUsize::new(0);
+static PDF_RENDERS: AtomicUsize = AtomicUsize::new(0);
+static PDF_IDLE_CLOSES: AtomicUsize = AtomicUsize::new(0);
 static PDF_POOL: LazyLock<Mutex<Option<Arc<PdfPool>>>> = LazyLock::new(|| Mutex::new(None));
 
 struct PoolJob {
@@ -446,15 +450,51 @@ struct PdfPool {
     workers: Vec<WorkerHandle>,
 }
 
+/// Process-wide PDF pool metrics.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PdfPoolStats {
+    /// Number of live worker threads (0 when the pool is not started).
+    pub workers: usize,
+    /// Workers currently rendering or queued.
+    pub active_workers: usize,
+    /// Render jobs accepted but not yet completed.
+    pub in_flight: usize,
+    /// Chromium launches since process start.
+    pub browser_launches: usize,
+    /// Completed render jobs since process start.
+    pub renders: usize,
+    /// Browser closes triggered by the idle timeout.
+    pub idle_closes: usize,
+}
+
+fn pool_worker_count() -> usize {
+    std::env::var("ISIS_REPORT_PDF_WORKERS")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|value| *value > 0)
+        .unwrap_or_else(|| {
+            std::thread::available_parallelism()
+                .map(|value| value.get())
+                .unwrap_or(1)
+                .clamp(1, DEFAULT_MAX_POOL_WORKERS)
+        })
+        .min(MAX_POOL_WORKERS)
+}
+
+fn pool_idle_timeout() -> Option<Duration> {
+    let seconds = std::env::var("ISIS_REPORT_PDF_IDLE_SECS")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(DEFAULT_IDLE_SECS);
+    (seconds > 0).then(|| Duration::from_secs(seconds))
+}
+
 impl PdfPool {
     fn new() -> Result<Self, PdfError> {
-        let count = std::thread::available_parallelism()
-            .map(|value| value.get())
-            .unwrap_or(1)
-            .clamp(1, MAX_POOL_WORKERS);
+        let count = pool_worker_count();
         let mut workers = Vec::with_capacity(count);
         for index in 0..count {
-            workers.push(spawn_worker(index)?);
+            workers.push(spawn_worker(index, pool_idle_timeout())?);
         }
         Ok(Self { workers })
     }
@@ -488,7 +528,7 @@ impl Drop for PdfPool {
     }
 }
 
-fn spawn_worker(index: usize) -> Result<WorkerHandle, PdfError> {
+fn spawn_worker(index: usize, idle: Option<Duration>) -> Result<WorkerHandle, PdfError> {
     let (sender, mut receiver) = mpsc::unbounded_channel::<PoolMessage>();
     let in_flight = Arc::new(AtomicUsize::new(0));
     let thread = std::thread::Builder::new()
@@ -503,9 +543,25 @@ fn spawn_worker(index: usize) -> Result<WorkerHandle, PdfError> {
             };
             runtime.block_on(async move {
                 let mut state = WorkerState::default();
-                while let Some(message) = receiver.recv().await {
+                loop {
+                    let message = match idle {
+                        Some(idle) => match tokio::time::timeout(idle, receiver.recv()).await {
+                            Ok(Some(message)) => message,
+                            Ok(None) => break,
+                            Err(_) => {
+                                PDF_IDLE_CLOSES.fetch_add(1, Ordering::Relaxed);
+                                state.reset().await;
+                                continue;
+                            }
+                        },
+                        None => match receiver.recv().await {
+                            Some(message) => message,
+                            None => break,
+                        },
+                    };
                     match message {
                         PoolMessage::Render(job) => {
+                            PDF_RENDERS.fetch_add(1, Ordering::Relaxed);
                             let job = *job;
                             let result = state.render(&job.html, &job.options, job.allowed_hosts.as_deref()).await;
                             let _ = job.reply.send(result);
@@ -663,6 +719,31 @@ pub fn shutdown_pdf_pool() {
     let pool = PDF_POOL.lock().ok().and_then(|mut guard| guard.take());
     if let Some(pool) = pool {
         pool.shutdown();
+    }
+}
+
+/// Process-wide PDF pool metrics.
+pub fn pdf_pool_stats() -> PdfPoolStats {
+    let pool = PDF_POOL.lock().ok().and_then(|guard| guard.as_ref().cloned());
+    let (workers, active_workers, in_flight) = match pool.as_ref() {
+        Some(pool) => {
+            let in_flight = pool.workers.iter().map(|worker| worker.in_flight.load(Ordering::Relaxed)).sum();
+            let active_workers = pool
+                .workers
+                .iter()
+                .filter(|worker| worker.in_flight.load(Ordering::Relaxed) > 0)
+                .count();
+            (pool.workers.len(), active_workers, in_flight)
+        }
+        None => (0, 0, 0),
+    };
+    PdfPoolStats {
+        workers,
+        active_workers,
+        in_flight,
+        browser_launches: BROWSER_LAUNCHES.load(Ordering::Relaxed),
+        renders: PDF_RENDERS.load(Ordering::Relaxed),
+        idle_closes: PDF_IDLE_CLOSES.load(Ordering::Relaxed),
     }
 }
 
@@ -1062,6 +1143,28 @@ mod tests {
         }
     }
 
+    struct EnvGuard {
+        key: &'static str,
+        previous: Option<std::ffi::OsString>,
+    }
+
+    impl EnvGuard {
+        fn set(key: &'static str, value: &str) -> Self {
+            let previous = std::env::var_os(key);
+            std::env::set_var(key, value);
+            Self { key, previous }
+        }
+    }
+
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            match self.previous.take() {
+                Some(value) => std::env::set_var(self.key, value),
+                None => std::env::remove_var(self.key),
+            }
+        }
+    }
+
     #[test]
     fn css_lengths() {
         assert!((css_inches(".15in").unwrap() - 0.15).abs() < 1e-9);
@@ -1126,6 +1229,10 @@ mod tests {
     #[test]
     fn shutdown_without_pool_is_noop() {
         shutdown_pdf_pool();
+        let stats = pdf_pool_stats();
+        assert_eq!(stats.workers, 0);
+        assert_eq!(stats.active_workers, 0);
+        assert_eq!(stats.in_flight, 0);
     }
 
     #[tokio::test]
@@ -1143,7 +1250,12 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(BROWSER_LAUNCHES.load(Ordering::SeqCst), launches);
+        let stats = pdf_pool_stats();
+        assert!(stats.workers >= 1, "{stats:?}");
+        assert!(stats.renders >= 2, "{stats:?}");
+        assert_eq!(stats.in_flight, 0, "{stats:?}");
         shutdown_pdf_pool();
+        assert_eq!(pdf_pool_stats().workers, 0);
     }
 
     #[tokio::test]
@@ -1170,6 +1282,25 @@ mod tests {
         let pdfs = crate::api::generate_many(&payloads, 2, None).unwrap();
         assert_eq!(pdfs.len(), 2);
         assert!(pdfs.iter().all(|pdf| pdf.starts_with(b"%PDF-")));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a local Chromium/Chrome installation"]
+    async fn pool_closes_idle_browsers() {
+        let _cleanup = PoolCleanup;
+        shutdown_pdf_pool();
+        let _idle = EnvGuard::set("ISIS_REPORT_PDF_IDLE_SECS", "1");
+        let options = PdfOptions::default();
+        render_html_to_pdf("<html><body><p>idle</p></body></html>", &options).await.unwrap();
+        let launches = pdf_pool_stats().browser_launches;
+        tokio::time::sleep(Duration::from_millis(1600)).await;
+        let stats = pdf_pool_stats();
+        assert!(stats.idle_closes >= 1, "{stats:?}");
+        assert_eq!(stats.in_flight, 0);
+        render_html_to_pdf("<html><body><p>after idle</p></body></html>", &options)
+            .await
+            .unwrap();
+        assert!(pdf_pool_stats().browser_launches > launches, "{:?}", pdf_pool_stats());
     }
 
     #[test]

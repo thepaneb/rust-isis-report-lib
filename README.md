@@ -70,7 +70,11 @@ process-wide pool of Chromium workers (one browser per worker), so consecutive
 reports avoid a launch. Pages run with JavaScript disabled, service workers
 bypassed and outbound HTTP(S) blocked unless `allowed_hosts` is set. Call
 `isis_report_lib::shutdown_pdf_pool()` to close the workers in a long-lived
-process; the CLI does this automatically.
+process; the CLI does this automatically. `ISIS_REPORT_PDF_WORKERS` (1-8)
+controls the pool size and `ISIS_REPORT_PDF_IDLE_SECS` (default 300, 0 disables)
+closes idle browsers. `pdf_pool_stats()` reports workers, in-flight jobs,
+browser launches, renders and idle closes. Run the `pdf_throughput` example to
+compare cold and warm renders.
 
 `debug_dir` writes `report.html`, a full-page `report.png` and a real Chrome
 Trace Format dump (`trace.json`) from CDP. It may contain report data; protect or
