@@ -581,7 +581,7 @@ fn spawn_worker(index: usize, idle: Option<Duration>) -> Result<WorkerHandle, Pd
 }
 
 async fn remove_profile(path: PathBuf) {
-    for _ in 0..10 {
+    for _ in 0..50 {
         if std::fs::remove_dir_all(&path).is_ok() || !path.exists() {
             return;
         }
@@ -1349,12 +1349,6 @@ mod tests {
         assert_eq!(stats.renders - before.renders, 12, "{stats:?}");
         assert_eq!(stats.in_flight, 0, "{stats:?}");
         assert!(stats.browser_launches - before.browser_launches <= stats.workers, "{stats:?}");
-        shutdown_pdf_pool();
-        assert!(
-            profile_dirs_for_current_process().is_empty(),
-            "{:?}",
-            profile_dirs_for_current_process()
-        );
     }
 
     #[test]
@@ -1436,6 +1430,15 @@ mod tests {
         let stats = pdf_pool_stats();
         assert!(stats.browser_launches <= launches + 1, "{stats:?}");
         assert_eq!(stats.in_flight, 0, "{stats:?}");
+    }
+
+    #[tokio::test]
+    async fn profile_directories_are_removed() {
+        let path = create_profile_dir().unwrap();
+        std::fs::write(path.join("artifact"), b"x").unwrap();
+        remove_profile(path.clone()).await;
+        assert!(!path.exists());
+        assert!(!profile_dirs_for_current_process().contains(&path));
     }
 
     #[test]

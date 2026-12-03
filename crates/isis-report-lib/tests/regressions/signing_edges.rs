@@ -1,7 +1,9 @@
 //! Signature edge cases ported from the Python signing tests.
 
 use indexmap::IndexMap;
-use isis_report_lib::{generate_hmac_key, sign_pdf, verify_pdf, verify_pdf_with_key, KeyMaterial, SignatureAlg, HMAC_MIN_KEY_BYTES};
+#[cfg(feature = "sign")]
+use isis_report_lib::verify_pdf_with_key;
+use isis_report_lib::{generate_hmac_key, sign_pdf, verify_pdf, KeyMaterial, SignatureAlg, HMAC_MIN_KEY_BYTES};
 
 const PDF: &[u8] = b"%PDF-1.4\ntrailer\n%%EOF\n";
 
