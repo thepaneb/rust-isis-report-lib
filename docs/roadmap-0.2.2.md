@@ -35,16 +35,16 @@ or a system library (not present).
 - [x] Point the CI docs step at the same feature set.
 - [x] Add `docs/feature-gated-inputs.md` with signatures and examples.
 - [x] Link the guide from `lib.rs`, README and the migration guide.
-- [ ] Bump to `0.2.2`, update the CHANGELOG and publish via OIDC.
-- [ ] Verify the docs.rs `0.2.2` build and links.
+- [x] Bump to `0.2.2`, update the CHANGELOG and publish via OIDC.
+- [x] Verify the docs.rs `0.2.2` build and links.
 
 ## Acceptance criteria
 
-- [ ] docs.rs `0.2.2` builds successfully with the known-good feature set.
-- [ ] The crate docs link to the manual feature-gated input guide.
-- [ ] `from_polars` and `from_duckdb*` have documented signatures/examples.
-- [ ] No public API changes; semver checks pass against `0.2.1`.
-- [ ] CI is green and `0.2.2` is published with the SBOM.
+- [x] docs.rs `0.2.2` builds successfully with the known-good feature set.
+- [x] The crate docs link to the manual feature-gated input guide.
+- [x] `from_polars` and `from_duckdb*` have documented signatures/examples.
+- [x] No public API changes; semver checks pass against `0.2.1`.
+- [x] CI is green and `0.2.2` is published with the SBOM.
 
 ## Risks
 

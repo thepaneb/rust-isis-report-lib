@@ -1,11 +1,11 @@
 # Roadmap
 
-Updated after the `0.2.0` release.
+Updated after the `0.2.2` release.
 
 ## Current state
 
-- `isis-report-lib 0.2.0` is published on crates.io and docs.rs.
-- GitHub release `v0.2.0` includes the CycloneDX SBOM.
+- `isis-report-lib 0.2.2` is published on crates.io and docs.rs.
+- GitHub release `v0.2.2` includes the CycloneDX SBOM.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
@@ -21,16 +21,13 @@ Updated after the `0.2.0` release.
 
 ## Now
 
-- `0.2.0` shipped with the typed `Report` builder and options, zero missing-doc
-  warnings, doctests for the builder/service/inputs, no deprecations, green
-  semver checks and 92.28% line coverage.
-- Keep CI green and monitor the `0.2.0` release on crates.io/docs.rs.
+- `0.2.2` restored the docs.rs build and documents the Polars/DuckDB adapters in
+  the feature-gated input guide; `0.2.0` added the typed `Report` builder and
+  options, zero missing-doc warnings, doctests and 92.28% line coverage.
+- Keep CI green and monitor the `0.2.2` release on crates.io/docs.rs.
 
 ## Next
 
-- [0.2.2 plan: fix docs.rs and document feature-gated inputs](roadmap-0.2.2.md)
-  - restore the known-good docs.rs feature set and publish the manual Polars/
-  DuckDB guide.
 - Plan `0.3.0` (streaming I/O, corporate PDF, WASM or CLI automation).
 - Keep `pdf_backend` and `signing` above 90% while the APIs evolve.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
@@ -61,7 +58,7 @@ Updated after the `0.2.0` release.
 - [Release checklist](release.md)
 - [0.2.0 plan (shipped)](roadmap-0.2.md)
 - [0.2.1 docs.rs attempt](roadmap-0.2.1.md)
-- [0.2.2 docs.rs fix](roadmap-0.2.2.md)
+- [0.2.2 docs.rs fix (shipped)](roadmap-0.2.2.md)
 - [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)
