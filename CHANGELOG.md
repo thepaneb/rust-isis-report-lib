@@ -10,19 +10,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- Reader-based input adapters: `from_json_reader`, `from_jsonl_reader`,
-  `from_toon_reader` and `from_csv_reader_with_options`.
-- `ReadOptions` with early `max_rows`/`max_bytes` checks while CSV, JSONL,
-  JSON and TOON inputs are consumed.
-- Writer-based exports: `write_csv`, `write_workbook`, `Report::write_csv`,
-  `Report::write_text` and `Report::write_xlsx`. The existing `render_csv`,
-  `export_csv`, `export_text` and `export_xlsx` APIs keep their signatures and
-  delegate to the new writers.
-- CLI streaming: `--input -` reads stdin (with an explicit `--input-format`) and
-  `--output -` writes CSV, text or HTML to stdout. PDF/XLSX still require a file
-  path.
-- A 100k-row Criterion benchmark (`large`) for JSONL/CSV readers and
-  CSV/text/XLSX writers, plus 100k-row CSV/XLSX budgets in `perf_check`.
+- Incremental I/O for large reports: reader-based JSON/JSONL/TOON/CSV inputs,
+  writer-based CSV/text/XLSX exports, and early `max_rows`/`max_bytes` limits.
+- CLI streaming: `--input -` reads stdin and `--output -` writes CSV, text or
+  HTML to stdout; PDF/XLSX still require a file path.
+- 100k-row benchmarks and CI performance budgets for readers and CSV/XLSX
+  writers.
+
+### Changed
+
+- No breaking API changes; this is an additive minor release. Existing exports
+  and reader functions keep their signatures.
 
 ### Fixed
 
