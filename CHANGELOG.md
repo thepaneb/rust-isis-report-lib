@@ -16,6 +16,9 @@ All notable changes to this project are documented here. The format follows
   `Report::write_text` and `Report::write_xlsx`. The existing `render_csv`,
   `export_csv`, `export_text` and `export_xlsx` APIs keep their signatures and
   delegate to the new writers.
+- CLI streaming: `--input -` reads stdin (with an explicit `--input-format`) and
+  `--output -` writes CSV, text or HTML to stdout. PDF/XLSX still require a file
+  path.
 
 ### Fixed
 

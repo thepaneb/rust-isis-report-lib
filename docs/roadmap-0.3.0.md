@@ -62,7 +62,8 @@ points stay and delegate to the new code paths.
 - [x] M2 writers: `write_csv`, `write_workbook`, `Report::write_csv`,
   `write_text` and `write_xlsx`; old APIs delegate and outputs are
   byte-identical.
-- [ ] M3 CLI stdin/stdout.
+- [x] M3 CLI stdin/stdout: `--input -`/`--output -` for CSV, text and HTML;
+  PDF/XLSX reject stdout before rendering.
 - [ ] M4 scale benchmarks and release.
 
 ## CLI
@@ -118,7 +119,7 @@ cat rows.csv   | isis-report generate - --input-format csv --format text -o -
 - [x] Limits abort large inputs before the full payload is materialized.
 - [x] `Report::write_csv`, `write_text` and `write_xlsx` produce byte-identical
   output to the existing `String`/`Vec<u8>` APIs.
-- [ ] CLI supports `-` for stdin/stdout on CSV, text and HTML; PDF/XLSX reject
+- [x] CLI supports `-` for stdin/stdout on CSV, text and HTML; PDF/XLSX reject
   stdout with a clear error.
 - [ ] 100k-row benchmarks run in CI within the budget.
 - [ ] Coverage stays above 90%, docs have zero warnings and semver checks pass.

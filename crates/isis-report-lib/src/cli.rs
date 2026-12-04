@@ -1,18 +1,19 @@
 //! Command-line interface: `isis-report generate|render|schema|keygen|sign|verify`.
 
-use std::io::Write;
+use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand, ValueEnum};
-use indexmap::IndexMap;
 
 use crate::api::{generate_csv, generate_xlsx, render_html, render_text};
 use crate::error::{Error, Result};
-use crate::inputs::{from_csv, from_jsonl, payload_schema};
+use crate::inputs::{
+    from_csv_reader_with_options, from_json_reader_with_options, from_jsonl_reader_with_options, from_toon_reader_with_options,
+    payload_schema, ReadOptions,
+};
 use crate::payload::{Limits, DEFAULT_MAX_BYTES, DEFAULT_MAX_ROWS};
 use crate::service::ReportService;
 use crate::signing::{generate_ed25519_keypair, generate_hmac_key, sign_pdf, verify_pdf, KeyMaterial, SignatureAlg};
-use crate::toon::parse_toon;
 use crate::value::Value;
 
 #[cfg(feature = "pdf")]
@@ -255,6 +256,11 @@ pub struct RenderArgs {
 }
 
 fn detect_input_format(path: &Path, explicit: &InputFormat) -> Result<&'static str> {
+    if path == Path::new("-") && matches!(explicit, InputFormat::Auto) {
+        return Err(Error::option(
+            "stdin requires an explicit --input-format (json, jsonl, toon or csv)",
+        ));
+    }
     match explicit {
         InputFormat::Auto => match path
             .extension()
@@ -282,30 +288,29 @@ fn read_text(path: &Path, label: &str) -> Result<String> {
     std::fs::read_to_string(path).map_err(|error| Error::option(format!("Cannot read {label} file {path:?}: {error}")))
 }
 
-fn load_payload(path: &Path, format: &str, delimiter: char) -> Result<Value> {
+fn load_payload_reader<R: Read>(reader: R, format: &str, delimiter: char, limits: Option<Limits>) -> Result<Value> {
+    let options = ReadOptions { limits, delimiter };
     match format {
-        "jsonl" => from_jsonl(path, None, None),
-        "csv" => from_csv(path, None, None, delimiter),
-        "json" => {
-            let text = read_text(path, "Input")?;
-            let loaded: serde_json::Value =
-                serde_json::from_str(&text).map_err(|error| Error::option(format!("Invalid JSON in {path:?}: {error}")))?;
-            if loaded.is_object() {
-                Ok(Value::from_json(loaded))
-            } else if loaded.is_array() {
-                let mut payload = IndexMap::new();
-                payload.insert("data".to_string(), Value::from_json(loaded));
-                Ok(Value::Object(payload))
-            } else {
-                Err(Error::option(format!(
-                    "JSON input must be a list or a payload object, got {}",
-                    loaded.as_str().map(|_| "str").unwrap_or("other")
-                )))
-            }
-        }
-        "toon" => parse_toon(&read_text(path, "Input")?),
+        "jsonl" => from_jsonl_reader_with_options(BufReader::new(reader), None, None, options),
+        "csv" => from_csv_reader_with_options(reader, None, None, options),
+        "json" => from_json_reader_with_options(reader, None, None, options),
+        "toon" => from_toon_reader_with_options(reader, None, None, options),
         other => Err(Error::option(format!("Unknown input format: {other}"))),
     }
+}
+
+fn load_payload_with_limits(path: &Path, format: &str, delimiter: char, limits: Option<Limits>) -> Result<Value> {
+    if path == Path::new("-") {
+        let stdin = std::io::stdin();
+        return load_payload_reader(stdin.lock(), format, delimiter, limits);
+    }
+    let file = std::fs::File::open(path).map_err(|error| Error::option(format!("Input file not found: {:?} ({error})", path)))?;
+    load_payload_reader(file, format, delimiter, limits)
+}
+
+#[cfg(test)]
+fn load_payload(path: &Path, format: &str, delimiter: char) -> Result<Value> {
+    load_payload_with_limits(path, format, delimiter, None)
 }
 
 fn apply_locale(payload: &mut Value, locale: Option<&str>) {
@@ -348,6 +353,9 @@ fn detect_output_format(explicit: &OutputFormat, output: Option<&Path>, default:
         .to_string());
     }
     if let Some(output) = output {
+        if output == Path::new("-") {
+            return Ok(default.to_string());
+        }
         let extension = output
             .extension()
             .and_then(|extension| extension.to_str())
@@ -378,20 +386,50 @@ fn first_delimiter(delimiter: &str) -> Result<char> {
     Ok(ch)
 }
 
+fn is_stdio(path: &Path) -> bool {
+    path == Path::new("-")
+}
+
+fn write_output(path: &Path, bytes: &[u8], format: &str) -> Result<()> {
+    if is_stdio(path) {
+        if matches!(format, "pdf" | "xlsx") {
+            return Err(Error::option(format!(
+                "{format} output requires a file path; '-' is only supported for csv, text and html"
+            )));
+        }
+        let stdout = std::io::stdout();
+        let mut output = stdout.lock();
+        output.write_all(bytes)?;
+        output.flush()?;
+        return Ok(());
+    }
+    std::fs::write(path, bytes)?;
+    Ok(())
+}
+
 fn run_generate(args: GenerateArgs) -> Result<()> {
     let input_format = detect_input_format(&args.input, &args.input_format)?;
     let delimiter = first_delimiter(&args.delimiter)?;
-    let mut payload = load_payload(&args.input, input_format, delimiter)?;
-    apply_locale(&mut payload, args.locale.as_deref());
     let limits = limits_from_args(args.unlimited, args.max_rows, args.max_bytes)?;
+    let mut payload = load_payload_with_limits(&args.input, input_format, delimiter, limits)?;
+    apply_locale(&mut payload, args.locale.as_deref());
     let output_format = detect_output_format(&args.format, args.output.as_deref(), "pdf")?;
     if args.debug_dir.is_some() && output_format != "pdf" {
         return Err(Error::option("--debug-dir only applies to PDF output"));
     }
     let output = args.output.unwrap_or_else(|| {
-        args.input
-            .with_extension(if output_format == "text" { "txt" } else { output_format.as_str() })
+        if is_stdio(&args.input) {
+            PathBuf::from("-")
+        } else {
+            args.input
+                .with_extension(if output_format == "text" { "txt" } else { output_format.as_str() })
+        }
     });
+    if is_stdio(&output) && matches!(output_format.as_str(), "pdf" | "xlsx") {
+        return Err(Error::option(format!(
+            "{output_format} output requires a file path; '-' is only supported for csv, text and html"
+        )));
+    }
     match output_format.as_str() {
         "pdf" => {
             if args.debug_dir.is_some() {
@@ -420,48 +458,48 @@ fn run_generate(args: GenerateArgs) -> Result<()> {
             }
             options.debug_dir = args.debug_dir.clone();
             let bytes = service.generate_pdf_prepared(&prepared, &options)?;
-            std::fs::write(&output, bytes)?;
+            write_output(&output, &bytes, "pdf")?;
         }
         "xlsx" => {
             let bytes = generate_xlsx(&payload, limits)?;
-            std::fs::write(&output, bytes)?;
+            write_output(&output, &bytes, "xlsx")?;
         }
         "csv" => {
             let text = generate_csv(&payload, delimiter, args.bom, limits)?;
-            std::fs::write(&output, text)?;
+            write_output(&output, text.as_bytes(), "csv")?;
         }
         "text" => {
             let text = render_text(&payload, true, limits)?;
-            std::fs::write(&output, text)?;
+            write_output(&output, text.as_bytes(), "text")?;
         }
         "html" => {
             let text = render_html(&payload, args.template_dir.as_deref(), &args.template_name, args.inline_css, limits)?;
-            std::fs::write(&output, text)?;
+            write_output(&output, text.as_bytes(), "html")?;
         }
         other => return Err(Error::option(format!("Unknown output format: {other}"))),
     }
-    println!("{}", output.display());
+    if !is_stdio(&output) {
+        println!("{}", output.display());
+    }
     Ok(())
 }
 
 fn run_render(args: RenderArgs) -> Result<()> {
     let input_format = detect_input_format(&args.input, &args.input_format)?;
     let delimiter = first_delimiter(&args.delimiter)?;
-    let mut payload = load_payload(&args.input, input_format, delimiter)?;
-    apply_locale(&mut payload, args.locale.as_deref());
     let limits = limits_from_args(args.unlimited, args.max_rows, args.max_bytes)?;
+    let mut payload = load_payload_with_limits(&args.input, input_format, delimiter, limits)?;
+    apply_locale(&mut payload, args.locale.as_deref());
     let output_format = detect_output_format(&args.format, args.output.as_deref(), "html")?;
     let result = match output_format.as_str() {
         "text" => render_text(&payload, true, limits)?,
         "html" => render_html(&payload, args.template_dir.as_deref(), &args.template_name, args.inline_css, limits)?,
         other => return Err(Error::option(format!("Unknown render format: {other} (expected html|text)"))),
     };
-    if let Some(output) = args.output {
-        std::fs::write(&output, result)?;
+    let output = args.output.unwrap_or_else(|| PathBuf::from("-"));
+    write_output(&output, result.as_bytes(), &output_format)?;
+    if !is_stdio(&output) {
         println!("{}", output.display());
-    } else {
-        print!("{result}");
-        let _ = std::io::stdout().flush();
     }
     Ok(())
 }
@@ -1277,5 +1315,38 @@ mod extra_tests {
             0
         );
         assert_eq!(&std::fs::read(&output).unwrap()[..2], b"PK");
+    }
+
+    #[test]
+    fn stdio_detection_and_payload_readers() {
+        assert!(detect_input_format(Path::new("-"), &InputFormat::Auto).is_err());
+        assert_eq!(detect_input_format(Path::new("-"), &InputFormat::Jsonl).unwrap(), "jsonl");
+        assert_eq!(
+            detect_output_format(&OutputFormat::Auto, Some(Path::new("-")), "html").unwrap(),
+            "html"
+        );
+
+        let payload = load_payload_reader(std::io::Cursor::new("{\"a\":1}\n"), "jsonl", ',', None).unwrap();
+        assert_eq!(payload.get("data").and_then(Value::as_array).map(Vec::len), Some(1));
+        let payload = load_payload_reader(std::io::Cursor::new("[{\"a\":1}]"), "json", ',', None).unwrap();
+        assert_eq!(payload.get("data").and_then(Value::as_array).map(Vec::len), Some(1));
+        let payload = load_payload_reader(std::io::Cursor::new("a,b\n1,2\n"), "csv", ',', None).unwrap();
+        assert_eq!(payload.get("data").and_then(Value::as_array).map(Vec::len), Some(1));
+        let payload = load_payload_reader(std::io::Cursor::new("data[1]{a}:\n  1"), "toon", ',', None).unwrap();
+        assert_eq!(payload.get("data").and_then(Value::as_array).map(Vec::len), Some(1));
+        assert!(load_payload_reader(std::io::Cursor::new("{}"), "unknown", ',', None).is_err());
+
+        let limits = Limits {
+            max_rows: Some(1),
+            max_bytes: None,
+        };
+        let error = load_payload_reader(std::io::Cursor::new("{\"a\":1}\n{\"a\":2}\n"), "jsonl", ',', Some(limits)).unwrap_err();
+        assert!(error.to_string().contains("max_rows"), "{error}");
+
+        let directory = tempfile::tempdir().unwrap();
+        let output = directory.path().join("out.txt");
+        write_output(&output, b"hello", "text").unwrap();
+        assert_eq!(std::fs::read_to_string(&output).unwrap(), "hello");
+        assert!(write_output(Path::new("-"), b"%PDF", "pdf").is_err());
     }
 }

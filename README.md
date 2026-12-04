@@ -153,11 +153,16 @@ isis-report generate report.json -o report.pdf --locale pt-BR
 isis-report generate report.json -o report.xlsx
 isis-report generate report.json --format csv --bom
 isis-report render report.json --format html -o report.html
+cat rows.jsonl | isis-report generate - --input-format jsonl --format csv -o -
+cat report.json | isis-report render - --input-format json -o -
 isis-report schema
 isis-report keygen --kind hmac -o key.bin
 isis-report sign report.pdf --key-file key.bin -o report.signed.pdf
 isis-report verify report.signed.pdf --key-file key.bin --json
 ```
+
+`-` reads stdin; `-o -` writes stdout for CSV, text and HTML. Stdin requires an
+explicit `--input-format`, and PDF/XLSX output requires a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
 `--allowed-hosts` (repeatable), `--debug-dir`.

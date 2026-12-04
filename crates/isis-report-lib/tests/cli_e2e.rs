@@ -2,7 +2,8 @@
 
 #![cfg(feature = "cli")]
 
-use std::process::Command;
+use std::io::Write;
+use std::process::{Command, Stdio};
 
 fn binary() -> &'static str {
     env!("CARGO_BIN_EXE_isis-report")
@@ -347,4 +348,42 @@ fn binary_warns_about_world_readable_keys_and_can_require_strict_modes() {
         .unwrap();
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("readable by group/others"));
+}
+
+#[test]
+fn binary_streams_stdin_to_stdout_and_rejects_binary_stdout() {
+    let mut child = Command::new(binary())
+        .args(["generate", "-", "--input-format", "jsonl", "--format", "csv", "--output", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"{\"name\":\"A\",\"total\":1}\n{\"name\":\"B\",\"total\":2}\n")
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("A,1"), "{stdout}");
+    assert!(stdout.contains("B,2"), "{stdout}");
+
+    let mut child = Command::new(binary())
+        .args(["generate", "-", "--input-format", "json", "--format", "pdf", "--output", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"[]").unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("requires a file path"),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 }

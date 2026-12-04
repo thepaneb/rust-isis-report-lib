@@ -175,7 +175,12 @@ isis-report schema --output schema.json
 isis-report keygen --kind hmac --output key.bin
 isis-report sign report.pdf --key-file key.bin -o report.signed.pdf
 isis-report verify report.signed.pdf --key-file key.bin --json
+cat rows.jsonl | isis-report generate - --input-format jsonl --format csv -o -
+cat report.json | isis-report render - --input-format json -o -
 ```
+
+`-` reads stdin and `-o -` writes stdout for CSV, text and HTML. Stdin requires
+an explicit `--input-format`; PDF/XLSX require a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
 `--allowed-hosts` (repeatable), `--debug-dir`.
