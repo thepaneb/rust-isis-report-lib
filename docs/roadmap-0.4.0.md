@@ -10,7 +10,8 @@ are embedded. PDF/A is deliberately deferred to a later release.
 
 - [x] M1 metadata model: `author`/`subject`/`keywords` meta keys, `PdfMetadata`
   and `PdfProfile` (PDF/UA + metadata kept additive).
-- [ ] M2 PDF/UA structure.
+- [x] M2 PDF/UA structure: Info/XMP post-processing, catalog entries and
+  accessible HTML semantics.
 - [ ] M3 fonts, validation and CLI.
 - [ ] M4 release.
 
@@ -51,16 +52,39 @@ pub struct PdfProfile {
     pub metadata: Option<PdfMetadata>,
 }
 
+impl PdfProfile {
+    pub fn new() -> Self;
+    pub fn with_pdf_ua(self, pdf_ua: bool) -> Self;
+    pub fn with_metadata(self, metadata: PdfMetadata) -> Self;
+}
+
 impl ReportBuilder {
     pub fn author(self, author: impl Into<String>) -> Self;
     pub fn subject(self, subject: impl Into<String>) -> Self;
     pub fn keywords(self, keywords: impl Into<String>) -> Self;
 }
+
+impl Report {
+    pub fn export_pdf_with_profile(
+        &self,
+        render: &RenderOptions,
+        options: &PdfOptions,
+        profile: &PdfProfile,
+    ) -> Result<Vec<u8>>;
+    pub async fn export_pdf_with_profile_async(
+        &self,
+        render: &RenderOptions,
+        options: &PdfOptions,
+        profile: &PdfProfile,
+    ) -> Result<Vec<u8>>;
+}
 ```
 
 `PdfMetadata` overrides values derived from `meta`; missing fields fall back to
 the payload metadata. `pdf_ua = true` implies tagged output and writes the
-PDF/UA XMP marker, but does not claim certification by itself.
+PDF/UA XMP marker, but does not claim certification by itself. Plain
+`export_pdf`/`generate_pdf` calls resolve a default profile, so payload metadata
+is applied automatically.
 
 ## Milestones
 
@@ -68,7 +92,7 @@ PDF/UA XMP marker, but does not claim certification by itself.
 
 - Add `author`, `subject` and `keywords` to the accepted meta keys and payload
   validation.
-- Add `PdfMetadata` and `PdfOptions { pdf_ua, metadata }` with `Default`.
+- Add `PdfMetadata` and `PdfProfile { pdf_ua, metadata }` with `Default`.
 - Add `ReportBuilder` helpers and `Meta` chainable setters.
 - Tests: schema/validation, defaults, overrides and serialization.
 
@@ -78,11 +102,16 @@ PDF/UA XMP marker, but does not claim certification by itself.
 - Post-process with `lopdf` (promote it from dev-dependency to an optional
   dependency enabled by `pdf`):
   - Set the Info dictionary and XMP metadata.
-  - Set `/Lang`, `/MarkInfo`, `/ViewerPreferences` and `/Metadata`.
+  - Set `/Lang`, `/MarkInfo`, `/ViewerPreferences` and `/Metadata`, preserving
+    existing catalog dictionaries.
   - Add PDF/UA XMP (`pdfuaid:part`) only when `pdf_ua` is enabled.
-- Fix HTML semantics: `<title>`, table `<caption>`, `th scope`, image alt and
-  document `lang`/`dir`.
-- Tests: parse the generated PDF and assert the structure and metadata keys.
+- Fix HTML semantics in PDF/UA mode: `<title>`, table `<caption>`, `th scope`,
+  image alt and document `lang`/`dir`. Default HTML keeps Python-compatible
+  markup.
+- Expose the profile through `Report::export_pdf_with_profile*` and
+  `ReportService::generate_pdf*_with_profile*`.
+- Tests: parse the generated PDF and assert the structure and metadata keys,
+  including a real Chromium render.
 
 ### M3: Fonts, validation and CLI
 
@@ -101,10 +130,10 @@ PDF/UA XMP marker, but does not claim certification by itself.
 
 ## Acceptance criteria
 
-- [ ] PDFs carry title/author/subject/keywords/language and XMP metadata.
-- [ ] `pdf_ua = true` produces tagged output with `/Lang`, `/MarkInfo` and
+- [x] PDFs carry title/author/subject/keywords/language and XMP metadata.
+- [x] `pdf_ua = true` produces tagged output with `/Lang`, `/MarkInfo` and
   `/ViewerPreferences`, and a PDF/UA XMP marker.
-- [ ] Tables have captions and `scope="col"`; images have alt text.
+- [x] PDF/UA tables have captions and `scope="col"`; images have alt text.
 - [ ] Default-template PDFs embed their fonts (`FontFile2`/`FontFile3`).
 - [ ] veraPDF validation is documented and passes when the tool is available.
 - [ ] CLI metadata/PDF-UA flags are covered by e2e tests.

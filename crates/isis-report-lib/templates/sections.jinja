@@ -12,7 +12,7 @@
                 {{render_summary(section.dataset.summary, section.layout.summary, zip, fmt, cellstyle)}}
             {% endif %}
             {% if section.dataset.groups and section.layout.groups %}
-                {{render_group(section.dataset.groups, section.layout.groups, zip, fmt, 0, cellstyle)}}
+                {{render_group(section.dataset.groups, section.layout.groups, zip, fmt, 0, cellstyle, section.title|default(''), accessible)}}
             {% elif section.empty_text %}
                 <p class="empty-table">{{section.empty_text}}</p>
             {% endif %}
@@ -20,7 +20,7 @@
                 {{render_summary(section.dataset.summary, section.layout.summary, zip, fmt, cellstyle)}}
             {% endif %}
         {% elif section.type == "crosstab" %}
-            {{render_crosstab(section.crosstab, zip, fmt, cellstyle)}}
+            {{render_crosstab(section.crosstab, zip, fmt, cellstyle, section.title|default(''), accessible)}}
         {% elif section.type == "text" %}
             {{render_text(section.paragraphs)}}
         {% elif section.type == "kpi" %}

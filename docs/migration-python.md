@@ -124,6 +124,37 @@ let pdf = generate_pdf_with(&payload, &options, None, "tabular.jinja", None)?;
   `allowed_hosts`, `debug_dir`, page ranges/scale/timeout, header/footer
   templates and external resources.
 
+### Document metadata and PDF/UA
+
+Payload metadata maps to the PDF Info dictionary and XMP:
+
+- `meta.title`
+- `meta.author`, falling back to `meta.company`
+- `meta.subject`, falling back to `meta.sub_title`
+- `meta.keywords`
+- `meta.locale` as the document language
+
+Override any field and opt into PDF/UA tagging with `PdfProfile`:
+
+```rust
+use isis_report_lib::{PdfMetadata, PdfProfile};
+
+let profile = PdfProfile::new()
+    .with_pdf_ua(true)
+    .with_metadata(
+        PdfMetadata::new()
+            .with_author("ACME")
+            .with_keywords("finance, quarterly"),
+    );
+let pdf = report.export_pdf_with_profile(&render, &options, &profile)?;
+```
+
+The profile writes `/Lang`, `/MarkInfo`, `/ViewerPreferences`
+(`DisplayDocTitle`), XMP metadata and the `pdfuaid:part` marker, and renders
+the HTML with accessible table captions and `scope="col"` headers. It does not
+claim PDF/UA certification; run veraPDF when the tool is available. Plain
+`render_html` keeps the Python-compatible markup.
+
 ## Inputs
 
 | Python | Rust |

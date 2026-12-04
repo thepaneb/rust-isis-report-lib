@@ -28,6 +28,7 @@ use chromiumoxide::cdp::browser_protocol::tracing::{
 use chromiumoxide::page::ScreenshotParams;
 use chromiumoxide::Page;
 use futures::StreamExt;
+use lopdf::{dictionary, Document, Object, Stream};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
@@ -136,6 +137,7 @@ impl Default for Margins {
 /// Optional metadata overrides for the generated PDF.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct PdfMetadata {
     /// Document title.
     pub title: Option<String>,
@@ -152,6 +154,57 @@ pub struct PdfMetadata {
 }
 
 impl PdfMetadata {
+    /// Create empty metadata.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Set the document title.
+    pub fn with_title(mut self, title: impl Into<String>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// Set the document author.
+    pub fn with_author(mut self, author: impl Into<String>) -> Self {
+        self.author = Some(author.into());
+        self
+    }
+
+    /// Set the document subject.
+    pub fn with_subject(mut self, subject: impl Into<String>) -> Self {
+        self.subject = Some(subject.into());
+        self
+    }
+
+    /// Set the document keywords.
+    pub fn with_keywords(mut self, keywords: impl Into<String>) -> Self {
+        self.keywords = Some(keywords.into());
+        self
+    }
+
+    /// Set the creating application.
+    pub fn with_creator(mut self, creator: impl Into<String>) -> Self {
+        self.creator = Some(creator.into());
+        self
+    }
+
+    /// Set the BCP-47 language tag.
+    pub fn with_language(mut self, language: impl Into<String>) -> Self {
+        self.language = Some(language.into());
+        self
+    }
+
+    /// Return `true` when no metadata fields are set.
+    pub fn is_empty(&self) -> bool {
+        self.title.is_none()
+            && self.author.is_none()
+            && self.subject.is_none()
+            && self.keywords.is_none()
+            && self.creator.is_none()
+            && self.language.is_none()
+    }
+
     /// Derive metadata from the normalized report metadata.
     pub fn from_meta(meta: &Meta) -> Self {
         Self {
@@ -191,9 +244,11 @@ impl PdfMetadata {
 /// PDF metadata/accessibility options kept separate from [`PdfOptions`].
 ///
 /// New fields can be added here without changing the exhaustively
-/// constructible [`PdfOptions`] struct.
+/// constructible [`PdfOptions`] struct. The profile is `#[non_exhaustive]` so
+/// later PDF/A or accessibility switches stay additive as well.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct PdfProfile {
     /// Enable PDF/UA metadata and tagged output.
     pub pdf_ua: bool,
@@ -948,6 +1003,173 @@ pub async fn render_html_to_pdf(html: &str, options: &PdfOptions) -> Result<Vec<
     pool_render(html, options, allowed_hosts).await
 }
 
+/// Render HTML to PDF and apply document metadata/PDF-UA post-processing.
+pub async fn render_html_to_pdf_with_metadata(
+    html: &str,
+    options: &PdfOptions,
+    metadata: &PdfMetadata,
+    pdf_ua: bool,
+) -> Result<Vec<u8>, PdfError> {
+    if pdf_ua && options.backend == PdfBackend::ExternalWeasyPrint {
+        return Err(PdfError::Message(
+            "PDF/UA requires the Chromium backend; WeasyPrint does not emit tagged PDF".to_string(),
+        ));
+    }
+    let tagged = options.tagged || options.outline || pdf_ua;
+    let mut effective = options.clone();
+    if pdf_ua {
+        effective.tagged = true;
+    }
+    let pdf = render_html_to_pdf(html, &effective).await?;
+    apply_pdf_metadata(pdf, metadata, pdf_ua, tagged)
+}
+
+fn pdf_date_now() -> String {
+    chrono::Utc::now().format("D:%Y%m%d%H%M%SZ").to_string()
+}
+
+fn xml_escape(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+fn document_title(metadata: &PdfMetadata) -> &str {
+    metadata.title.as_deref().unwrap_or("Isis Report")
+}
+
+fn xmp_metadata(metadata: &PdfMetadata, pdf_ua: bool) -> String {
+    let now = pdf_date_now();
+    let mut description = String::new();
+    description.push_str(&format!(
+        "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">{}</rdf:li></rdf:Alt></dc:title>",
+        xml_escape(document_title(metadata))
+    ));
+    if let Some(author) = &metadata.author {
+        description.push_str(&format!(
+            "<dc:creator><rdf:Seq><rdf:li>{}</rdf:li></rdf:Seq></dc:creator>",
+            xml_escape(author)
+        ));
+    }
+    if let Some(subject) = &metadata.subject {
+        description.push_str(&format!(
+            "<dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">{}</rdf:li></rdf:Alt></dc:description>",
+            xml_escape(subject)
+        ));
+    }
+    if let Some(language) = &metadata.language {
+        description.push_str(&format!(
+            "<dc:language><rdf:Bag><rdf:li>{}</rdf:li></rdf:Bag></dc:language>",
+            xml_escape(language)
+        ));
+    }
+    if let Some(keywords) = &metadata.keywords {
+        description.push_str(&format!("<pdf:Keywords>{}</pdf:Keywords>", xml_escape(keywords)));
+    }
+    if let Some(creator) = &metadata.creator {
+        description.push_str(&format!("<xmp:CreatorTool>{}</xmp:CreatorTool>", xml_escape(creator)));
+    }
+    let producer = format!("isis-report-lib {}", env!("CARGO_PKG_VERSION"));
+    description.push_str(&format!("<pdf:Producer>{}</pdf:Producer>", xml_escape(&producer)));
+    description.push_str(&format!(
+        "<xmp:CreateDate>{now}</xmp:CreateDate><xmp:ModifyDate>{now}</xmp:ModifyDate><xmp:MetadataDate>{now}</xmp:MetadataDate>"
+    ));
+    if pdf_ua {
+        description.push_str("<pdfuaid:part>1</pdfuaid:part>");
+    }
+    format!(
+        "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n\
+         <x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n\
+         <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n\
+         <rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" \
+         xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" \
+         xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\">{description}</rdf:Description>\n\
+         </rdf:RDF>\n\
+         </x:xmpmeta>\n\
+         <?xpacket end=\"w\"?>"
+    )
+}
+
+fn existing_dictionary(document: &Document, catalog: &lopdf::Dictionary, key: &[u8]) -> lopdf::Dictionary {
+    catalog
+        .get(key)
+        .ok()
+        .and_then(|object| match object {
+            Object::Dictionary(dictionary) => Some(dictionary.clone()),
+            Object::Reference(id) => document.get_object(*id).ok().and_then(|object| object.as_dict().ok()).cloned(),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+fn apply_pdf_metadata(pdf: Vec<u8>, metadata: &PdfMetadata, pdf_ua: bool, tagged: bool) -> Result<Vec<u8>, PdfError> {
+    if metadata.is_empty() && !pdf_ua && !tagged {
+        return Ok(pdf);
+    }
+    let mut document = Document::load_mem(&pdf).map_err(|error| PdfError::Message(format!("Cannot parse the generated PDF: {error}")))?;
+    let current_catalog = document
+        .catalog()
+        .map_err(|error| PdfError::Message(format!("Cannot read the generated PDF catalog: {error}")))?
+        .clone();
+    let mut mark_info = existing_dictionary(&document, &current_catalog, b"MarkInfo");
+    let mut viewer_preferences = existing_dictionary(&document, &current_catalog, b"ViewerPreferences");
+
+    let now = pdf_date_now();
+    let mut info = lopdf::Dictionary::new();
+    info.set("Title", Object::string_literal(document_title(metadata)));
+    if let Some(author) = &metadata.author {
+        info.set("Author", Object::string_literal(author.clone()));
+    }
+    if let Some(subject) = &metadata.subject {
+        info.set("Subject", Object::string_literal(subject.clone()));
+    }
+    if let Some(keywords) = &metadata.keywords {
+        info.set("Keywords", Object::string_literal(keywords.clone()));
+    }
+    if let Some(creator) = &metadata.creator {
+        info.set("Creator", Object::string_literal(creator.clone()));
+    }
+    info.set(
+        "Producer",
+        Object::string_literal(format!("isis-report-lib {}", env!("CARGO_PKG_VERSION"))),
+    );
+    info.set("CreationDate", Object::string_literal(now.clone()));
+    info.set("ModDate", Object::string_literal(now.clone()));
+    let info_id = document.add_object(info);
+
+    let xmp_id = document.add_object(Stream::new(
+        dictionary! {
+            "Type" => "Metadata",
+            "Subtype" => "XML",
+        },
+        xmp_metadata(metadata, pdf_ua).into_bytes(),
+    ));
+
+    let catalog = document
+        .catalog_mut()
+        .map_err(|error| PdfError::Message(format!("Cannot edit the generated PDF catalog: {error}")))?;
+    if let Some(language) = &metadata.language {
+        catalog.set("Lang", Object::string_literal(language.clone()));
+    }
+    if tagged {
+        mark_info.set("Marked", true);
+        catalog.set("MarkInfo", Object::Dictionary(mark_info));
+    }
+    viewer_preferences.set("DisplayDocTitle", true);
+    catalog.set("ViewerPreferences", Object::Dictionary(viewer_preferences));
+    catalog.set("Metadata", Object::Reference(xmp_id));
+
+    document.trailer.set("Info", Object::Reference(info_id));
+    let mut output = Vec::with_capacity(pdf.len() + 1024);
+    document
+        .save_to(&mut output)
+        .map_err(|error| PdfError::Message(format!("Cannot save the PDF metadata: {error}")))?;
+    Ok(output)
+}
+
 async fn render_with_browser(
     browser: &Browser,
     html: &str,
@@ -1505,6 +1727,183 @@ mod tests {
         assert_eq!(resolved.keywords.as_deref(), Some("one,two"));
         assert_eq!(resolved.creator.as_deref(), Some("Custom"));
         assert_eq!(resolved.language.as_deref(), Some("en-US"));
+    }
+
+    fn minimal_pdf() -> Vec<u8> {
+        let mut document = Document::with_version("1.7");
+        let pages_id = document.new_object_id();
+        let page_id = document.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![Object::Integer(0), Object::Integer(0), Object::Integer(200), Object::Integer(200)],
+        });
+        document.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![Object::Reference(page_id)],
+                "Count" => 1,
+            }),
+        );
+        let catalog_id = document.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+        });
+        document.trailer.set("Root", catalog_id);
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+        bytes
+    }
+
+    fn xmp_stream(document: &Document) -> String {
+        let catalog = document.catalog().unwrap();
+        let reference = catalog.get(b"Metadata").unwrap().as_reference().unwrap();
+        let stream = document.get_object(reference).unwrap().as_stream().unwrap();
+        String::from_utf8(stream.content.clone()).unwrap()
+    }
+
+    #[test]
+    fn pdf_metadata_builder_and_serde() {
+        let metadata = PdfMetadata::new()
+            .with_title("T")
+            .with_author("A")
+            .with_subject("S")
+            .with_keywords("one,two")
+            .with_creator("C")
+            .with_language("pt-BR");
+        assert!(!metadata.is_empty());
+        assert!(PdfMetadata::default().is_empty());
+        let json = serde_json::to_string(&metadata).unwrap();
+        let parsed: PdfMetadata = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, metadata);
+        let profile: PdfProfile = serde_json::from_str(r#"{"pdf_ua":true}"#).unwrap();
+        assert!(profile.pdf_ua);
+        assert!(profile.metadata.is_none());
+    }
+
+    #[test]
+    fn writes_pdf_info_xmp_and_ua_catalog_entries() {
+        let metadata = PdfMetadata::new()
+            .with_title("Q4 & <2026>")
+            .with_author("ACME")
+            .with_subject("Results")
+            .with_keywords("finance, q4")
+            .with_creator("isis-report-cli")
+            .with_language("pt-BR");
+        let output = apply_pdf_metadata(minimal_pdf(), &metadata, true, true).unwrap();
+        let document = Document::load_mem(&output).unwrap();
+        let catalog = document.catalog().unwrap();
+        assert_eq!(catalog.get(b"Lang").unwrap().as_str().unwrap(), b"pt-BR");
+        assert!(catalog
+            .get(b"MarkInfo")
+            .unwrap()
+            .as_dict()
+            .unwrap()
+            .get(b"Marked")
+            .unwrap()
+            .as_bool()
+            .unwrap());
+        assert!(catalog
+            .get(b"ViewerPreferences")
+            .unwrap()
+            .as_dict()
+            .unwrap()
+            .get(b"DisplayDocTitle")
+            .unwrap()
+            .as_bool()
+            .unwrap());
+
+        let xmp = xmp_stream(&document);
+        assert!(xmp.contains("<pdfuaid:part>1</pdfuaid:part>"));
+        assert!(xmp.contains("Q4 &amp; &lt;2026&gt;"));
+        assert!(xmp.contains("<dc:language><rdf:Bag><rdf:li>pt-BR</rdf:li></rdf:Bag></dc:language>"));
+        assert!(xmp.contains("<pdf:Producer>isis-report-lib "));
+
+        let info_reference = document.trailer.get(b"Info").unwrap().as_reference().unwrap();
+        let info = document.get_object(info_reference).unwrap().as_dict().unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(info.get(b"Title").unwrap().as_str().unwrap()),
+            "Q4 & <2026>"
+        );
+        assert_eq!(String::from_utf8_lossy(info.get(b"Author").unwrap().as_str().unwrap()), "ACME");
+        assert_eq!(String::from_utf8_lossy(info.get(b"Subject").unwrap().as_str().unwrap()), "Results");
+        assert_eq!(
+            String::from_utf8_lossy(info.get(b"Keywords").unwrap().as_str().unwrap()),
+            "finance, q4"
+        );
+        assert_eq!(
+            String::from_utf8_lossy(info.get(b"Creator").unwrap().as_str().unwrap()),
+            "isis-report-cli"
+        );
+        assert!(info.has(b"CreationDate"));
+        assert!(info.has(b"ModDate"));
+    }
+
+    #[test]
+    fn pdf_ua_marker_and_marked_flag_are_optional() {
+        let metadata = PdfMetadata::new().with_title("T");
+        let output = apply_pdf_metadata(minimal_pdf(), &metadata, false, false).unwrap();
+        let document = Document::load_mem(&output).unwrap();
+        let catalog = document.catalog().unwrap();
+        assert!(!catalog.has(b"MarkInfo"));
+        assert!(!xmp_stream(&document).contains("pdfuaid:part"));
+
+        let source = minimal_pdf();
+        let output = apply_pdf_metadata(source.clone(), &PdfMetadata::default(), false, false).unwrap();
+        assert_eq!(output, source);
+
+        let output = apply_pdf_metadata(source, &PdfMetadata::default(), true, true).unwrap();
+        let document = Document::load_mem(&output).unwrap();
+        let info_reference = document.trailer.get(b"Info").unwrap().as_reference().unwrap();
+        let info = document.get_object(info_reference).unwrap().as_dict().unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(info.get(b"Title").unwrap().as_str().unwrap()),
+            "Isis Report"
+        );
+        assert!(
+            xmp_stream(&document).contains("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Isis Report</rdf:li></rdf:Alt></dc:title>")
+        );
+    }
+
+    #[tokio::test]
+    async fn pdf_ua_rejects_the_weasyprint_backend() {
+        let options = PdfOptions {
+            backend: PdfBackend::ExternalWeasyPrint,
+            ..PdfOptions::default()
+        };
+        let error = render_html_to_pdf_with_metadata("<html></html>", &options, &PdfMetadata::new().with_title("T"), true)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("Chromium"), "{error}");
+    }
+
+    #[test]
+    fn pdf_post_processing_preserves_existing_catalog_dictionaries() {
+        let mut document = Document::load_mem(&minimal_pdf()).unwrap();
+        let mark_info_id = document.add_object(dictionary! {
+            "Marked" => false,
+            "Suspects" => true,
+        });
+        let catalog = document.catalog_mut().unwrap();
+        catalog.set("MarkInfo", Object::Reference(mark_info_id));
+        catalog.set(
+            "ViewerPreferences",
+            Object::Dictionary(dictionary! {
+                "HideToolbar" => true,
+            }),
+        );
+        let mut source = Vec::new();
+        document.save_to(&mut source).unwrap();
+
+        let output = apply_pdf_metadata(source, &PdfMetadata::new().with_title("T"), true, true).unwrap();
+        let document = Document::load_mem(&output).unwrap();
+        let catalog = document.catalog().unwrap();
+        let mark_info = catalog.get(b"MarkInfo").unwrap().as_dict().unwrap();
+        assert!(mark_info.get(b"Marked").unwrap().as_bool().unwrap());
+        assert!(mark_info.get(b"Suspects").unwrap().as_bool().unwrap());
+        let viewer = catalog.get(b"ViewerPreferences").unwrap().as_dict().unwrap();
+        assert!(viewer.get(b"DisplayDocTitle").unwrap().as_bool().unwrap());
+        assert!(viewer.get(b"HideToolbar").unwrap().as_bool().unwrap());
     }
 
     #[test]

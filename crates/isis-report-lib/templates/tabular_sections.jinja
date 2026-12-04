@@ -17,15 +17,16 @@
 {% macro render_group_footer(rows, layout, zip, fmt, level, cellstyle) %}
     {{render_section("group-footer-" ~ level, rows, layout, zip, fmt, cellstyle)}}
 {% endmacro %}
-{% macro render_detail(rows, footer, layout, zip, fmt, cellstyle, empty_text="") %}
+{% macro render_detail(rows, footer, layout, zip, fmt, cellstyle, empty_text="", caption="", accessible=false) %}
     {% if not rows and not footer and empty_text %}
     <p class="empty-table">{{empty_text}}</p>
     {% else %}
     <table class="report">
+        {% if accessible and caption %}<caption>{{caption}}</caption>{% endif %}
         <thead>
             <tr>
                 {% for field in layout %}
-                    <th style="text-align: {{ text_align(field.alignment) }}">{{field.label}}{% if field.footnote_mark %}<sup>{{field.footnote_mark}}</sup>{% endif %}</th>
+                    <th{% if accessible %} scope="col"{% endif %} style="text-align: {{ text_align(field.alignment) }}">{{field.label}}{% if field.footnote_mark %}<sup>{{field.footnote_mark}}</sup>{% endif %}</th>
                 {% endfor %}
             </tr>
         </thead>
@@ -50,23 +51,23 @@
     </table>
     {% endif %}
 {% endmacro %}
-{% macro render_details(details, layouts, zip, fmt, cellstyle) %}
+{% macro render_details(details, layouts, zip, fmt, cellstyle, caption="", accessible=false) %}
     {% for key in details %}
         {% if key in layouts %}
-            {{render_detail(details[key].rows, details[key].footer, layouts[key], zip, fmt, cellstyle, details[key].empty_text|default(''))}}
+            {{render_detail(details[key].rows, details[key].footer, layouts[key], zip, fmt, cellstyle, details[key].empty_text|default(''), caption, accessible)}}
         {% endif %}
     {% endfor %}
 {% endmacro %}
-{% macro render_group(rows, layout, zip, fmt, level, cellstyle) %}
+{% macro render_group(rows, layout, zip, fmt, level, cellstyle, caption="", accessible=false) %}
     {% for row in rows %}
         {% if row.fields and layout.header %}
             {{render_group_header(row.fields, layout.header, zip, fmt, level, cellstyle)}}
         {% endif %}
         {% if row.groups and layout.groups %}
-            {{render_group(row.groups, layout.groups, zip, fmt, level + 1, cellstyle)}}
+            {{render_group(row.groups, layout.groups, zip, fmt, level + 1, cellstyle, caption, accessible)}}
         {% endif %}
         {% if row.details and layout.details %}
-            {{render_details(row.details, layout.details, zip, fmt, cellstyle)}}
+            {{render_details(row.details, layout.details, zip, fmt, cellstyle, caption if level == 0 else "", accessible)}}
         {% endif %}
         {% if row.footer and layout.footer %}
             {{render_group_footer(row.footer, layout.footer, zip, fmt, level, cellstyle)}}
@@ -98,16 +99,17 @@
         {% endfor %}
     </section>
 {% endmacro %}
-{% macro render_crosstab(ct, zip, fmt, cellstyle) %}{% if ct.has_data %}
+{% macro render_crosstab(ct, zip, fmt, cellstyle, caption="", accessible=false) %}{% if ct.has_data %}
     <table class="report">
+        {% if accessible and caption %}<caption>{{caption}}</caption>{% endif %}
         <thead>
             <tr>
-                <th style="text-align: start">{{ct.row_label}}{% if ct.row_field.footnote_mark %}<sup>{{ct.row_field.footnote_mark}}</sup>{% endif %}</th>
+                <th{% if accessible %} scope="col"{% endif %} style="text-align: start">{{ct.row_label}}{% if ct.row_field.footnote_mark %}<sup>{{ct.row_field.footnote_mark}}</sup>{% endif %}</th>
                 {% for header in ct.col_headers %}
-                    <th style="text-align: end">{{fmt(header, ct.col_field.format_mask|default('str'), field=ct.col_field)}}{% if ct.col_field.footnote_mark %}<sup>{{ct.col_field.footnote_mark}}</sup>{% endif %}</th>
+                    <th{% if accessible %} scope="col"{% endif %} style="text-align: end">{{fmt(header, ct.col_field.format_mask|default('str'), field=ct.col_field)}}{% if ct.col_field.footnote_mark %}<sup>{{ct.col_field.footnote_mark}}</sup>{% endif %}</th>
                 {% endfor %}
                 {% if ct.totals %}
-                    <th style="text-align: end">{{ct.total_label}}{% if ct.measure_field.footnote_mark %}<sup>{{ct.measure_field.footnote_mark}}</sup>{% endif %}</th>
+                    <th{% if accessible %} scope="col"{% endif %} style="text-align: end">{{ct.total_label}}{% if ct.measure_field.footnote_mark %}<sup>{{ct.measure_field.footnote_mark}}</sup>{% endif %}</th>
                 {% endif %}
             </tr>
         </thead>

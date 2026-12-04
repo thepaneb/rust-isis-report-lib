@@ -380,12 +380,23 @@ impl Report {
     /// feature and a Chromium/Chrome installation.
     #[cfg(feature = "pdf")]
     pub fn export_pdf(&self, options: &crate::pdf_backend::PdfOptions) -> Result<Vec<u8>> {
-        self.export_pdf_with(&RenderOptions::default(), options)
+        self.export_pdf_with_profile(&RenderOptions::default(), options, &crate::pdf_backend::PdfProfile::default())
     }
 
     /// Generate a PDF with explicit HTML and PDF options.
     #[cfg(feature = "pdf")]
     pub fn export_pdf_with(&self, render: &RenderOptions, options: &crate::pdf_backend::PdfOptions) -> Result<Vec<u8>> {
+        self.export_pdf_with_profile(render, options, &crate::pdf_backend::PdfProfile::default())
+    }
+
+    /// Generate a PDF with a PDF/UA and metadata profile.
+    #[cfg(feature = "pdf")]
+    pub fn export_pdf_with_profile(
+        &self,
+        render: &RenderOptions,
+        options: &crate::pdf_backend::PdfOptions,
+        profile: &crate::pdf_backend::PdfProfile,
+    ) -> Result<Vec<u8>> {
         let prepared = self.prepared_with(render.limits)?;
         let service = ReportService {
             template_dir: render.template_dir.clone(),
@@ -394,18 +405,31 @@ impl Report {
             limits: render.limits,
             pdf_options: Some(options.clone()),
         };
-        service.generate_pdf_prepared(&prepared, options)
+        service.generate_pdf_prepared_with_profile(&prepared, options, profile)
     }
 
     /// Generate a PDF asynchronously with default HTML render options.
     #[cfg(feature = "pdf")]
     pub async fn export_pdf_async(&self, options: &crate::pdf_backend::PdfOptions) -> Result<Vec<u8>> {
-        self.export_pdf_with_async(&RenderOptions::default(), options).await
+        self.export_pdf_with_profile_async(&RenderOptions::default(), options, &crate::pdf_backend::PdfProfile::default())
+            .await
     }
 
     /// Generate a PDF asynchronously with explicit HTML and PDF options.
     #[cfg(feature = "pdf")]
     pub async fn export_pdf_with_async(&self, render: &RenderOptions, options: &crate::pdf_backend::PdfOptions) -> Result<Vec<u8>> {
+        self.export_pdf_with_profile_async(render, options, &crate::pdf_backend::PdfProfile::default())
+            .await
+    }
+
+    /// Generate a PDF asynchronously with a PDF/UA and metadata profile.
+    #[cfg(feature = "pdf")]
+    pub async fn export_pdf_with_profile_async(
+        &self,
+        render: &RenderOptions,
+        options: &crate::pdf_backend::PdfOptions,
+        profile: &crate::pdf_backend::PdfProfile,
+    ) -> Result<Vec<u8>> {
         let prepared = self.prepared_with(render.limits)?;
         let service = ReportService {
             template_dir: render.template_dir.clone(),
@@ -414,7 +438,7 @@ impl Report {
             limits: render.limits,
             pdf_options: Some(options.clone()),
         };
-        service.generate_pdf_prepared_async(&prepared, options).await
+        service.generate_pdf_prepared_with_profile_async(&prepared, options, profile).await
     }
 }
 
@@ -723,6 +747,15 @@ mod tests {
 
         let pdf = report.export_pdf(&options).unwrap();
         assert!(pdf.starts_with(b"%PDF-"));
+        let document = lopdf::Document::load_mem(&pdf).unwrap();
+        let catalog = document.catalog().unwrap();
+        assert_eq!(catalog.get(b"Lang").unwrap().as_str().unwrap(), b"en-US");
+        let info_reference = document.trailer.get(b"Info").unwrap().as_reference().unwrap();
+        let info = document.get_object(info_reference).unwrap().as_dict().unwrap();
+        assert_eq!(String::from_utf8_lossy(info.get(b"Title").unwrap().as_str().unwrap()), "Sales");
+        assert_eq!(String::from_utf8_lossy(info.get(b"Author").unwrap().as_str().unwrap()), "Author");
+        assert_eq!(String::from_utf8_lossy(info.get(b"Subject").unwrap().as_str().unwrap()), "Subject");
+        assert_eq!(String::from_utf8_lossy(info.get(b"Keywords").unwrap().as_str().unwrap()), "one,two");
 
         let pdf = report
             .export_pdf_with(&RenderOptions::default().with_template_name("tabular.jinja"), &options)
@@ -732,8 +765,30 @@ mod tests {
         let pdf = futures::executor::block_on(report.export_pdf_async(&options)).unwrap();
         assert!(pdf.starts_with(b"%PDF-"));
 
-        let pdf = futures::executor::block_on(report.export_pdf_with_async(&RenderOptions::default(), &options)).unwrap();
+        let profile = crate::pdf_backend::PdfProfile::new()
+            .with_pdf_ua(true)
+            .with_metadata(crate::pdf_backend::PdfMetadata::new().with_author("Override"));
+        let pdf = futures::executor::block_on(report.export_pdf_with_profile_async(&RenderOptions::default(), &options, &profile)).unwrap();
         assert!(pdf.starts_with(b"%PDF-"));
+        let document = lopdf::Document::load_mem(&pdf).unwrap();
+        let catalog = document.catalog().unwrap();
+        assert!(catalog.has(b"StructTreeRoot"));
+        assert!(catalog
+            .get(b"MarkInfo")
+            .unwrap()
+            .as_dict()
+            .unwrap()
+            .get(b"Marked")
+            .unwrap()
+            .as_bool()
+            .unwrap());
+        let metadata_reference = catalog.get(b"Metadata").unwrap().as_reference().unwrap();
+        let stream = document.get_object(metadata_reference).unwrap().as_stream().unwrap();
+        let xmp = String::from_utf8(stream.content.clone()).unwrap();
+        assert!(xmp.contains("<pdfuaid:part>1</pdfuaid:part>"));
+        let info_reference = document.trailer.get(b"Info").unwrap().as_reference().unwrap();
+        let info = document.get_object(info_reference).unwrap().as_dict().unwrap();
+        assert_eq!(String::from_utf8_lossy(info.get(b"Author").unwrap().as_str().unwrap()), "Override");
         crate::pdf_backend::shutdown_pdf_pool();
     }
 }

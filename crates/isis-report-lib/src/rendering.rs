@@ -170,6 +170,22 @@ pub fn render_report_html(
     template_dir: Option<&Path>,
     inline_css: bool,
 ) -> Result<String> {
+    render_report_html_with_accessibility(dataset, layout, meta, template_name, template_dir, inline_css, false)
+}
+
+/// Render report HTML with optional accessible table/title semantics.
+///
+/// The default HTML output stays byte-compatible with the Python reference;
+/// PDF/UA generation opts into captions and explicit table header scopes.
+pub(crate) fn render_report_html_with_accessibility(
+    dataset: &Value,
+    layout: &Value,
+    meta: &Value,
+    template_name: &str,
+    template_dir: Option<&Path>,
+    inline_css: bool,
+    accessible: bool,
+) -> Result<String> {
     let env = build_env(template_dir, meta)?;
     let template = env
         .get_template(template_name)
@@ -178,6 +194,7 @@ pub fn render_report_html(
         dataset => to_mj(dataset),
         layout => to_mj(layout),
         meta => to_mj(meta),
+        accessible => accessible,
     };
     let html = template.render(context).map_err(|error| template_error(template_name, error))?;
     if inline_css {
@@ -261,6 +278,67 @@ mod tests {
         assert!(html.contains("ACME"));
         assert!(html.contains("750"));
         assert!(html.contains("4.000,00"));
+    }
+
+    #[test]
+    fn renders_accessible_titles_captions_and_table_headers() {
+        let dataset = value(json!({
+            "groups": [{"fields": {"company": "ACME"}, "details": {"orders": {"rows": [{"order": 750, "total": 4000}]}}}],
+            "summary": null
+        }));
+        let layout = value(json!({
+            "groups": {
+                "header": [{"name": "company", "label": "Company", "format_mask": "str", "alignment": "left"}],
+                "details": {"orders": [{"name": "order", "label": "Code", "format_mask": "int", "alignment": "right"}]}
+            }
+        }));
+        let meta = value(json!({"title": "Order <Q4>", "locale": "pt-BR", "direction": "rtl"}));
+        let html = render_report_html_with_accessibility(&dataset, &layout, &meta, "tabular.jinja", None, false, true).unwrap();
+        assert!(html.contains("<html lang=\"pt-BR\" dir=\"rtl\">"));
+        assert!(html.contains("<title>Order &lt;Q4&gt;</title>"));
+        assert!(html.contains("<caption>Order &lt;Q4&gt;</caption>"));
+        assert!(html.contains("<th scope=\"col\""));
+
+        let meta = value(json!({"locale": "en-US"}));
+        let html = render_report_html_with_accessibility(&dataset, &layout, &meta, "tabular.jinja", None, false, true).unwrap();
+        assert!(html.contains("<title>Isis Report</title>"));
+
+        let meta = value(json!({"title": "Order <Q4>", "locale": "pt-BR", "direction": "rtl"}));
+        let html = render_report_html(&dataset, &layout, &meta, "tabular.jinja", None, false).unwrap();
+        assert!(html.contains("<title>Isis Report</title>"));
+        assert!(!html.contains("<caption>"));
+        assert!(!html.contains("scope=\"col\""));
+    }
+
+    #[test]
+    fn renders_crosstab_caption_and_headers() {
+        let dataset = value(json!({
+            "sections": [{
+                "type": "crosstab",
+                "title": "Sales by region",
+                "crosstab": {
+                    "has_data": true,
+                    "row_label": "Region",
+                    "row_field": {},
+                    "col_field": {"format_mask": "str"},
+                    "col_headers": ["North"],
+                    "row_headers": ["Pen"],
+                    "cells": [[1]],
+                    "row_totals": [1],
+                    "col_totals": [1],
+                    "grand_total": 1,
+                    "totals": true,
+                    "total_label": "Total",
+                    "measure_field": {"format_mask": "int"},
+                    "mask": "int"
+                }
+            }]
+        }));
+        let layout = value(json!({}));
+        let meta = value(json!({"title": "Sales", "locale": "en-US"}));
+        let html = render_report_html_with_accessibility(&dataset, &layout, &meta, "sections.jinja", None, false, true).unwrap();
+        assert!(html.contains("<caption>Sales by region</caption>"));
+        assert!(html.contains("<th scope=\"col\""));
     }
 
     #[test]

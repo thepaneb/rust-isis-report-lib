@@ -12,11 +12,10 @@ use crate::layout::{assign_report_footnotes, build_report, collect_footnotes, in
 use crate::media::normalize_image_src;
 use crate::payload::{normalize_payload, Limits, Meta, Payload};
 use crate::pyops;
-use crate::rendering::render_report_html;
 use crate::value::Value;
 
 #[cfg(feature = "pdf")]
-use crate::pdf_backend::{Margins, PageFormat, PdfBackend, PdfOptions};
+use crate::pdf_backend::{Margins, PageFormat, PdfBackend, PdfOptions, PdfProfile};
 
 /// Prepared report: dataset, layout and normalized metadata.
 #[derive(Debug, Clone)]
@@ -528,32 +527,58 @@ impl ReportService {
     /// Render HTML from an already prepared report, applying this service's
     /// template, inline-CSS and section-template settings.
     pub fn render_prepared_html(&self, prepared: &PreparedReport) -> Result<String> {
+        self.render_prepared_html_with_accessibility(prepared, false)
+    }
+
+    fn render_prepared_html_with_accessibility(&self, prepared: &PreparedReport, accessible: bool) -> Result<String> {
         let mut template_name = self.template_name.clone();
         if prepared.dataset.get("sections").is_some() && template_name == "tabular.jinja" {
             template_name = "sections.jinja".to_string();
         }
-        render_report_html(
+        crate::rendering::render_report_html_with_accessibility(
             &prepared.dataset,
             &prepared.layout,
             &prepared.meta.to_value(),
             &template_name,
             self.template_dir.as_deref(),
             self.inline_css,
+            accessible,
         )
     }
 
     /// Generate a PDF synchronously with the resolved options.
     #[cfg(feature = "pdf")]
     pub fn generate_pdf(&self, payload: &Value) -> Result<Vec<u8>> {
+        self.generate_pdf_with_profile(payload, &PdfProfile::default())
+    }
+
+    /// Generate a PDF synchronously with document metadata and accessibility
+    /// overrides resolved against `meta`.
+    #[cfg(feature = "pdf")]
+    pub fn generate_pdf_with_profile(&self, payload: &Value, profile: &PdfProfile) -> Result<Vec<u8>> {
         let prepared = self.prepare(payload)?;
         let options = self.resolve_pdf_options(&prepared.meta)?;
-        self.generate_pdf_prepared(&prepared, &options)
+        self.generate_pdf_prepared_with_profile(&prepared, &options, profile)
     }
 
     /// Generate a PDF from an already prepared report.
     #[cfg(feature = "pdf")]
     pub fn generate_pdf_prepared(&self, prepared: &PreparedReport, options: &PdfOptions) -> Result<Vec<u8>> {
-        let html = self.render_prepared_html(prepared)?;
+        self.generate_pdf_prepared_with_profile(prepared, options, &PdfProfile::default())
+    }
+
+    /// Generate a PDF from an already prepared report with an explicit PDF
+    /// profile.
+    #[cfg(feature = "pdf")]
+    pub fn generate_pdf_prepared_with_profile(
+        &self,
+        prepared: &PreparedReport,
+        options: &PdfOptions,
+        profile: &PdfProfile,
+    ) -> Result<Vec<u8>> {
+        let html = self.render_prepared_html_with_accessibility(prepared, profile.pdf_ua)?;
+        let metadata = profile.resolved_metadata(&prepared.meta);
+        let pdf_ua = profile.pdf_ua;
         let options = options.clone();
         let outcome = std::thread::spawn(move || -> std::result::Result<Vec<u8>, String> {
             let runtime = tokio::runtime::Builder::new_current_thread()
@@ -561,7 +586,9 @@ impl ReportService {
                 .build()
                 .map_err(|error| format!("Cannot start the PDF runtime: {error}"))?;
             runtime
-                .block_on(crate::pdf_backend::render_html_to_pdf(&html, &options))
+                .block_on(crate::pdf_backend::render_html_to_pdf_with_metadata(
+                    &html, &options, &metadata, pdf_ua,
+                ))
                 .map_err(|error| error.to_string())
         })
         .join()
@@ -572,16 +599,37 @@ impl ReportService {
     /// Generate a PDF asynchronously with the resolved options.
     #[cfg(feature = "pdf")]
     pub async fn generate_pdf_async(&self, payload: &Value) -> Result<Vec<u8>> {
+        self.generate_pdf_with_profile_async(payload, &PdfProfile::default()).await
+    }
+
+    /// Generate a PDF asynchronously with document metadata and accessibility
+    /// overrides resolved against `meta`.
+    #[cfg(feature = "pdf")]
+    pub async fn generate_pdf_with_profile_async(&self, payload: &Value, profile: &PdfProfile) -> Result<Vec<u8>> {
         let prepared = self.prepare(payload)?;
         let options = self.resolve_pdf_options(&prepared.meta)?;
-        self.generate_pdf_prepared_async(&prepared, &options).await
+        self.generate_pdf_prepared_with_profile_async(&prepared, &options, profile).await
     }
 
     /// Generate a PDF from an already prepared report without blocking.
     #[cfg(feature = "pdf")]
     pub async fn generate_pdf_prepared_async(&self, prepared: &PreparedReport, options: &PdfOptions) -> Result<Vec<u8>> {
-        let html = self.render_prepared_html(prepared)?;
-        crate::pdf_backend::render_html_to_pdf(&html, options)
+        self.generate_pdf_prepared_with_profile_async(prepared, options, &PdfProfile::default())
+            .await
+    }
+
+    /// Generate a PDF from an already prepared report without blocking, with
+    /// an explicit PDF profile.
+    #[cfg(feature = "pdf")]
+    pub async fn generate_pdf_prepared_with_profile_async(
+        &self,
+        prepared: &PreparedReport,
+        options: &PdfOptions,
+        profile: &PdfProfile,
+    ) -> Result<Vec<u8>> {
+        let html = self.render_prepared_html_with_accessibility(prepared, profile.pdf_ua)?;
+        let metadata = profile.resolved_metadata(&prepared.meta);
+        crate::pdf_backend::render_html_to_pdf_with_metadata(&html, options, &metadata, profile.pdf_ua)
             .await
             .map_err(|error| Error::pdf(error.to_string()))
     }
@@ -812,6 +860,13 @@ mod tests {
         let service = ReportService::new();
         let pdf = service.generate_pdf(&payload).unwrap();
         assert!(pdf.starts_with(b"%PDF-"));
+        let document = lopdf::Document::load_mem(&pdf).unwrap();
+        let info_reference = document.trailer.get(b"Info").unwrap().as_reference().unwrap();
+        let info = document.get_object(info_reference).unwrap().as_dict().unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(info.get(b"Title").unwrap().as_str().unwrap()),
+            "Service PDF"
+        );
 
         let prepared = service.prepare(&payload).unwrap();
         let options = service.resolve_pdf_options(&prepared.meta).unwrap();

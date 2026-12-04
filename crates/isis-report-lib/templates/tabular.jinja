@@ -8,7 +8,7 @@
         {{render_summary(dataset.summary, layout.summary, zip, fmt, cellstyle)}}
     {% endif %}
     {% if dataset.groups and layout.groups %}
-        {{render_group(dataset.groups, layout.groups, zip, fmt, 0, cellstyle)}}
+        {{render_group(dataset.groups, layout.groups, zip, fmt, 0, cellstyle, meta.title|default(''), accessible)}}
     {% elif meta.empty_text %}
         <p class="empty-report">{{meta.empty_text}}</p>
     {% endif %}

@@ -10,6 +10,16 @@ All notable changes to this project are documented here. The format follows
 
 - PDF metadata model: `author`/`subject`/`keywords` meta keys, `PdfMetadata`
   overrides, `PdfProfile` (PDF/UA + metadata) and builder/`Meta` helpers.
+- PDF post-processing writes the Info dictionary and XMP metadata (title,
+  author, subject, keywords, language, creator, producer and dates).
+- PDF/UA profile emits tagged output with `/Lang`, `/MarkInfo`,
+  `/ViewerPreferences` (`DisplayDocTitle`) and the `pdfuaid:part` XMP marker.
+- `Report::export_pdf_with_profile*` and
+  `ReportService::generate_pdf*_with_profile*` expose the profile; plain PDF
+  exports apply payload metadata through a default profile.
+- Accessible HTML semantics for PDF/UA rendering: report `<title>`, table
+  `<caption>` and `scope="col"` headers; default HTML output stays
+  Python-compatible.
 
 ## [0.3.0] - 2026-12-04
 

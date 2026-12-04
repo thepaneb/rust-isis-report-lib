@@ -60,7 +60,7 @@ required-features = ["pdf"]
 
 [features]
 default = ["schema"]
-pdf = ["dep:chromiumoxide", "dep:url", "dep:tokio", "dep:futures", "dep:log"]
+pdf = ["dep:chromiumoxide", "dep:url", "dep:tokio", "dep:futures", "dep:log", "dep:lopdf"]
 xlsx = ["dep:rust_xlsxwriter"]
 email = ["dep:css-inline"]
 sign = ["dep:ed25519-dalek", "dep:pkcs8"]
@@ -92,6 +92,7 @@ subtle.workspace = true
 hex.workspace = true
 getrandom.workspace = true
 log = { workspace = true, optional = true }
+lopdf = { version = "0.47", optional = true }
 
 chromiumoxide = { version = "0.9.1", optional = true }
 url = { version = "2", optional = true }
@@ -111,7 +112,6 @@ env_logger = { version = "0.11", optional = true }
 [dev-dependencies]
 tempfile = "3"
 proptest = "1"
-lopdf = "0.47"
 roxmltree = "0.20"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 criterion = "0.8"

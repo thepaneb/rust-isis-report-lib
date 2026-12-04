@@ -61,7 +61,7 @@ struct can tighten operator limits.
 PDF:
 
 ```rust
-use isis_report_lib::{PdfOptions, RenderOptions};
+use isis_report_lib::{PdfMetadata, PdfOptions, PdfProfile, RenderOptions};
 
 let pdf = report.export_pdf(&PdfOptions::default())?;
 
@@ -71,12 +71,26 @@ let options = PdfOptions {
     ..PdfOptions::default()
 };
 let pdf = report.export_pdf_with(&RenderOptions::default(), &options)?;
+
+let profile = PdfProfile::new()
+    .with_pdf_ua(true)
+    .with_metadata(PdfMetadata::new().with_author("ACME"));
+let pdf = report.export_pdf_with_profile(&RenderOptions::default(), &options, &profile)?;
 # Ok::<(), isis_report_lib::Error>(())
 ```
 
+Plain PDF exports apply the report metadata automatically: `title`,
+`author` (falling back to `company`), `subject` (falling back to
+`sub_title`), `keywords` and `language`. `PdfProfile` adds PDF/UA tagging and
+can override any field. `pdf_ua = true` writes the PDF/UA XMP marker and
+tagged structure; it is not a certification. In PDF/UA mode the HTML fed to
+Chromium also uses the report `<title>`, table captions and `scope="col"`
+headers; default HTML output keeps the Python-compatible markup.
+
 The sync API starts a private Tokio runtime; async callers should use
-`Report::export_pdf_async` / `export_pdf_with_async` or the free
-`generate_pdf_async` / `generate_pdf_with_async` functions instead. PDF
+`Report::export_pdf_async` / `export_pdf_with_async` /
+`export_pdf_with_profile_async` or the free `generate_pdf_async` /
+`generate_pdf_with_async` functions instead. PDF
 generation uses a process-wide pool of Chromium workers (one browser per
 worker), so consecutive reports avoid a launch. Pages run with JavaScript disabled, service workers
 bypassed and outbound HTTP(S) blocked unless `allowed_hosts` is set. Call
