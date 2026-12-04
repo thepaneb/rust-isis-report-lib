@@ -13,6 +13,7 @@ All notable changes to this project are documented here. The format follows
 - docs.rs now builds with the `polars` and `duckdb` features, so `from_polars`,
   `from_duckdb` and `from_duckdb_connection` appear in the generated API docs.
 - CI checks `cargo doc` with the docs.rs feature set and `-D warnings`.
+- No public API changes; documentation-only patch.
 
 ## [0.2.0] - 2026-12-03
 
