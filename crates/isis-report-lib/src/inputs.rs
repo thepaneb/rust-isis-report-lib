@@ -1,19 +1,134 @@
 //! Payload builders from external data sources.
 //!
-//! CSV/JSON/JSONL are always available. Arrow, Polars, DuckDB and SQLite are
-//! feature-gated; `from_rows` is the driver-agnostic adapter equivalent to the
-//! Python DB-API builder.
+//! CSV/JSON/JSONL are always available. Reader-based variants accept any
+//! `Read`/`BufRead` source and can enforce row/byte limits while consuming the
+//! input. Arrow, Polars, DuckDB and SQLite are feature-gated; `from_rows` is
+//! the driver-agnostic adapter equivalent to the Python DB-API builder.
 
-use std::io::Read;
+use std::cell::Cell;
+use std::io::{BufRead, Read};
 use std::path::Path;
+use std::rc::Rc;
 
 use indexmap::IndexMap;
 use serde_json::json;
 
 use crate::error::{Error, Result};
-use crate::payload::type_name;
-use crate::toon::convert_value;
+use crate::payload::{check_quotas, type_name, Limits};
+use crate::toon::{convert_value, parse_toon};
 use crate::value::Value;
+
+/// Options shared by reader-based input adapters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadOptions {
+    /// Abort early when the input exceeds these caps.
+    pub limits: Option<Limits>,
+    /// CSV field delimiter (ignored by JSON/JSONL/TOON).
+    pub delimiter: char,
+}
+
+impl Default for ReadOptions {
+    fn default() -> Self {
+        Self {
+            limits: None,
+            delimiter: ',',
+        }
+    }
+}
+
+impl ReadOptions {
+    /// Create options with no limits and a comma delimiter.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Enforce input limits while reading.
+    pub fn with_limits(mut self, limits: Limits) -> Self {
+        self.limits = Some(limits);
+        self
+    }
+
+    /// Set the CSV delimiter.
+    pub fn with_delimiter(mut self, delimiter: char) -> Self {
+        self.delimiter = delimiter;
+        self
+    }
+}
+
+fn check_read_rows(count: usize, limits: Option<Limits>) -> Result<()> {
+    if let Some(max_rows) = limits.and_then(|limits| limits.max_rows) {
+        if count > max_rows {
+            return Err(Error::option(format!(
+                "Input has {count} data records, exceeding the max_rows limit ({max_rows})"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn check_read_bytes(count: usize, limits: Option<Limits>) -> Result<()> {
+    if let Some(max_bytes) = limits.and_then(|limits| limits.max_bytes) {
+        if count > max_bytes {
+            return Err(Error::option(format!(
+                "Input is {count} bytes, exceeding the max_bytes limit ({max_bytes})"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn finish_payload(payload: Value, limits: Option<Limits>) -> Result<Value> {
+    if let Some(limits) = limits {
+        check_quotas(&payload, limits)?;
+    }
+    Ok(payload)
+}
+
+struct CountingReader<R> {
+    inner: R,
+    bytes: Rc<Cell<usize>>,
+}
+
+impl<R> CountingReader<R> {
+    fn new(inner: R) -> (Self, Rc<Cell<usize>>) {
+        let bytes = Rc::new(Cell::new(0));
+        (
+            Self {
+                inner,
+                bytes: Rc::clone(&bytes),
+            },
+            bytes,
+        )
+    }
+}
+
+impl<R: Read> Read for CountingReader<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.inner.read(buffer)?;
+        self.bytes.set(self.bytes.get() + read);
+        Ok(read)
+    }
+}
+
+fn read_all<R: Read>(mut reader: R, limits: Option<Limits>) -> Result<String> {
+    let max_bytes = limits.and_then(|limits| limits.max_bytes);
+    let mut buffer = Vec::new();
+    if let Some(max_bytes) = max_bytes {
+        reader
+            .by_ref()
+            .take((max_bytes as u64).saturating_add(1))
+            .read_to_end(&mut buffer)
+            .map_err(|error| Error::option(format!("Cannot read input: {error}")))?;
+        if buffer.len() > max_bytes {
+            return Err(Error::option(format!("Input exceeds the max_bytes limit ({max_bytes})")));
+        }
+    } else {
+        reader
+            .read_to_end(&mut buffer)
+            .map_err(|error| Error::option(format!("Cannot read input: {error}")))?;
+    }
+    String::from_utf8(buffer).map_err(|error| Error::option(format!("Input is not valid UTF-8: {error}")))
+}
 
 fn with_meta_layout(mut payload: IndexMap<String, Value>, meta: Option<&Value>, layout: Option<&Value>) -> Value {
     if let Some(meta) = meta {
@@ -67,7 +182,8 @@ fn clean_value(value: Value) -> Value {
     }
 }
 
-fn csv_records<R: Read>(reader: R, delimiter: u8) -> Result<Vec<Value>> {
+fn csv_records<R: Read>(reader: R, delimiter: u8, limits: Option<Limits>) -> Result<Vec<Value>> {
+    let (reader, bytes) = CountingReader::new(reader);
     let mut reader = csv::ReaderBuilder::new().delimiter(delimiter).flexible(true).from_reader(reader);
     let headers: Vec<String> = reader
         .headers()
@@ -75,8 +191,10 @@ fn csv_records<R: Read>(reader: R, delimiter: u8) -> Result<Vec<Value>> {
         .iter()
         .map(str::to_string)
         .collect();
+    check_read_bytes(bytes.get(), limits)?;
     let mut records = Vec::new();
     for record in reader.records() {
+        check_read_bytes(bytes.get(), limits)?;
         let record = record.map_err(|error| Error::option(format!("Invalid CSV row: {error}")))?;
         let mut row = IndexMap::new();
         for (index, column) in headers.iter().enumerate() {
@@ -84,7 +202,9 @@ fn csv_records<R: Read>(reader: R, delimiter: u8) -> Result<Vec<Value>> {
             row.insert(column.clone(), convert_value(value));
         }
         records.push(Value::Object(row));
+        check_read_rows(records.len(), limits)?;
     }
+    check_read_bytes(bytes.get(), limits)?;
     Ok(records)
 }
 
@@ -97,7 +217,7 @@ pub fn from_csv(source: impl AsRef<Path>, meta: Option<&Value>, layout: Option<&
     }
     let file = std::fs::File::open(source.as_ref())
         .map_err(|error| Error::option(format!("Input file not found: {:?} ({error})", source.as_ref())))?;
-    let records = csv_records(file, delimiter as u8)?;
+    let records = csv_records(file, delimiter as u8, None)?;
     Ok(payload_from_records(records, meta, layout))
 }
 
@@ -112,12 +232,37 @@ pub fn from_csv(source: impl AsRef<Path>, meta: Option<&Value>, layout: Option<&
 /// # Ok::<(), isis_report_lib::Error>(())
 /// ```
 pub fn from_csv_reader<R: Read>(reader: R, meta: Option<&Value>, layout: Option<&Value>, delimiter: char) -> Result<Value> {
-    if !delimiter.is_ascii() {
+    from_csv_reader_with_options(reader, meta, layout, ReadOptions { limits: None, delimiter })
+}
+
+/// Build a payload from a CSV reader with explicit options and limits.
+///
+/// Limits are checked while the CSV is consumed; the final payload is also
+/// validated with [`check_quotas`].
+///
+/// ```
+/// use std::io::Cursor;
+/// use isis_report_lib::{from_csv_reader_with_options, ReadOptions, Value};
+///
+/// let options = ReadOptions::new().with_delimiter(';');
+/// let payload = from_csv_reader_with_options(Cursor::new("name;total\nPen;1\n"), None, None, options)?;
+/// assert_eq!(payload.get("data").and_then(Value::as_array).map(Vec::len), Some(1));
+/// # Ok::<(), isis_report_lib::Error>(())
+/// ```
+pub fn from_csv_reader_with_options<R: Read>(
+    reader: R,
+    meta: Option<&Value>,
+    layout: Option<&Value>,
+    options: ReadOptions,
+) -> Result<Value> {
+    if !options.delimiter.is_ascii() {
         return Err(Error::option(format!(
-            "Invalid CSV delimiter (must be a single ASCII character): {delimiter:?}"
+            "Invalid CSV delimiter (must be a single ASCII character): {:?}",
+            options.delimiter
         )));
     }
-    Ok(payload_from_records(csv_records(reader, delimiter as u8)?, meta, layout))
+    let records = csv_records(reader, options.delimiter as u8, options.limits)?;
+    finish_payload(payload_from_records(records, meta, layout), options.limits)
 }
 
 /// Build a payload from an already-parsed JSON value.
@@ -169,27 +314,67 @@ pub fn from_json(source: impl AsRef<Path>, meta: Option<&Value>, layout: Option<
     from_json_str(&text, meta, layout)
 }
 
-fn read_jsonl<R: std::io::BufRead>(reader: R) -> Result<Vec<Value>> {
+/// Build a payload from any JSON reader.
+///
+/// ```
+/// use std::io::Cursor;
+/// use isis_report_lib::{from_json_reader, Value};
+///
+/// let payload = from_json_reader(Cursor::new(r#"[{"name": "Pen", "total": 12.5}]"#), None, None)?;
+/// assert_eq!(payload.get("data").and_then(Value::as_array).map(Vec::len), Some(1));
+/// # Ok::<(), isis_report_lib::Error>(())
+/// ```
+pub fn from_json_reader<R: Read>(reader: R, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
+    from_json_reader_with_options(reader, meta, layout, ReadOptions::default())
+}
+
+/// Build a payload from any JSON reader with explicit options and limits.
+pub fn from_json_reader_with_options<R: Read>(
+    reader: R,
+    meta: Option<&Value>,
+    layout: Option<&Value>,
+    options: ReadOptions,
+) -> Result<Value> {
+    let text = read_all(reader, options.limits)?;
+    let loaded: serde_json::Value = serde_json::from_str(&text).map_err(|error| Error::option(format!("Invalid JSON: {error}")))?;
+    let payload = from_json_value(Value::from_json(loaded), meta, layout)?;
+    finish_payload(payload, options.limits)
+}
+
+fn read_jsonl<R: BufRead>(mut reader: R, limits: Option<Limits>) -> Result<Vec<Value>> {
     let mut records = Vec::new();
-    for (index, line) in reader.lines().enumerate() {
-        let line = line.map_err(|error| Error::option(format!("Cannot read JSONL: {error}")))?;
+    let mut bytes = 0usize;
+    let mut line_number = 0usize;
+    let mut line = String::new();
+    loop {
+        line.clear();
+        let read = reader
+            .read_line(&mut line)
+            .map_err(|error| Error::option(format!("Cannot read JSONL: {error}")))?;
+        if read == 0 {
+            break;
+        }
+        line_number += 1;
+        bytes += read;
+        check_read_bytes(bytes, limits)?;
         let line = line.trim();
         if line.is_empty() {
             continue;
         }
         let parsed: serde_json::Value =
-            serde_json::from_str(line).map_err(|error| Error::option(format!("Malformed JSON on line {}: {}", index + 1, error)))?;
+            serde_json::from_str(line).map_err(|error| Error::option(format!("Malformed JSON on line {line_number}: {error}")))?;
         if !parsed.is_object() {
-            return Err(Error::option(format!("JSON value on line {} is not an object", index + 1)));
+            return Err(Error::option(format!("JSON value on line {line_number} is not an object")));
         }
         records.push(Value::from_json(parsed));
+        check_read_rows(records.len(), limits)?;
     }
     Ok(records)
 }
 
 /// Build a payload from JSON Lines text.
 pub fn from_jsonl_str(text: &str, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
-    let records = read_jsonl(std::io::Cursor::new(text.as_bytes()))?;
+    let records = read_jsonl(std::io::Cursor::new(text.as_bytes()), None)?;
     Ok(payload_from_records(records, meta, layout))
 }
 
@@ -197,8 +382,60 @@ pub fn from_jsonl_str(text: &str, meta: Option<&Value>, layout: Option<&Value>) 
 pub fn from_jsonl(source: impl AsRef<Path>, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
     let file = std::fs::File::open(source.as_ref())
         .map_err(|error| Error::option(format!("Cannot read JSONL file {:?}: {error}", source.as_ref())))?;
-    let records = read_jsonl(std::io::BufReader::new(file))?;
+    let records = read_jsonl(std::io::BufReader::new(file), None)?;
     Ok(payload_from_records(records, meta, layout))
+}
+
+/// Build a payload from any JSON Lines reader.
+///
+/// ```
+/// use std::io::Cursor;
+/// use isis_report_lib::{from_jsonl_reader, Value};
+///
+/// let payload = from_jsonl_reader(Cursor::new("{\"a\": 1}\n{\"a\": 2}\n"), None, None)?;
+/// assert_eq!(payload.get("data").and_then(Value::as_array).map(Vec::len), Some(2));
+/// # Ok::<(), isis_report_lib::Error>(())
+/// ```
+pub fn from_jsonl_reader<R: BufRead>(reader: R, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
+    from_jsonl_reader_with_options(reader, meta, layout, ReadOptions::default())
+}
+
+/// Build a payload from any JSON Lines reader with explicit options and limits.
+pub fn from_jsonl_reader_with_options<R: BufRead>(
+    reader: R,
+    meta: Option<&Value>,
+    layout: Option<&Value>,
+    options: ReadOptions,
+) -> Result<Value> {
+    let records = read_jsonl(reader, options.limits)?;
+    finish_payload(payload_from_records(records, meta, layout), options.limits)
+}
+
+/// Build a payload from any TOON reader.
+///
+/// ```
+/// use std::io::Cursor;
+/// use isis_report_lib::{from_toon_reader, Value};
+///
+/// let toon = "meta:\n  title: Reader\ndata[1]{a}:\n  1";
+/// let payload = from_toon_reader(Cursor::new(toon), None, None)?;
+/// assert_eq!(payload.get("meta").and_then(|meta| meta.get("title")).and_then(Value::as_str), Some("Reader"));
+/// # Ok::<(), isis_report_lib::Error>(())
+/// ```
+pub fn from_toon_reader<R: Read>(reader: R, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
+    from_toon_reader_with_options(reader, meta, layout, ReadOptions::default())
+}
+
+/// Build a payload from any TOON reader with explicit options and limits.
+pub fn from_toon_reader_with_options<R: Read>(
+    reader: R,
+    meta: Option<&Value>,
+    layout: Option<&Value>,
+    options: ReadOptions,
+) -> Result<Value> {
+    let text = read_all(reader, options.limits)?;
+    let payload = from_json_value(parse_toon(&text)?, meta, layout)?;
+    finish_payload(payload, options.limits)
 }
 
 /// JSON Schema of the report payload (editors/validation).
@@ -766,6 +1003,7 @@ fn validate_sql(query: &str, backend: &str) -> Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::io::Cursor;
 
     #[test]
     fn csv_coerces_light_types() {
@@ -808,6 +1046,134 @@ mod tests {
         assert!(error.to_string().contains("line 2"));
         let error = from_jsonl_str("[1, 2]\n", None, None).unwrap_err();
         assert!(error.to_string().contains("line 1"));
+    }
+
+    #[test]
+    fn reader_adapters_match_string_versions() {
+        let json = "[{\"name\": \"Pen\", \"total\": 12.5}]";
+        assert_eq!(
+            from_json_reader(std::io::Cursor::new(json.as_bytes()), None, None).unwrap(),
+            from_json_str(json, None, None).unwrap()
+        );
+
+        let jsonl = "{\"a\": 1}\n{\"b\": 2}\n";
+        assert_eq!(
+            from_jsonl_reader(std::io::Cursor::new(jsonl.as_bytes()), None, None).unwrap(),
+            from_jsonl_str(jsonl, None, None).unwrap()
+        );
+
+        let toon = "meta:\n  title: Reader\ndata[1]{a}:\n  1";
+        let payload = from_toon_reader(std::io::Cursor::new(toon.as_bytes()), None, None).unwrap();
+        assert_eq!(
+            payload.get("meta").and_then(|meta| meta.get("title")).and_then(Value::as_str),
+            Some("Reader")
+        );
+
+        let options = ReadOptions::new().with_delimiter(';');
+        assert_eq!(options.delimiter, ';');
+        assert!(options.limits.is_none());
+        let payload = from_csv_reader_with_options(std::io::Cursor::new("name;total\nPen;1\nPencil;2\n"), None, None, options).unwrap();
+        assert_eq!(payload.get("data").and_then(Value::as_array).map(Vec::len), Some(2));
+
+        let options = ReadOptions::default().with_limits(Limits {
+            max_rows: Some(2),
+            max_bytes: None,
+        });
+        assert_eq!(options.limits.and_then(|limits| limits.max_rows), Some(2));
+        assert!(from_json_reader(Cursor::new([0xff]), None, None).is_err());
+    }
+
+    #[test]
+    fn reader_limits_fail_fast_and_validate_payload() {
+        let csv = "name,total\nPen,1\nPencil,2\n";
+        let options = ReadOptions::default().with_limits(Limits {
+            max_rows: Some(1),
+            max_bytes: None,
+        });
+        let error = from_csv_reader_with_options(Cursor::new(csv.as_bytes()), None, None, options).unwrap_err();
+        assert!(error.to_string().contains("max_rows"), "{error}");
+
+        let jsonl = "{\"a\": 1}\n{\"a\": 2}\n";
+        let options = ReadOptions::default().with_limits(Limits {
+            max_rows: Some(1),
+            max_bytes: None,
+        });
+        let error = from_jsonl_reader_with_options(Cursor::new(jsonl.as_bytes()), None, None, options).unwrap_err();
+        assert!(error.to_string().contains("max_rows"), "{error}");
+
+        let options = ReadOptions::default().with_limits(Limits {
+            max_rows: None,
+            max_bytes: Some(8),
+        });
+        let json_text = "[{\"a\": 1}, {\"a\": 2}]";
+        let error = from_json_reader_with_options(Cursor::new(json_text.as_bytes()), None, None, options.clone()).unwrap_err();
+        assert!(error.to_string().contains("max_bytes"), "{error}");
+        let error = from_toon_reader_with_options(
+            Cursor::new("meta:\n  title: TOON\ndata[1]{a}:\n  1".as_bytes()),
+            None,
+            None,
+            options.clone(),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("max_bytes"), "{error}");
+
+        let options = ReadOptions::default().with_limits(Limits {
+            max_rows: Some(1),
+            max_bytes: None,
+        });
+        let nested = "[{\"a\": {\"b\": 1}}]";
+        let error = from_json_reader_with_options(Cursor::new(nested.as_bytes()), None, None, options).unwrap_err();
+        assert!(error.to_string().contains("max_rows"), "{error}");
+    }
+
+    #[test]
+    fn reader_limits_stop_before_consuming_everything() {
+        use std::cell::Cell;
+        use std::io::{BufReader, Cursor};
+        use std::rc::Rc;
+
+        struct CountingRead<R> {
+            inner: R,
+            read: Rc<Cell<usize>>,
+        }
+
+        impl<R: Read> Read for CountingRead<R> {
+            fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+                let read = self.inner.read(buffer)?;
+                self.read.set(self.read.get() + read);
+                Ok(read)
+            }
+        }
+
+        let rows: String = (0..10_000).map(|index| format!("{{\"a\": {index}}}\n")).collect();
+        let total = rows.len();
+        let read = Rc::new(Cell::new(0));
+        let reader = CountingRead {
+            inner: Cursor::new(rows.as_bytes()),
+            read: Rc::clone(&read),
+        };
+        let options = ReadOptions::default().with_limits(Limits {
+            max_rows: Some(1),
+            max_bytes: None,
+        });
+        let error = from_jsonl_reader_with_options(BufReader::new(reader), None, None, options).unwrap_err();
+        assert!(error.to_string().contains("max_rows"));
+        assert!(read.get() < total, "read={} total={total}", read.get());
+
+        let csv: String = format!("a\n{}", (0..10_000).map(|index| format!("{index}\n")).collect::<String>());
+        let total = csv.len();
+        let read = Rc::new(Cell::new(0));
+        let reader = CountingRead {
+            inner: Cursor::new(csv.as_bytes()),
+            read: Rc::clone(&read),
+        };
+        let options = ReadOptions::default().with_limits(Limits {
+            max_rows: Some(1),
+            max_bytes: None,
+        });
+        let error = from_csv_reader_with_options(reader, None, None, options).unwrap_err();
+        assert!(error.to_string().contains("max_rows"));
+        assert!(read.get() < total, "read={} total={total}", read.get());
     }
 
     #[test]

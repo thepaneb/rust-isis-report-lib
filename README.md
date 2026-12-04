@@ -123,6 +123,11 @@ let payload = from_sqlite("sales.db", "SELECT * FROM sales", None, None)?;
 - `from_sqlite(path, query, meta, layout)` or `from_sqlite_connection`
 - `from_rows(columns, rows, meta, layout)` for any DB-API-style driver
 
+Reader-based variants accept any `Read`/`BufRead` source:
+`from_json_reader`, `from_jsonl_reader`, `from_toon_reader` and
+`from_csv_reader_with_options`. `ReadOptions` can enforce `max_rows`/`max_bytes`
+while the input is consumed.
+
 `polars` and `duckdb` are feature-gated and intentionally not rendered on
 docs.rs; see [feature-gated input adapters](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/feature-gated-inputs.md)
 for their signatures and examples.

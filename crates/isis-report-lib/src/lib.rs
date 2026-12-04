@@ -99,8 +99,9 @@ pub use inputs::from_duckdb_connection;
 #[cfg(feature = "sqlite")]
 pub use inputs::from_sqlite_connection;
 pub use inputs::{
-    from_csv, from_csv_reader, from_duckdb, from_json, from_json_str, from_json_value, from_jsonl, from_jsonl_str, from_polars, from_rows,
-    from_sqlite, payload_schema,
+    from_csv, from_csv_reader, from_csv_reader_with_options, from_duckdb, from_json, from_json_reader, from_json_reader_with_options,
+    from_json_str, from_json_value, from_jsonl, from_jsonl_reader, from_jsonl_reader_with_options, from_jsonl_str, from_polars, from_rows,
+    from_sqlite, from_toon_reader, from_toon_reader_with_options, payload_schema, ReadOptions,
 };
 pub use layout::{
     aggregate_values, assign_report_footnotes, build_report, collect_footnotes, convert_data, convert_layout, infer_layout,

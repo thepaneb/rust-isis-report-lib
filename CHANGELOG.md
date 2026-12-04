@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Reader-based input adapters: `from_json_reader`, `from_jsonl_reader`,
+  `from_toon_reader` and `from_csv_reader_with_options`.
+- `ReadOptions` with early `max_rows`/`max_bytes` checks while CSV, JSONL,
+  JSON and TOON inputs are consumed.
+
 ## [0.2.2] - 2026-12-04
 
 ### Fixed
