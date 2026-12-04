@@ -26,7 +26,11 @@ documented deprecations**; no public API is removed before `1.0`.
   the builder, `ReportService`/`prepare_report` and the JSON/CSV/rows adapters.
   README, migration guide and `quickstart` show the builder first. No public
   item is deprecated in 0.2.0 (see below).
-- **Next:** M3 validation and the `0.2.0` release.
+- **M3 validation complete** (2026-12-03): all-features tests, 6 doctests,
+  clippy, docs, package and semver checks are green; line coverage is 92.28%
+  with `--include-ignored` (gate 90% in this validation run). The `0.2.0`
+  release itself is intentionally deferred.
+- **Next:** publish `0.2.0` when requested.
 
 ## Milestones
 
@@ -83,10 +87,10 @@ now would create churn without a migration win.
 
 ### M3: Validation and release
 
-- Add compile/doctest coverage for the new API.
-- Run `cargo semver-checks` against `0.1.1`; expect only additions.
-- Keep coverage above 90% and performance budgets met.
-- Release `0.2.0` through the OIDC `Release` workflow with SBOM.
+- [x] Add compile/doctest coverage for the new API.
+- [x] Run `cargo semver-checks` against `0.1.1`; expect only additions.
+- [x] Keep coverage above 90% and performance budgets met.
+- [ ] Release `0.2.0` through the OIDC `Release` workflow with SBOM.
 
 ## Compatibility policy
 

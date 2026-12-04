@@ -11,7 +11,7 @@ Updated after the `0.1.1` release.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
 - **299 Rust test entries** plus **6 doctests**; the Python suite has **29 files
   / 452 tests** mapped in the [parity audit](parity.md).
-- Line coverage: **92.21%** with `--include-ignored` (`report.rs` 98.76%);
+- Line coverage: **92.28%** with `--include-ignored` (`report.rs` 98.76%);
   the CI gate is 85%.
 - Rustdoc: `#![warn(missing_docs)]` with **zero missing docs** under default and
   all features; doctests cover the builder, service and input adapters.
@@ -21,10 +21,10 @@ Updated after the `0.1.1` release.
 
 ## Now
 
-- `0.2.0` **M1 and M2 are implemented**: typed `Report` builder and options,
-  chainable `Meta` setters, zero missing-doc warnings, doctests for the builder,
-  service and inputs, and a deprecation audit with no removals. M3 (validation
-  and release) is next.
+- `0.2.0` **M1, M2 and M3 validation are complete**: typed `Report` builder
+  and options, zero missing-doc warnings, doctests for the builder/service/
+  inputs, no deprecations, semver checks green and 92.28% line coverage. The
+  `0.2.0` release is intentionally deferred until requested.
 - No release-blocking work: `0.1.1` shipped with Trusted Publishing. Keep CI
   green and monitor the release on crates.io/docs.rs.
 
