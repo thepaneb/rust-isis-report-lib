@@ -29,7 +29,8 @@ Updated after the `0.3.0` release.
 
 ## Next
 
-- Plan `0.4.0` (corporate PDF, WASM/edge or CLI automation).
+- [0.4.0 plan: corporate PDF (metadata + PDF/UA)](roadmap-0.4.0.md) - document
+  metadata, tagged structure, accessible HTML semantics and a font audit.
 - Keep `pdf_backend` and `signing` above 90% while the APIs evolve.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
 - Keep the [release checklist](release.md) current after each release.
@@ -61,6 +62,7 @@ Updated after the `0.3.0` release.
 - [0.2.1 docs.rs attempt](roadmap-0.2.1.md)
 - [0.2.2 docs.rs fix (shipped)](roadmap-0.2.2.md)
 - [0.3.0 plan: incremental I/O and scale (shipped)](roadmap-0.3.0.md)
+- [0.4.0 plan: corporate PDF](roadmap-0.4.0.md)
 - [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)
