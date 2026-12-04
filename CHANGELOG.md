@@ -17,6 +17,11 @@ All notable changes to this project are documented here. The format follows
   `export_csv`, `export_text` and `export_xlsx` APIs keep their signatures and
   delegate to the new writers.
 
+### Fixed
+
+- Chromium's launch timeout is now 60 seconds, reducing flaky PDF startup
+  failures on slow CI runners.
+
 ## [0.2.2] - 2026-12-04
 
 ### Fixed

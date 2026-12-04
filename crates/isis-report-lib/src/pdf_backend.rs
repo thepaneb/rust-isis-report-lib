@@ -671,7 +671,11 @@ impl WorkerState {
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(&profile, std::fs::Permissions::from_mode(0o700));
         }
-        let config = match BrowserConfig::builder().user_data_dir(&profile).build() {
+        let config = match BrowserConfig::builder()
+            .user_data_dir(&profile)
+            .launch_timeout(Duration::from_secs(60))
+            .build()
+        {
             Ok(config) => config,
             Err(error) => {
                 let _ = std::fs::remove_dir_all(&profile);
