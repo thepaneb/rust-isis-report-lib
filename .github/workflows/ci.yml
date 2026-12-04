@@ -93,6 +93,7 @@ jobs:
         timeout-minutes: 15
         env:
           CHROME: ${{ runner.os == 'macOS' && '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' || steps.setup-chrome.outputs.chrome-path }}
+          ISIS_REPORT_PDF_WORKERS: "1"
         run: "cargo test -p isis-report-lib --features cli --lib pdf_backend::tests:: -- --ignored --test-threads=1"
 
   msrv:
