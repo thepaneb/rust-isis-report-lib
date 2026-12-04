@@ -1680,6 +1680,7 @@ mod tests {
     #[ignore = "requires a local Chromium/Chrome installation"]
     async fn cross_platform_smoke() {
         let _cleanup = PoolCleanup;
+        shutdown_pdf_pool();
         let options = PdfOptions {
             format: PageFormat::Letter,
             ..PdfOptions::default()
@@ -1695,6 +1696,7 @@ mod tests {
     #[ignore = "requires a local Chromium/Chrome installation"]
     async fn renders_a_real_pdf() {
         let _cleanup = PoolCleanup;
+        shutdown_pdf_pool();
         let options = PdfOptions::default();
         let pdf = render_html_to_pdf("<!doctype html><html><body><h1>Hello PDF</h1></body></html>", &options)
             .await
@@ -1707,6 +1709,7 @@ mod tests {
     #[ignore = "requires a local Chromium/Chrome installation"]
     async fn pdf_page_format_is_applied() {
         let _cleanup = PoolCleanup;
+        shutdown_pdf_pool();
         let options = PdfOptions {
             format: PageFormat::Letter,
             ..PdfOptions::default()
