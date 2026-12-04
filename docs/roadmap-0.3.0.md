@@ -66,7 +66,7 @@ points stay and delegate to the new code paths.
   PDF/XLSX reject stdout before rendering.
 - [x] M4 scale benchmarks: 100k-row Criterion workload and `perf_check`
   budgets for CSV/XLSX.
-- [ ] `0.3.0` release via Trusted Publishing.
+- [x] `0.3.0` release via Trusted Publishing.
 
 ## CLI
 
@@ -124,8 +124,8 @@ cat rows.csv   | isis-report generate - --input-format csv --format text -o -
 - [x] CLI supports `-` for stdin/stdout on CSV, text and HTML; PDF/XLSX reject
   stdout with a clear error.
 - [x] 100k-row benchmarks run in CI within the budget.
-- [ ] Coverage stays above 90%, docs have zero warnings and semver checks pass.
-- [ ] `0.3.0` is published via Trusted Publishing with the SBOM.
+- [x] Coverage stays above 90%, docs have zero warnings and semver checks pass.
+- [x] `0.3.0` is published via Trusted Publishing with the SBOM.
 
 ## Risks
 

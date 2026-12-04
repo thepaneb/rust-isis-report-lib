@@ -1,13 +1,13 @@
 # Roadmap
 
-Updated after the `0.2.2` release.
+Updated after the `0.3.0` release.
 
 ## Current state
 
-- `isis-report-lib 0.2.2` is published on crates.io and docs.rs.
-- GitHub release `v0.2.2` includes the CycloneDX SBOM.
+- `isis-report-lib 0.3.0` is published on crates.io and docs.rs.
+- GitHub release `v0.3.0` includes the CycloneDX SBOM.
 - `0.2.1` is **yanked**: its docs.rs build failed because DuckDB downloads a
-  prebuilt library at build time; `0.2.2` supersedes it.
+  prebuilt library at build time; `0.2.2` and `0.3.0` supersede it.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
@@ -23,15 +23,13 @@ Updated after the `0.2.2` release.
 
 ## Now
 
-- `0.2.2` restored the docs.rs build and documents the Polars/DuckDB adapters in
-  the feature-gated input guide; `0.2.0` added the typed `Report` builder and
-  options, zero missing-doc warnings, doctests and 92.28% line coverage.
-- Keep CI green and monitor the `0.2.2` release on crates.io/docs.rs.
+- `0.3.0` shipped incremental I/O: reader-based inputs with early limits,
+  writer-based CSV/text/XLSX exports, CLI stdin/stdout and 100k-row benchmarks.
+- Keep CI green and monitor the `0.3.0` release on crates.io/docs.rs.
 
 ## Next
 
-- [0.3.0 plan: incremental I/O and scale](roadmap-0.3.0.md) - reader/writer
-  adapters, early limits, CLI stdin/stdout and 100k-row benchmarks.
+- Plan `0.4.0` (corporate PDF, WASM/edge or CLI automation).
 - Keep `pdf_backend` and `signing` above 90% while the APIs evolve.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
 - Keep the [release checklist](release.md) current after each release.
@@ -62,7 +60,7 @@ Updated after the `0.2.2` release.
 - [0.2.0 plan (shipped)](roadmap-0.2.md)
 - [0.2.1 docs.rs attempt](roadmap-0.2.1.md)
 - [0.2.2 docs.rs fix (shipped)](roadmap-0.2.2.md)
-- [0.3.0 plan: incremental I/O and scale](roadmap-0.3.0.md)
+- [0.3.0 plan: incremental I/O and scale (shipped)](roadmap-0.3.0.md)
 - [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)
