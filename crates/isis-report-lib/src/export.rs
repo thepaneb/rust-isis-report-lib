@@ -6,6 +6,7 @@
 //! last row, group footers and the grand summary as `(label, value, mask)`.
 
 use std::collections::HashSet;
+use std::io::Write;
 
 use indexmap::IndexMap;
 
@@ -652,8 +653,22 @@ fn cell_text(row: &IndexMap<String, Value>, column: &Column, meta: Option<&Value
     format_value(value, &column.mask, locale, currency, Some(&column.field))
 }
 
-/// Render tables + summary as CSV text (locale-formatted values).
-pub fn render_csv(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>, delimiter: char) -> Result<String> {
+/// Write tables + summary as CSV (locale-formatted values) to a writer.
+///
+/// ```
+/// use isis_report_lib::{collect_tables, prepare_report, write_csv, Value};
+/// use serde_json::json;
+///
+/// let payload = Value::from_json(json!({"meta": {"title": "Sales"}, "data": [{"a": 1}]}));
+/// let prepared = prepare_report(&payload, None)?;
+/// let meta = prepared.meta.to_value();
+/// let (tables, summaries) = collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
+/// let mut output = Vec::new();
+/// write_csv(&tables, &summaries, Some(&meta), ',', &mut output)?;
+/// assert!(String::from_utf8(output).unwrap().contains("Sales"));
+/// # Ok::<(), isis_report_lib::Error>(())
+/// ```
+pub fn write_csv<W: Write>(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>, delimiter: char, writer: W) -> Result<()> {
     if !delimiter.is_ascii() {
         return Err(Error::option(format!(
             "Invalid CSV delimiter (must be a single ASCII character): {delimiter:?}"
@@ -664,7 +679,7 @@ pub fn render_csv(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Valu
         .terminator(csv::Terminator::Any(b'\n'))
         .quote_style(csv::QuoteStyle::Necessary)
         .flexible(true)
-        .from_writer(Vec::new());
+        .from_writer(writer);
     let title = meta.and_then(|meta| meta.get("title")).and_then(Value::as_str);
     if let Some(title) = title {
         writer.write_record([format!("# {title}")])?;
@@ -701,9 +716,13 @@ pub fn render_csv(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Valu
             writer.write_record([row.label.clone(), guard_formula(&text, &row.value)])?;
         }
     }
-    let bytes = writer
-        .into_inner()
-        .map_err(|error| Error::message(format!("CSV writer error: {error}")))?;
+    writer.flush().map_err(|error| Error::message(format!("CSV writer error: {error}")))
+}
+
+/// Render tables + summary as CSV text (locale-formatted values).
+pub fn render_csv(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>, delimiter: char) -> Result<String> {
+    let mut bytes = Vec::new();
+    write_csv(tables, summaries, meta, delimiter, &mut bytes)?;
     String::from_utf8(bytes).map_err(|error| Error::message(format!("CSV is not UTF-8: {error}")))
 }
 
@@ -713,9 +732,21 @@ pub fn build_workbook(tables: &[Table], summaries: &[SummaryRow], meta: Option<&
     xlsx_impl::build_workbook(tables, summaries, meta)
 }
 
+/// Write an .xlsx workbook to a writer (feature `xlsx`).
+#[cfg(feature = "xlsx")]
+pub fn write_workbook<W: Write + Send>(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>, writer: W) -> Result<()> {
+    xlsx_impl::write_workbook(tables, summaries, meta, writer)
+}
+
 /// Build an .xlsx workbook (feature disabled).
 #[cfg(not(feature = "xlsx"))]
 pub fn build_workbook(_tables: &[Table], _summaries: &[SummaryRow], _meta: Option<&Value>) -> Result<Vec<u8>> {
+    Err(Error::FeatureDisabled("XLSX export requires the 'xlsx' feature (rust_xlsxwriter)"))
+}
+
+/// Write an .xlsx workbook (feature disabled).
+#[cfg(not(feature = "xlsx"))]
+pub fn write_workbook<W: Write + Send>(_tables: &[Table], _summaries: &[SummaryRow], _meta: Option<&Value>, _writer: W) -> Result<()> {
     Err(Error::FeatureDisabled("XLSX export requires the 'xlsx' feature (rust_xlsxwriter)"))
 }
 
@@ -983,6 +1014,7 @@ mod xlsx_impl {
         Chart, ChartFormat, ChartLine, ChartSolidFill, ChartType, Color, ConditionalFormatDataBar, ConditionalFormatType, Format,
         FormatBorder, Workbook, Worksheet,
     };
+    use std::io::Write;
 
     fn rgb(spec: &str) -> Color {
         let hex = spec.trim_start_matches('#');
@@ -1391,6 +1423,13 @@ mod xlsx_impl {
         workbook
             .save_to_buffer()
             .map_err(|error| Error::message(format!("XLSX error: {error}")))
+    }
+
+    pub fn write_workbook<W: Write + Send>(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>, mut writer: W) -> Result<()> {
+        let bytes = build_workbook(tables, summaries, meta)?;
+        writer
+            .write_all(&bytes)
+            .map_err(|error| Error::message(format!("XLSX write error: {error}")))
     }
 }
 

@@ -135,6 +135,13 @@ for their signatures and examples.
 Dates, datetimes and decimals are kept as native `Value` variants; `NaN` is
 normalized to `Null`.
 
+## Writers
+
+`Report::write_csv`, `write_text` and `write_xlsx` accept any `Write` sink;
+`write_csv` and `write_workbook` are the free-function equivalents. The existing
+`export_csv`, `export_text` and `export_xlsx` methods keep returning
+`String`/`Vec<u8>`.
+
 ## CLI
 
 ```console

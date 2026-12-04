@@ -27,11 +27,14 @@
 //! ```
 
 use std::borrow::Cow;
+use std::io::Write;
 
 use indexmap::IndexMap;
 
 use crate::error::{Error, Result};
-use crate::export::{build_workbook, collect_tables, render_csv};
+#[cfg(feature = "xlsx")]
+use crate::export::write_workbook;
+use crate::export::{build_workbook, collect_tables, render_csv, write_csv as write_csv_tables};
 use crate::options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions};
 use crate::payload::{Limits, Meta};
 use crate::service::{prepare_report, PreparedReport, ReportService};
@@ -293,29 +296,58 @@ impl Report {
         self.render_html(&RenderOptions::default())
     }
 
-    /// Export CSV with explicit options.
-    pub fn export_csv(&self, options: CsvOptions) -> Result<String> {
+    /// Write CSV to any writer.
+    pub fn write_csv<W: Write>(&self, mut writer: W, options: CsvOptions) -> Result<()> {
         let prepared = self.prepared_with(options.limits)?;
         let meta = prepared.meta.to_value();
         let (tables, summaries) = collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
-        let text = render_csv(&tables, &summaries, Some(&meta), options.delimiter)?;
-        Ok(if options.bom { format!("\u{feff}{text}") } else { text })
+        if options.bom {
+            writer
+                .write_all(b"\xef\xbb\xbf")
+                .map_err(|error| Error::message(format!("CSV write error: {error}")))?;
+        }
+        write_csv_tables(&tables, &summaries, Some(&meta), options.delimiter, writer)
     }
 
-    /// Render the visible-only plain-text export with explicit options.
-    pub fn export_text(&self, options: TextOptions) -> Result<String> {
+    /// Export CSV with explicit options.
+    pub fn export_csv(&self, options: CsvOptions) -> Result<String> {
+        let mut bytes = Vec::new();
+        self.write_csv(&mut bytes, options)?;
+        String::from_utf8(bytes).map_err(|error| Error::message(format!("CSV is not UTF-8: {error}")))
+    }
+
+    /// Write the visible-only plain-text export to any writer.
+    pub fn write_text<W: Write>(&self, mut writer: W, options: TextOptions) -> Result<()> {
         let prepared = self.prepared_with(options.limits)?;
         let meta = prepared.meta.to_value();
         let (tables, summaries) = collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
         let text = render_csv(&tables, &summaries, Some(&meta), ',')?;
         let text = if options.sanitize { sanitize_text(&text) } else { text };
-        Ok(wrap_report_text(&text))
+        writer
+            .write_all(wrap_report_text(&text).as_bytes())
+            .map_err(|error| Error::message(format!("Text write error: {error}")))
+    }
+
+    /// Render the visible-only plain-text export with explicit options.
+    pub fn export_text(&self, options: TextOptions) -> Result<String> {
+        let mut bytes = Vec::new();
+        self.write_text(&mut bytes, options)?;
+        String::from_utf8(bytes).map_err(|error| Error::message(format!("Text is not UTF-8: {error}")))
     }
 
     /// Shortcut for [`export_text`](Self::export_text) with default options and
     /// an explicit sanitize flag.
     pub fn render_text(&self, sanitize: bool) -> Result<String> {
         self.export_text(TextOptions::default().with_sanitize(sanitize))
+    }
+
+    /// Write an `.xlsx` workbook to any writer. Requires the `xlsx` feature.
+    #[cfg(feature = "xlsx")]
+    pub fn write_xlsx<W: Write + Send>(&self, writer: W, options: XlsxOptions) -> Result<()> {
+        let prepared = self.prepared_with(options.limits)?;
+        let meta = prepared.meta.to_value();
+        let (tables, summaries) = collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
+        write_workbook(&tables, &summaries, Some(&meta), writer)
     }
 
     /// Export an `.xlsx` workbook with explicit options.
@@ -527,6 +559,35 @@ mod tests {
         assert!(report.render_text(false).unwrap().contains("Pen"));
         let text = report.export_text(TextOptions::new().with_sanitize(false)).unwrap();
         assert!(text.contains("Pen"));
+    }
+
+    #[test]
+    fn writer_methods_match_export_methods() {
+        let report = sample().data(json!([{"product": "Pen", "total": 12.5}])).build().unwrap();
+
+        let expected = report.export_csv(CsvOptions::default()).unwrap();
+        let mut bytes = Vec::new();
+        report.write_csv(&mut bytes, CsvOptions::default()).unwrap();
+        assert_eq!(String::from_utf8(bytes).unwrap(), expected);
+
+        let options = CsvOptions::new().with_delimiter(';').with_bom(true);
+        let expected = report.export_csv(options.clone()).unwrap();
+        let mut bytes = Vec::new();
+        report.write_csv(&mut bytes, options).unwrap();
+        assert_eq!(String::from_utf8(bytes).unwrap(), expected);
+
+        let expected = report.export_text(TextOptions::default()).unwrap();
+        let mut bytes = Vec::new();
+        report.write_text(&mut bytes, TextOptions::default()).unwrap();
+        assert_eq!(String::from_utf8(bytes).unwrap(), expected);
+
+        #[cfg(feature = "xlsx")]
+        {
+            let expected = report.export_xlsx(XlsxOptions::default()).unwrap();
+            let mut bytes = Vec::new();
+            report.write_xlsx(&mut bytes, XlsxOptions::default()).unwrap();
+            assert_eq!(bytes, expected);
+        }
     }
 
     #[test]

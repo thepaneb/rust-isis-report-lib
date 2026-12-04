@@ -87,7 +87,7 @@ pub use api::{
 pub use charts::{bar_chart, build_chart, line_chart, pie_chart, sparkline};
 pub use crosstab::{build_crosstab, Crosstab};
 pub use error::{Error, Result};
-pub use export::{build_workbook, collect_tables, render_csv, Column, SummaryRow, Table};
+pub use export::{build_workbook, collect_tables, render_csv, write_csv, write_workbook, Column, SummaryRow, Table};
 pub use formatting::{
     cell_style, cell_style_dict, field_text, format_value, normalize_color_scale, normalize_footnote, normalize_locale, CellStyle,
     ColorScale, Footnote,

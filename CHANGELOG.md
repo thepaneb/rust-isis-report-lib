@@ -12,6 +12,10 @@ All notable changes to this project are documented here. The format follows
   `from_toon_reader` and `from_csv_reader_with_options`.
 - `ReadOptions` with early `max_rows`/`max_bytes` checks while CSV, JSONL,
   JSON and TOON inputs are consumed.
+- Writer-based exports: `write_csv`, `write_workbook`, `Report::write_csv`,
+  `Report::write_text` and `Report::write_xlsx`. The existing `render_csv`,
+  `export_csv`, `export_text` and `export_xlsx` APIs keep their signatures and
+  delegate to the new writers.
 
 ## [0.2.2] - 2026-12-04
 

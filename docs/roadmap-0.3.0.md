@@ -59,7 +59,9 @@ points stay and delegate to the new code paths.
 
 - [x] M1 readers: `ReadOptions`, JSON/JSONL/TOON/CSV reader adapters and early
   limits (tests include an abort-before-EOF check).
-- [ ] M2 writers.
+- [x] M2 writers: `write_csv`, `write_workbook`, `Report::write_csv`,
+  `write_text` and `write_xlsx`; old APIs delegate and outputs are
+  byte-identical.
 - [ ] M3 CLI stdin/stdout.
 - [ ] M4 scale benchmarks and release.
 
@@ -114,7 +116,7 @@ cat rows.csv   | isis-report generate - --input-format csv --format text -o -
 - [x] `from_json_reader`, `from_jsonl_reader`, `from_toon_reader` and
   `from_csv_reader_with_options` are available and documented.
 - [x] Limits abort large inputs before the full payload is materialized.
-- [ ] `Report::write_csv`, `write_text` and `write_xlsx` produce byte-identical
+- [x] `Report::write_csv`, `write_text` and `write_xlsx` produce byte-identical
   output to the existing `String`/`Vec<u8>` APIs.
 - [ ] CLI supports `-` for stdin/stdout on CSV, text and HTML; PDF/XLSX reject
   stdout with a clear error.
