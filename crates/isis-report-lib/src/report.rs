@@ -98,6 +98,24 @@ impl ReportBuilder {
         self
     }
 
+    /// Set the document author metadata.
+    pub fn author(mut self, author: impl Into<String>) -> Self {
+        self.meta.insert("author".to_string(), Value::String(author.into()));
+        self
+    }
+
+    /// Set the document subject metadata.
+    pub fn subject(mut self, subject: impl Into<String>) -> Self {
+        self.meta.insert("subject".to_string(), Value::String(subject.into()));
+        self
+    }
+
+    /// Set the document keywords metadata.
+    pub fn keywords(mut self, keywords: impl Into<String>) -> Self {
+        self.meta.insert("keywords".to_string(), Value::String(keywords.into()));
+        self
+    }
+
     /// Set the BCP-47 locale used by formatting and localized labels.
     pub fn locale(mut self, locale: impl Into<String>) -> Self {
         self.meta.insert("locale".to_string(), Value::String(locale.into()));
@@ -432,6 +450,9 @@ mod tests {
             .title("Sales")
             .subtitle("Quarterly")
             .company("ACME")
+            .author("Author")
+            .subject("Subject")
+            .keywords("one,two")
             .locale("en-US")
             .currency("USD")
             .layout(json!({
@@ -447,6 +468,9 @@ mod tests {
         assert_eq!(report.meta().title(), Some("Sales"));
         assert_eq!(report.meta().sub_title(), Some("Quarterly"));
         assert_eq!(report.meta().company(), Some("ACME"));
+        assert_eq!(report.meta().author(), Some("Author"));
+        assert_eq!(report.meta().subject(), Some("Subject"));
+        assert_eq!(report.meta().keywords(), Some("one,two"));
         assert_eq!(report.meta().locale(), "en-US");
         assert_eq!(report.meta().currency(), Some("USD"));
         assert_eq!(report.meta().direction(), "ltr");
@@ -667,6 +691,9 @@ mod tests {
             .with_title("T")
             .with_subtitle("S")
             .with_company("C")
+            .with_author("A")
+            .with_subject("Sub")
+            .with_keywords("k1,k2")
             .with_locale("pt-BR")
             .with_currency("BRL")
             .with_direction("rtl")
@@ -676,6 +703,9 @@ mod tests {
         assert_eq!(meta.title(), Some("T"));
         assert_eq!(meta.sub_title(), Some("S"));
         assert_eq!(meta.company(), Some("C"));
+        assert_eq!(meta.author(), Some("A"));
+        assert_eq!(meta.subject(), Some("Sub"));
+        assert_eq!(meta.keywords(), Some("k1,k2"));
         assert_eq!(meta.locale(), "pt-BR");
         assert_eq!(meta.currency(), Some("BRL"));
         assert_eq!(meta.direction(), "rtl");

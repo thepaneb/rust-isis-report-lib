@@ -458,6 +458,9 @@ pub fn payload_schema() -> serde_json::Value {
                     "title": {"anyOf": [{"type": "string"}, {"type": "null"}]},
                     "sub_title": {"anyOf": [{"type": "string"}, {"type": "null"}]},
                     "company": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "author": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "subject": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "keywords": {"anyOf": [{"type": "string"}, {"type": "null"}]},
                     "mode": {"type": "string", "default": "exact"},
                     "page": {"anyOf": [{"type": "object"}, {"type": "null"}]},
                     "locale": {"anyOf": [{"type": "string"}, {"type": "null"}]},
@@ -1181,6 +1184,9 @@ mod tests {
         let schema = payload_schema();
         assert_eq!(schema["title"], "ReportPayload");
         assert!(schema["$defs"].get("MetaInfo").is_some());
+        assert!(schema["$defs"]["MetaInfo"]["properties"].get("author").is_some());
+        assert!(schema["$defs"]["MetaInfo"]["properties"].get("subject").is_some());
+        assert!(schema["$defs"]["MetaInfo"]["properties"].get("keywords").is_some());
         assert!(schema["properties"].get("meta").is_some());
         assert!(schema["properties"].get("data").is_some());
     }

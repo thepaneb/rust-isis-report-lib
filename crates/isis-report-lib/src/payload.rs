@@ -21,10 +21,13 @@ pub const DEFAULT_MAX_ROWS: usize = 1_000_000;
 pub const DEFAULT_MAX_BYTES: usize = 64 * 1024 * 1024;
 
 const LIMIT_KEYS: [&str; 2] = ["max_rows", "max_bytes"];
-const META_KEYS: [&str; 16] = [
+const META_KEYS: [&str; 19] = [
     "title",
     "sub_title",
     "company",
+    "author",
+    "subject",
+    "keywords",
     "mode",
     "page",
     "locale",
@@ -159,6 +162,24 @@ impl Meta {
         self
     }
 
+    /// Chainable author setter.
+    pub fn with_author(mut self, author: impl Into<String>) -> Self {
+        self.set("author", author.into());
+        self
+    }
+
+    /// Chainable subject setter.
+    pub fn with_subject(mut self, subject: impl Into<String>) -> Self {
+        self.set("subject", subject.into());
+        self
+    }
+
+    /// Chainable keywords setter.
+    pub fn with_keywords(mut self, keywords: impl Into<String>) -> Self {
+        self.set("keywords", keywords.into());
+        self
+    }
+
     /// Chainable locale setter.
     pub fn with_locale(mut self, locale: impl Into<String>) -> Self {
         self.set("locale", locale.into());
@@ -202,6 +223,21 @@ impl Meta {
     /// Company shown in the header.
     pub fn company(&self) -> Option<&str> {
         self.get("company").and_then(Value::as_str)
+    }
+
+    /// Document author.
+    pub fn author(&self) -> Option<&str> {
+        self.get("author").and_then(Value::as_str)
+    }
+
+    /// Document subject.
+    pub fn subject(&self) -> Option<&str> {
+        self.get("subject").and_then(Value::as_str)
+    }
+
+    /// Document keywords.
+    pub fn keywords(&self) -> Option<&str> {
+        self.get("keywords").and_then(Value::as_str)
     }
 
     /// Rendering mode.
@@ -357,7 +393,17 @@ fn validate_meta(meta: &Value, problems: &mut Problems) {
         }
         let string_field = matches!(
             key.as_str(),
-            "title" | "sub_title" | "company" | "mode" | "locale" | "currency" | "accent_color" | "logo"
+            "title"
+                | "sub_title"
+                | "company"
+                | "author"
+                | "subject"
+                | "keywords"
+                | "mode"
+                | "locale"
+                | "currency"
+                | "accent_color"
+                | "logo"
         );
         if key == "mode" && value.is_null() {
             problems.push("meta.mode", "Input should be a valid string");
@@ -736,6 +782,9 @@ mod tests {
                 "title": "T",
                 "sub_title": "S",
                 "company": "C",
+                "author": "A",
+                "subject": "Sub",
+                "keywords": "one,two",
                 "mode": "exact",
                 "page": {"orientation": "landscape"},
                 "locale": "en-US",
@@ -757,6 +806,9 @@ mod tests {
         assert_eq!(meta.title(), Some("T"));
         assert_eq!(meta.sub_title(), Some("S"));
         assert_eq!(meta.company(), Some("C"));
+        assert_eq!(meta.author(), Some("A"));
+        assert_eq!(meta.subject(), Some("Sub"));
+        assert_eq!(meta.keywords(), Some("one,two"));
         assert_eq!(meta.mode(), Some("exact"));
         assert_eq!(meta.locale(), "en-US");
         assert_eq!(meta.direction(), "rtl");

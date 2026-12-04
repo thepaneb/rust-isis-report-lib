@@ -6,6 +6,14 @@ Make generated PDFs enterprise-ready: consistent document metadata, tagged
 structure suitable for PDF/UA, accessible HTML semantics and an audit that fonts
 are embedded. PDF/A is deliberately deferred to a later release.
 
+## Status
+
+- [x] M1 metadata model: `author`/`subject`/`keywords` meta keys, `PdfMetadata`
+  and `PdfOptions.pdf_ua`.
+- [ ] M2 PDF/UA structure.
+- [ ] M3 fonts, validation and CLI.
+- [ ] M4 release.
+
 ## In scope
 
 - Document metadata: title, author, subject, keywords, creator, producer,

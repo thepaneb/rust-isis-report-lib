@@ -12,6 +12,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
+use crate::payload::Meta;
+
 use chromiumoxide::browser::{Browser, BrowserConfig};
 use chromiumoxide::cdp::browser_protocol::emulation::SetScriptExecutionDisabledParams;
 use chromiumoxide::cdp::browser_protocol::fetch::{
@@ -131,6 +133,61 @@ impl Default for Margins {
     }
 }
 
+/// Optional metadata overrides for the generated PDF.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PdfMetadata {
+    /// Document title.
+    pub title: Option<String>,
+    /// Document author.
+    pub author: Option<String>,
+    /// Document subject.
+    pub subject: Option<String>,
+    /// Document keywords (comma-separated).
+    pub keywords: Option<String>,
+    /// Creating application.
+    pub creator: Option<String>,
+    /// BCP-47 language tag.
+    pub language: Option<String>,
+}
+
+impl PdfMetadata {
+    /// Derive metadata from the normalized report metadata.
+    pub fn from_meta(meta: &Meta) -> Self {
+        Self {
+            title: meta.title().map(str::to_string),
+            author: meta.author().or_else(|| meta.company()).map(str::to_string),
+            subject: meta.subject().or_else(|| meta.sub_title()).map(str::to_string),
+            keywords: meta.keywords().map(str::to_string),
+            creator: None,
+            language: Some(meta.locale()),
+        }
+    }
+
+    /// Apply non-empty overrides on top of this metadata.
+    pub fn with_overrides(mut self, overrides: &PdfMetadata) -> Self {
+        if overrides.title.is_some() {
+            self.title = overrides.title.clone();
+        }
+        if overrides.author.is_some() {
+            self.author = overrides.author.clone();
+        }
+        if overrides.subject.is_some() {
+            self.subject = overrides.subject.clone();
+        }
+        if overrides.keywords.is_some() {
+            self.keywords = overrides.keywords.clone();
+        }
+        if overrides.creator.is_some() {
+            self.creator = overrides.creator.clone();
+        }
+        if overrides.language.is_some() {
+            self.language = overrides.language.clone();
+        }
+        self
+    }
+}
+
 /// PDF backend selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum PdfBackend {
@@ -181,6 +238,12 @@ pub struct PdfOptions {
     pub allowed_hosts: Option<Vec<String>>,
     /// Write `report.html`, `report.png` and `trace.json` here.
     pub debug_dir: Option<PathBuf>,
+    /// Enable PDF/UA metadata and tagged output.
+    #[serde(default)]
+    pub pdf_ua: bool,
+    /// Optional metadata overrides for the generated PDF.
+    #[serde(default)]
+    pub metadata: Option<PdfMetadata>,
 }
 
 impl Default for PdfOptions {
@@ -204,11 +267,22 @@ impl Default for PdfOptions {
             prefer_css_page_size: false,
             allowed_hosts: None,
             debug_dir: None,
+            pdf_ua: false,
+            metadata: None,
         }
     }
 }
 
 impl PdfOptions {
+    /// Resolve PDF metadata from the report metadata plus explicit overrides.
+    pub fn resolved_metadata(&self, meta: &Meta) -> PdfMetadata {
+        let resolved = PdfMetadata::from_meta(meta);
+        match &self.metadata {
+            Some(overrides) => resolved.with_overrides(overrides),
+            None => resolved,
+        }
+    }
+
     /// Validate option ranges before launching a browser.
     pub fn validate(&self) -> Result<(), PdfError> {
         if self.width.is_some() != self.height.is_some() {
@@ -1363,6 +1437,49 @@ mod tests {
         options.margin.bottom = "0in".to_string();
         options.debug_dir = Some(std::path::PathBuf::new());
         assert!(options.validate().is_err());
+    }
+
+    #[test]
+    fn resolves_pdf_metadata_and_ua_defaults() {
+        let meta = Meta::new()
+            .with_title("T")
+            .with_company("ACME")
+            .with_subtitle("S")
+            .with_author("A")
+            .with_subject("Sub")
+            .with_keywords("one,two")
+            .with_locale("pt-BR");
+        let options = PdfOptions::default();
+        assert!(!options.pdf_ua);
+        assert!(options.metadata.is_none());
+        let resolved = options.resolved_metadata(&meta);
+        assert_eq!(resolved.title.as_deref(), Some("T"));
+        assert_eq!(resolved.author.as_deref(), Some("A"));
+        assert_eq!(resolved.subject.as_deref(), Some("Sub"));
+        assert_eq!(resolved.keywords.as_deref(), Some("one,two"));
+        assert_eq!(resolved.language.as_deref(), Some("pt-BR"));
+
+        let fallback = Meta::new().with_title("T").with_company("ACME").with_subtitle("S");
+        let resolved = options.resolved_metadata(&fallback);
+        assert_eq!(resolved.author.as_deref(), Some("ACME"));
+        assert_eq!(resolved.subject.as_deref(), Some("S"));
+
+        let options = PdfOptions {
+            metadata: Some(PdfMetadata {
+                title: Some("Override".to_string()),
+                creator: Some("Custom".to_string()),
+                language: Some("en-US".to_string()),
+                ..PdfMetadata::default()
+            }),
+            ..PdfOptions::default()
+        };
+        let resolved = options.resolved_metadata(&meta);
+        assert_eq!(resolved.title.as_deref(), Some("Override"));
+        assert_eq!(resolved.author.as_deref(), Some("A"));
+        assert_eq!(resolved.subject.as_deref(), Some("Sub"));
+        assert_eq!(resolved.keywords.as_deref(), Some("one,two"));
+        assert_eq!(resolved.creator.as_deref(), Some("Custom"));
+        assert_eq!(resolved.language.as_deref(), Some("en-US"));
     }
 
     #[test]
