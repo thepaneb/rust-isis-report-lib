@@ -23,6 +23,26 @@ The `0.2.0` docs.rs build took **47s** and **3.35 GB** of the 6.4 GB sandbox
 limit, so there is room, but Polars and DuckDB are the two heaviest optional
 dependencies and must be measured before enabling them.
 
+## Measurement (2026-12-04)
+
+A clean local docs build with the proposed feature set:
+
+```console
+CARGO_TARGET_DIR=<disposable> cargo doc -p isis-report-lib --no-deps \
+  --features "cli,arrow,sqlite,weasyprint-cli,polars,duckdb"
+```
+
+- **Time:** 5m20s-5m29s (two clean runs, Windows, stable 1.99.1).
+- **Peak sampled memory:** about **2.5 GB** across `rustc`/`cargo` processes.
+- **Result:** exit 0, `RUSTDOCFLAGS="-D warnings"`, docs generated.
+- **Docs.rs limits:** 15 minutes / 6.4 GB, so enabling both is feasible.
+  Docs.rs itself remains the final gate (nightly/Linux).
+
+## Status
+
+- [x] Clean build measured and within the docs.rs limits.
+- [ ] Docs.rs metadata, CI docs check and `0.2.1` release pending.
+
 ## Approach
 
 Enable both features in the docs.rs metadata **after** proving a clean local
@@ -66,10 +86,10 @@ the build is too heavy.
 
 ## Acceptance criteria
 
-- [ ] Clean docs build with `polars` + `duckdb` measured and documented.
+- [x] Clean docs build with `polars` + `duckdb` measured and documented.
 - [ ] `docs.rs` metadata includes both features.
 - [ ] `from_polars` and `from_duckdb*` appear in the docs.rs API.
-- [ ] `cargo doc` with the docs.rs feature set has no warnings.
+- [x] `cargo doc` with the docs.rs feature set has no warnings.
 - [ ] `cargo semver-checks` reports no breaking change against `0.2.0`.
 - [ ] CI is green and `0.2.1` is published via Trusted Publishing with SBOM.
 
