@@ -41,7 +41,9 @@ CARGO_TARGET_DIR=<disposable> cargo doc -p isis-report-lib --no-deps \
 ## Status
 
 - [x] Clean build measured and within the docs.rs limits.
-- [ ] Docs.rs metadata, CI docs check and `0.2.1` release pending.
+- [x] Docs.rs metadata now includes `polars` and `duckdb`.
+- [x] CI runs `cargo doc` with the docs.rs feature set and `-D warnings`.
+- [ ] `0.2.1` release pending.
 
 ## Approach
 
@@ -87,7 +89,7 @@ the build is too heavy.
 ## Acceptance criteria
 
 - [x] Clean docs build with `polars` + `duckdb` measured and documented.
-- [ ] `docs.rs` metadata includes both features.
+- [x] `docs.rs` metadata includes both features.
 - [ ] `from_polars` and `from_duckdb*` appear in the docs.rs API.
 - [x] `cargo doc` with the docs.rs feature set has no warnings.
 - [ ] `cargo semver-checks` reports no breaking change against `0.2.0`.

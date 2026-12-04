@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-04
+
+### Changed
+
+- docs.rs now builds with the `polars` and `duckdb` features, so `from_polars`,
+  `from_duckdb` and `from_duckdb_connection` appear in the generated API docs.
+- CI checks `cargo doc` with the docs.rs feature set and `-D warnings`.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added
@@ -110,7 +118,8 @@ Initial Rust port of the Python `isis-report-lib`.
 - Documentation: README, ADRs, Python-to-Rust migration guide and release
   checklist.
 
-[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/thepaneb/rust-isis-report-lib/releases/tag/v0.1.0
