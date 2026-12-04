@@ -9,7 +9,7 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - PDF metadata model: `author`/`subject`/`keywords` meta keys, `PdfMetadata`
-  overrides, `PdfOptions.pdf_ua` and builder/`Meta` helpers.
+  overrides, `PdfProfile` (PDF/UA + metadata) and builder/`Meta` helpers.
 
 ## [0.3.0] - 2026-12-04
 

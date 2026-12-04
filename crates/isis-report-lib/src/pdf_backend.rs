@@ -188,6 +188,47 @@ impl PdfMetadata {
     }
 }
 
+/// PDF metadata/accessibility options kept separate from [`PdfOptions`].
+///
+/// New fields can be added here without changing the exhaustively
+/// constructible [`PdfOptions`] struct.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PdfProfile {
+    /// Enable PDF/UA metadata and tagged output.
+    pub pdf_ua: bool,
+    /// Optional metadata overrides for the generated PDF.
+    pub metadata: Option<PdfMetadata>,
+}
+
+impl PdfProfile {
+    /// Create an empty profile.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Enable PDF/UA metadata and tagged output.
+    pub fn with_pdf_ua(mut self, pdf_ua: bool) -> Self {
+        self.pdf_ua = pdf_ua;
+        self
+    }
+
+    /// Set metadata overrides.
+    pub fn with_metadata(mut self, metadata: PdfMetadata) -> Self {
+        self.metadata = Some(metadata);
+        self
+    }
+
+    /// Resolve metadata from the report metadata plus explicit overrides.
+    pub fn resolved_metadata(&self, meta: &Meta) -> PdfMetadata {
+        let resolved = PdfMetadata::from_meta(meta);
+        match &self.metadata {
+            Some(overrides) => resolved.with_overrides(overrides),
+            None => resolved,
+        }
+    }
+}
+
 /// PDF backend selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum PdfBackend {
@@ -238,12 +279,6 @@ pub struct PdfOptions {
     pub allowed_hosts: Option<Vec<String>>,
     /// Write `report.html`, `report.png` and `trace.json` here.
     pub debug_dir: Option<PathBuf>,
-    /// Enable PDF/UA metadata and tagged output.
-    #[serde(default)]
-    pub pdf_ua: bool,
-    /// Optional metadata overrides for the generated PDF.
-    #[serde(default)]
-    pub metadata: Option<PdfMetadata>,
 }
 
 impl Default for PdfOptions {
@@ -267,22 +302,11 @@ impl Default for PdfOptions {
             prefer_css_page_size: false,
             allowed_hosts: None,
             debug_dir: None,
-            pdf_ua: false,
-            metadata: None,
         }
     }
 }
 
 impl PdfOptions {
-    /// Resolve PDF metadata from the report metadata plus explicit overrides.
-    pub fn resolved_metadata(&self, meta: &Meta) -> PdfMetadata {
-        let resolved = PdfMetadata::from_meta(meta);
-        match &self.metadata {
-            Some(overrides) => resolved.with_overrides(overrides),
-            None => resolved,
-        }
-    }
-
     /// Validate option ranges before launching a browser.
     pub fn validate(&self) -> Result<(), PdfError> {
         if self.width.is_some() != self.height.is_some() {
@@ -1449,10 +1473,10 @@ mod tests {
             .with_subject("Sub")
             .with_keywords("one,two")
             .with_locale("pt-BR");
-        let options = PdfOptions::default();
-        assert!(!options.pdf_ua);
-        assert!(options.metadata.is_none());
-        let resolved = options.resolved_metadata(&meta);
+        let profile = PdfProfile::default();
+        assert!(!profile.pdf_ua);
+        assert!(profile.metadata.is_none());
+        let resolved = profile.resolved_metadata(&meta);
         assert_eq!(resolved.title.as_deref(), Some("T"));
         assert_eq!(resolved.author.as_deref(), Some("A"));
         assert_eq!(resolved.subject.as_deref(), Some("Sub"));
@@ -1460,20 +1484,21 @@ mod tests {
         assert_eq!(resolved.language.as_deref(), Some("pt-BR"));
 
         let fallback = Meta::new().with_title("T").with_company("ACME").with_subtitle("S");
-        let resolved = options.resolved_metadata(&fallback);
+        let resolved = profile.resolved_metadata(&fallback);
         assert_eq!(resolved.author.as_deref(), Some("ACME"));
         assert_eq!(resolved.subject.as_deref(), Some("S"));
 
-        let options = PdfOptions {
+        let profile = PdfProfile {
+            pdf_ua: true,
             metadata: Some(PdfMetadata {
                 title: Some("Override".to_string()),
                 creator: Some("Custom".to_string()),
                 language: Some("en-US".to_string()),
                 ..PdfMetadata::default()
             }),
-            ..PdfOptions::default()
         };
-        let resolved = options.resolved_metadata(&meta);
+        assert!(profile.pdf_ua);
+        let resolved = profile.resolved_metadata(&meta);
         assert_eq!(resolved.title.as_deref(), Some("Override"));
         assert_eq!(resolved.author.as_deref(), Some("A"));
         assert_eq!(resolved.subject.as_deref(), Some("Sub"));

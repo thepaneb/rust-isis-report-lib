@@ -9,7 +9,7 @@ are embedded. PDF/A is deliberately deferred to a later release.
 ## Status
 
 - [x] M1 metadata model: `author`/`subject`/`keywords` meta keys, `PdfMetadata`
-  and `PdfOptions.pdf_ua`.
+  and `PdfProfile` (PDF/UA + metadata kept additive).
 - [ ] M2 PDF/UA structure.
 - [ ] M3 fonts, validation and CLI.
 - [ ] M4 release.
@@ -23,7 +23,7 @@ are embedded. PDF/A is deliberately deferred to a later release.
 - Accessible HTML semantics used by Chromium: `<title>` from the report title,
   table captions, `scope="col"` headers, image alt text and `lang`/`dir`.
 - A font-embedding audit for the default templates.
-- `PdfOptions.pdf_ua` and an optional `PdfMetadata` override.
+- `PdfProfile` (PDF/UA + metadata) and an optional `PdfMetadata` override.
 - Optional `author`/`subject`/`keywords` meta keys and `ReportBuilder` helpers.
 - CLI flags for PDF/UA and metadata overrides.
 - Optional veraPDF validation when the tool is installed locally.
@@ -46,8 +46,7 @@ pub struct PdfMetadata {
     pub language: Option<String>,
 }
 
-pub struct PdfOptions {
-    // existing fields...
+pub struct PdfProfile {
     pub pdf_ua: bool,
     pub metadata: Option<PdfMetadata>,
 }
