@@ -123,6 +123,10 @@ let payload = from_sqlite("sales.db", "SELECT * FROM sales", None, None)?;
 - `from_sqlite(path, query, meta, layout)` or `from_sqlite_connection`
 - `from_rows(columns, rows, meta, layout)` for any DB-API-style driver
 
+`polars` and `duckdb` are feature-gated and intentionally not rendered on
+docs.rs; see [feature-gated input adapters](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/feature-gated-inputs.md)
+for their signatures and examples.
+
 Dates, datetimes and decimals are kept as native `Value` variants; `NaN` is
 normalized to `Null`.
 
@@ -173,6 +177,7 @@ crates/isis-report-lib/tests/fixtures/golden  # generated golden fixtures
 ## Documentation
 
 - [Python-to-Rust migration guide](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/migration-python.md)
+- [Feature-gated input adapters](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/feature-gated-inputs.md)
 - [Roadmap](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/roadmap.md)
 - [0.2.0 API plan](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/roadmap-0.2.md)
 - [Python parity audit](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/parity.md)

@@ -8,7 +8,7 @@ the common entry points and calls out the differences.
 
 ```toml
 [dependencies]
-isis-report-lib = { version = "0.2.1", features = ["cli"] }
+isis-report-lib = { version = "0.2.2", features = ["cli"] }
 ```
 
 | Feature | Enables |
@@ -141,6 +141,10 @@ let pdf = generate_pdf_with(&payload, &options, None, "tabular.jinja", None)?;
 `from_rows(columns, rows, meta, layout)` is the portable escape hatch for any
 other database adapter. Dates and decimals from columnar/database inputs stay
 native; JSON/TOON dates stay strings.
+
+`from_polars` and `from_duckdb*` are feature-gated and intentionally not built
+on docs.rs. See [feature-gated input adapters](feature-gated-inputs.md) for
+signatures, examples and the docs.rs limitation.
 
 ## Signing
 

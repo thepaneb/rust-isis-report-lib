@@ -6,12 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-04
+
+### Fixed
+
+- docs.rs builds again by keeping `polars` and `duckdb` out of its feature set.
+  `libduckdb-sys` downloads a prebuilt DuckDB library during the build, but the
+  docs.rs sandbox has no network.
+- The Polars and DuckDB input adapters are documented manually in
+  `docs/feature-gated-inputs.md`, linked from the crate docs, README and
+  migration guide.
+
 ## [0.2.1] - 2026-12-04
 
 ### Changed
 
-- docs.rs now builds with the `polars` and `duckdb` features, so `from_polars`,
-  `from_duckdb` and `from_duckdb_connection` appear in the generated API docs.
+- Enabled `polars` and `duckdb` in the docs.rs feature set. The build failed
+  because `libduckdb-sys` downloads a prebuilt library at build time and docs.rs
+  has no network; the metadata was reverted in `0.2.2`.
 - CI checks `cargo doc` with the docs.rs feature set and `-D warnings`.
 - No public API changes; documentation-only patch.
 
@@ -119,7 +131,8 @@ Initial Rust port of the Python `isis-report-lib`.
 - Documentation: README, ADRs, Python-to-Rust migration guide and release
   checklist.
 
-[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.1.0...v0.1.1

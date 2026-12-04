@@ -1,0 +1,65 @@
+# Feature-gated input adapters
+
+Some input adapters require optional dependencies and are documented here
+instead of on docs.rs:
+
+| Feature | Adapter | Why it is not on docs.rs |
+| --- | --- | --- |
+| `polars` | `from_polars` | Kept out of the docs.rs build to keep it light and fast. |
+| `duckdb` | `from_duckdb`, `from_duckdb_connection` | `libduckdb-sys` downloads a prebuilt library at build time, but the docs.rs sandbox has no network. |
+
+Enable the feature in `Cargo.toml`:
+
+```toml
+[dependencies]
+isis-report-lib = { version = "0.2", features = ["polars"] }
+# or
+isis-report-lib = { version = "0.2", features = ["duckdb"] }
+```
+
+## Polars
+
+```rust
+use isis_report_lib::{from_polars, Value};
+use polars::prelude::*;
+
+fn payload(df: &DataFrame) -> isis_report_lib::Result<Value> {
+    from_polars(df, None, None)
+}
+```
+
+`from_polars` keeps the dataframe column order and maps the supported Polars
+dtypes to [`Value`](https://docs.rs/isis-report-lib/0.2.2/isis_report_lib/enum.Value.html).
+
+## DuckDB
+
+```rust
+use isis_report_lib::{from_duckdb, from_duckdb_connection, Value};
+
+fn from_file() -> isis_report_lib::Result<Value> {
+    from_duckdb(
+        "analytics.duckdb",
+        Some("SELECT product, total FROM orders"),
+        None,
+        None,
+    )
+}
+
+fn from_connection(connection: &duckdb::Connection) -> isis_report_lib::Result<Value> {
+    from_duckdb_connection(
+        connection,
+        Some("SELECT product, total FROM orders"),
+        None,
+        None,
+    )
+}
+```
+
+`from_duckdb` opens the database path and runs the query; pass `None` to read
+the default table/query. `from_duckdb_connection` reuses an existing
+`duckdb::Connection`. Both accept optional `meta` and `layout` overrides.
+
+## Related
+
+- [Input adapters on docs.rs](https://docs.rs/isis-report-lib/0.2.2/isis_report_lib/inputs/index.html)
+- [Python migration guide](migration-python.md)

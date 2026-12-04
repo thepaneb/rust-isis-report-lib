@@ -33,7 +33,7 @@ jobs:
       - name: Docs (docs.rs feature set)
         env:
           RUSTDOCFLAGS: -D warnings
-        run: cargo doc -p isis-report-lib --no-deps --features "cli,arrow,sqlite,weasyprint-cli,polars,duckdb"
+        run: cargo doc -p isis-report-lib --no-deps --features "cli,arrow,sqlite,weasyprint-cli"
 
   semver:
     name: Semver checks

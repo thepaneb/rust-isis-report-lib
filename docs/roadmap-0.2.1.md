@@ -45,6 +45,14 @@ CARGO_TARGET_DIR=<disposable> cargo doc -p isis-report-lib --no-deps \
 - [x] CI runs `cargo doc` with the docs.rs feature set and `-D warnings`.
 - [ ] `0.2.1` release pending.
 
+## Outcome (2026-12-04)
+
+`0.2.1` was published, but its docs.rs build **failed**: `libduckdb-sys`
+downloads a prebuilt DuckDB library at build time and the docs.rs sandbox has no
+network. The docs.rs feature set was reverted in `0.2.2`, and the Polars/DuckDB
+adapters now have a manual guide. See the
+[0.2.2 fix plan](roadmap-0.2.2.md).
+
 ## Approach
 
 Enable both features in the docs.rs metadata **after** proving a clean local

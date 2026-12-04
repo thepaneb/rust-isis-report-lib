@@ -31,6 +31,16 @@
 //! `signing` and `pdf_throughput`. The feature-gated APIs are documented under
 //! their modules (`pdf_backend`, `inputs`, `signing` and `export`).
 //!
+//! ## Feature-gated input adapters
+//!
+//! `from_polars`, `from_duckdb` and `from_duckdb_connection` are compiled with
+//! the `polars` and `duckdb` features. docs.rs does not build those features:
+//! `libduckdb-sys` downloads a prebuilt DuckDB library at build time and the
+//! docs.rs sandbox has no network, while Polars is kept out to keep the docs
+//! build light. See the
+//! [feature-gated input guide](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/feature-gated-inputs.md)
+//! for signatures and examples.
+//!
 //! For a validated report that can be rendered and exported repeatedly, start
 //! with [`Report::builder`]. The free functions above remain available and
 //! unchanged.

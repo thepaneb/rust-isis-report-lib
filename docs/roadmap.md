@@ -28,8 +28,9 @@ Updated after the `0.2.0` release.
 
 ## Next
 
-- [0.2.1 plan: complete docs.rs input coverage](roadmap-0.2.1.md) - render the
-  Polars/DuckDB input adapters on docs.rs after measuring the build.
+- [0.2.2 plan: fix docs.rs and document feature-gated inputs](roadmap-0.2.2.md)
+  - restore the known-good docs.rs feature set and publish the manual Polars/
+  DuckDB guide.
 - Plan `0.3.0` (streaming I/O, corporate PDF, WASM or CLI automation).
 - Keep `pdf_backend` and `signing` above 90% while the APIs evolve.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
@@ -59,7 +60,9 @@ Updated after the `0.2.0` release.
 
 - [Release checklist](release.md)
 - [0.2.0 plan (shipped)](roadmap-0.2.md)
-- [0.2.1 docs.rs plan](roadmap-0.2.1.md)
+- [0.2.1 docs.rs attempt](roadmap-0.2.1.md)
+- [0.2.2 docs.rs fix](roadmap-0.2.2.md)
+- [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)
 - [ADRs](adr/README.md)
