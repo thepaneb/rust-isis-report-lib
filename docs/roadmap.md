@@ -6,6 +6,8 @@ Updated after the `0.2.2` release.
 
 - `isis-report-lib 0.2.2` is published on crates.io and docs.rs.
 - GitHub release `v0.2.2` includes the CycloneDX SBOM.
+- `0.2.1` is **yanked**: its docs.rs build failed because DuckDB downloads a
+  prebuilt library at build time; `0.2.2` supersedes it.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
