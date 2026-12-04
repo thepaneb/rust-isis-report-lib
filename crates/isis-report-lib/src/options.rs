@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use crate::payload::Limits;
 
 /// Options for HTML rendering.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenderOptions {
     /// Directory with custom templates. `None` uses the bundled templates.
     pub template_dir: Option<PathBuf>,
@@ -55,7 +55,7 @@ impl RenderOptions {
 }
 
 /// Options for CSV export.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CsvOptions {
     /// Field delimiter.
     pub delimiter: char,
@@ -97,7 +97,7 @@ impl CsvOptions {
 }
 
 /// Options for XLSX export.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct XlsxOptions {
     /// Optional operator quotas.
     pub limits: Option<Limits>,
@@ -106,6 +106,40 @@ pub struct XlsxOptions {
 impl XlsxOptions {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn with_limits(mut self, limits: Limits) -> Self {
+        self.limits = Some(limits);
+        self
+    }
+}
+
+/// Options for plain-text export.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextOptions {
+    /// Strip control characters and terminal escape sequences.
+    pub sanitize: bool,
+    /// Optional operator quotas.
+    pub limits: Option<Limits>,
+}
+
+impl Default for TextOptions {
+    fn default() -> Self {
+        Self {
+            sanitize: true,
+            limits: None,
+        }
+    }
+}
+
+impl TextOptions {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_sanitize(mut self, sanitize: bool) -> Self {
+        self.sanitize = sanitize;
+        self
     }
 
     pub fn with_limits(mut self, limits: Limits) -> Self {
@@ -155,5 +189,19 @@ mod tests {
             max_bytes: None,
         });
         assert_eq!(xlsx.limits.and_then(|limits| limits.max_rows), Some(3));
+    }
+
+    #[test]
+    fn text_options_defaults_and_builders() {
+        let options = TextOptions::default();
+        assert!(options.sanitize);
+        assert!(options.limits.is_none());
+
+        let options = TextOptions::new().with_sanitize(false).with_limits(Limits {
+            max_rows: Some(4),
+            max_bytes: None,
+        });
+        assert!(!options.sanitize);
+        assert_eq!(options.limits.and_then(|limits| limits.max_rows), Some(4));
     }
 }

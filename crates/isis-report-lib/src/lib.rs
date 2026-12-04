@@ -96,7 +96,7 @@ pub use layout::{
     is_template_format, split_layout_node, template_header_layout, AGGREGATIONS,
 };
 pub use media::{normalize_image_src, normalize_watermark, Watermark};
-pub use options::{CsvOptions, RenderOptions, XlsxOptions};
+pub use options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions};
 pub use payload::{
     check_quotas, normalize_limits, normalize_payload, validate_payload_shape, Limits, Meta, Payload, DEFAULT_MAX_BYTES, DEFAULT_MAX_ROWS,
 };

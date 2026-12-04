@@ -9,10 +9,13 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Typed `Report` builder (`ReportBuilder`, `Report`) with `RenderOptions`,
-  `CsvOptions` and `XlsxOptions`. `build()` validates the payload once and
-  `render`, `export_csv`, `render_text`, `export_xlsx` and
-  `export_pdf`/`export_pdf_async` reuse the prepared report. The existing free
-  functions and Python aliases are unchanged.
+  `CsvOptions`, `TextOptions` and `XlsxOptions`. `build()` validates the payload
+  once and `render_html`, `export_csv`, `export_text`, `render_text`,
+  `export_xlsx` and `export_pdf`/`export_pdf_async` reuse the prepared report.
+  The existing free functions and Python aliases are unchanged.
+- `row()` and `section()` only append to array values; combining them with a
+  non-array `data()`/`sections()` fails at `build()` instead of silently
+  wrapping the value.
 - Chainable `Meta` setters (`with_title`, `with_subtitle`, `with_company`,
   `with_locale`, `with_currency`, `with_direction`, ...) and
   `From<IndexMap<String, Value>> for Value`.

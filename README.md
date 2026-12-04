@@ -48,11 +48,15 @@ let report = Report::builder()
     ]))
     .build()?;
 
-let html = report.render(&RenderOptions::default())?;
+let html = report.render_html(&RenderOptions::default())?;
 let csv = report.export_csv(CsvOptions::default())?;
 let xlsx = report.export_xlsx(XlsxOptions::default())?;
 # Ok::<(), isis_report_lib::Error>(())
 ```
+
+`render_html_default()` uses default options; `inline_css: true` requires the
+`email` feature. `TextOptions` controls the plain-text export and every options
+struct can tighten operator limits.
 
 PDF:
 

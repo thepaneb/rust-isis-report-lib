@@ -28,7 +28,7 @@ fn main() -> isis_report_lib::Result<()> {
         ]))
         .build()?;
 
-    let html = report.render(&RenderOptions::default())?;
+    let html = report.render_html(&RenderOptions::default())?;
     let csv = report.export_csv(CsvOptions::default())?;
     let text = report.render_text(true)?;
 

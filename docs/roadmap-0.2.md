@@ -17,9 +17,10 @@ documented deprecations**; no public API is removed before `1.0`.
 ## Status
 
 - **M1 implemented** (2026-12-03): `ReportBuilder`/`Report`, `RenderOptions`,
-  `CsvOptions`, `XlsxOptions`, chainable `Meta` setters and root re-exports.
-  Tests cover the builder, CSV/text/XLSX exports, quota tightening, JSON/TOON
-  inputs and the ignored Chromium PDF path.
+  `CsvOptions`, `TextOptions`, `XlsxOptions`, chainable `Meta` setters and root
+  re-exports. Tests cover the builder, HTML/CSV/text/XLSX exports, quota
+  tightening, non-array append errors, JSON/TOON inputs and the ignored
+  Chromium PDF path.
 - **M2 in progress**: README, migration guide and `quickstart` now show the
   builder first; `missing_docs` and rustdoc coverage remain.
 
@@ -31,7 +32,8 @@ documented deprecations**; no public API is removed before `1.0`.
   - title, subtitle, company, locale, currency, direction
   - layout and data from `Value`, `serde_json::Value`, rows or TOON
   - validation at `build()` with the existing payload rules
-- [x] `RenderOptions`, `CsvOptions`, `XlsxOptions` option structs with `Default`.
+- [x] `RenderOptions`, `CsvOptions`, `TextOptions`, `XlsxOptions` option
+  structs with `Default` and value equality.
 - [x] `MetaBuilder` or chainable `Meta` setters for common metadata.
 - [x] `impl From<serde_json::Value> for Value` and small scalar conversions.
 - [x] Re-export the new types from the crate root and document feature gates.
@@ -39,7 +41,7 @@ documented deprecations**; no public API is removed before `1.0`.
 Target sketch:
 
 ```rust
-use isis_report_lib::{Report, RenderOptions, CsvOptions};
+use isis_report_lib::{CsvOptions, RenderOptions, Report};
 
 let report = Report::builder()
     .title("Sales")
@@ -51,9 +53,11 @@ let report = Report::builder()
     .data(serde_json::json!([{"product": "Pen", "total": 12.5}]))
     .build()?;
 
-let html = report.render(&RenderOptions { inline_css: true, ..Default::default() })?;
+let html = report.render_html(&RenderOptions::default())?;
 let csv = report.export_csv(CsvOptions::default())?;
 ```
+
+`inline_css: true` requires the `email` feature.
 
 ### M2: Documentation and deprecations
 

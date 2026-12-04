@@ -48,14 +48,17 @@ let report = Report::builder()
     .data(json!([{"product": "Pen", "total": 12.5}]))
     .build()?;
 
-let html = report.render(&RenderOptions::default())?;
+let html = report.render_html(&RenderOptions::default())?;
 let csv = report.export_csv(CsvOptions::default())?;
 # Ok::<(), isis_report_lib::Error>(())
 ```
 
 `Report::from_toon`, `Report::from_json`, `Report::from_value` and
-`Report::from_rows` cover payloads you already have. The free functions below
-remain available and unchanged.
+`Report::from_rows` cover payloads you already have. `row()` and `section()`
+append only to array values; mixing them with a non-array `data()`/`sections()`
+fails in `build()`. `TextOptions` controls text sanitization, and every options
+struct can tighten operator limits. The free functions below remain available
+and unchanged.
 
 ## Entry points
 

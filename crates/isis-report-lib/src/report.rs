@@ -19,7 +19,7 @@
 //!     .data(json!([{"product": "Pen", "total": 12.5}]))
 //!     .build()?;
 //!
-//! let html = report.render(&RenderOptions::default())?;
+//! let html = report.render_html(&RenderOptions::default())?;
 //! let csv = report.export_csv(CsvOptions::default())?;
 //! assert!(html.contains("Sales"));
 //! assert!(csv.contains("Pen"));
@@ -30,9 +30,9 @@ use std::borrow::Cow;
 
 use indexmap::IndexMap;
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::export::{build_workbook, collect_tables, render_csv};
-use crate::options::{CsvOptions, RenderOptions, XlsxOptions};
+use crate::options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions};
 use crate::payload::{Limits, Meta};
 use crate::service::{prepare_report, PreparedReport, ReportService};
 use crate::text::{sanitize_text, wrap_report_text};
@@ -49,8 +49,26 @@ pub struct ReportBuilder {
     meta: IndexMap<String, Value>,
     layout: Option<Value>,
     data: Option<Value>,
+    rows: Vec<Value>,
     sections: Option<Value>,
+    extra_sections: Vec<Value>,
     limits: Option<Limits>,
+}
+
+fn extend_array(value: Option<Value>, extra: Vec<Value>, method: &str, key: &str) -> Result<Option<Value>> {
+    if extra.is_empty() {
+        return Ok(value);
+    }
+    match value {
+        None => Ok(Some(Value::Array(extra))),
+        Some(Value::Array(mut array)) => {
+            array.extend(extra);
+            Ok(Some(Value::Array(array)))
+        }
+        Some(_) => Err(Error::option(format!(
+            "{method}() requires the existing {key} value to be an array"
+        ))),
+    }
 }
 
 impl ReportBuilder {
@@ -107,21 +125,19 @@ impl ReportBuilder {
         self
     }
 
-    /// Replace the report data array.
+    /// Replace the report data array. Clears any rows queued with [`row`](Self::row).
     pub fn data(mut self, data: impl Into<Value>) -> Self {
         self.data = Some(data.into());
+        self.rows.clear();
         self
     }
 
     /// Append one data row.
+    ///
+    /// When `data` was set to a non-array value, [`build`](Self::build) fails
+    /// instead of silently wrapping it in an array.
     pub fn row(mut self, row: impl Into<Value>) -> Self {
-        let mut rows = match self.data.take() {
-            Some(Value::Array(rows)) => rows,
-            Some(other) => vec![other],
-            None => Vec::new(),
-        };
-        rows.push(row.into());
-        self.data = Some(Value::Array(rows));
+        self.rows.push(row.into());
         self
     }
 
@@ -132,24 +148,24 @@ impl ReportBuilder {
         T: Into<Value>,
     {
         self.data = Some(Value::Array(rows.into_iter().map(Into::into).collect()));
+        self.rows.clear();
         self
     }
 
-    /// Replace the composed `sections` array.
+    /// Replace the composed `sections` array. Clears sections queued with
+    /// [`section`](Self::section).
     pub fn sections(mut self, sections: impl Into<Value>) -> Self {
         self.sections = Some(sections.into());
+        self.extra_sections.clear();
         self
     }
 
     /// Append one composed section.
+    ///
+    /// When `sections` was set to a non-array value, [`build`](Self::build)
+    /// fails instead of silently wrapping it in an array.
     pub fn section(mut self, section: impl Into<Value>) -> Self {
-        let mut sections = match self.sections.take() {
-            Some(Value::Array(sections)) => sections,
-            Some(other) => vec![other],
-            None => Vec::new(),
-        };
-        sections.push(section.into());
-        self.sections = Some(Value::Array(sections));
+        self.extra_sections.push(section.into());
         self
     }
 
@@ -165,6 +181,8 @@ impl ReportBuilder {
     /// unknown keys, mistyped metadata and non-array `data`/`sections` fail
     /// here instead of at the first export.
     pub fn build(self) -> Result<Report> {
+        let data = extend_array(self.data, self.rows, "row", "data")?;
+        let sections = extend_array(self.sections, self.extra_sections, "section", "sections")?;
         let mut payload = IndexMap::new();
         if !self.meta.is_empty() {
             payload.insert("meta".to_string(), Value::Object(self.meta));
@@ -172,10 +190,10 @@ impl ReportBuilder {
         if let Some(layout) = self.layout {
             payload.insert("layout".to_string(), layout);
         }
-        if let Some(data) = self.data {
+        if let Some(data) = data {
             payload.insert("data".to_string(), data);
         }
-        if let Some(sections) = self.sections {
+        if let Some(sections) = sections {
             payload.insert("sections".to_string(), sections);
         }
         let payload = Value::Object(payload);
@@ -256,8 +274,8 @@ impl Report {
         }
     }
 
-    /// Render the HTML output.
-    pub fn render(&self, options: &RenderOptions) -> Result<String> {
+    /// Render the HTML output with explicit options.
+    pub fn render_html(&self, options: &RenderOptions) -> Result<String> {
         let prepared = self.prepared_with(options.limits)?;
         let service = ReportService {
             template_dir: options.template_dir.clone(),
@@ -271,8 +289,8 @@ impl Report {
     }
 
     /// Render the HTML output with default options.
-    pub fn render_html(&self) -> Result<String> {
-        self.render(&RenderOptions::default())
+    pub fn render_html_default(&self) -> Result<String> {
+        self.render_html(&RenderOptions::default())
     }
 
     /// Export CSV with explicit options.
@@ -284,11 +302,20 @@ impl Report {
         Ok(if options.bom { format!("\u{feff}{text}") } else { text })
     }
 
-    /// Render the visible-only plain-text export.
-    pub fn render_text(&self, sanitize: bool) -> Result<String> {
-        let text = self.export_csv(CsvOptions::default())?;
-        let text = if sanitize { sanitize_text(&text) } else { text };
+    /// Render the visible-only plain-text export with explicit options.
+    pub fn export_text(&self, options: TextOptions) -> Result<String> {
+        let prepared = self.prepared_with(options.limits)?;
+        let meta = prepared.meta.to_value();
+        let (tables, summaries) = collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
+        let text = render_csv(&tables, &summaries, Some(&meta), ',')?;
+        let text = if options.sanitize { sanitize_text(&text) } else { text };
         Ok(wrap_report_text(&text))
+    }
+
+    /// Shortcut for [`export_text`](Self::export_text) with default options and
+    /// an explicit sanitize flag.
+    pub fn render_text(&self, sanitize: bool) -> Result<String> {
+        self.export_text(TextOptions::default().with_sanitize(sanitize))
     }
 
     /// Export an `.xlsx` workbook with explicit options.
@@ -427,41 +454,65 @@ mod tests {
             Some(2)
         );
 
-        let report = Report::builder()
+        let report = Report::builder().data(json!([{"b": 0}])).row(json!({"a": 1})).build().unwrap();
+        assert_eq!(
+            report.prepared().dataset.get("groups").and_then(Value::as_array).map(Vec::len),
+            Some(2)
+        );
+
+        let error = Report::builder()
             .data(json!({"template": "summary"}))
             .row(json!({"a": 1}))
             .build()
-            .unwrap();
-        assert!(report.payload().get("data").and_then(Value::as_array).is_some());
+            .unwrap_err();
+        assert!(error.to_string().contains("row() requires"));
 
         let rows = vec![json!({"a": 1}), json!({"a": 2})];
         let report = Report::from_rows(rows).unwrap();
         assert_eq!(report.meta().title(), None);
 
+        // `data()` replaces rows queued earlier.
+        let report = Report::builder().row(json!({"a": 1})).data(json!([{"b": 2}])).build().unwrap();
+        assert_eq!(
+            report.prepared().dataset.get("groups").and_then(Value::as_array).map(Vec::len),
+            Some(1)
+        );
+
         let section = json!({"type": "table", "data": [{"a": 1}]});
-        let report = Report::builder().section(section.clone()).section(section).build().unwrap();
+        let report = Report::builder()
+            .sections(json!([section.clone()]))
+            .section(json!({"type": "table", "data": [{"a": 2}]}))
+            .build()
+            .unwrap();
         assert_eq!(
             report.prepared().dataset.get("sections").and_then(Value::as_array).map(Vec::len),
             Some(2)
         );
+
+        let error = Report::builder()
+            .sections(json!({"type": "text", "paragraphs": ["x"]}))
+            .section(section)
+            .build()
+            .unwrap_err();
+        assert!(error.to_string().contains("section() requires"));
     }
 
     #[test]
     fn render_and_export_paths() {
         let report = sample().data(json!([{"product": "Pen", "total": 12.5}])).build().unwrap();
 
-        let html = report.render_html().unwrap();
+        let html = report.render_html_default().unwrap();
         assert!(html.contains("Sales"));
         assert!(html.contains("Pen"));
 
         #[cfg(feature = "email")]
         {
-            let html = report.render(&RenderOptions::default().with_inline_css(true)).unwrap();
+            let html = report.render_html(&RenderOptions::default().with_inline_css(true)).unwrap();
             assert!(html.contains("<style") || html.contains("style="));
         }
         #[cfg(not(feature = "email"))]
         {
-            let error = report.render(&RenderOptions::default().with_inline_css(true)).unwrap_err();
+            let error = report.render_html(&RenderOptions::default().with_inline_css(true)).unwrap_err();
             assert!(error.to_string().contains("email"));
         }
 
@@ -474,6 +525,8 @@ mod tests {
         let text = report.render_text(true).unwrap();
         assert!(text.contains("Pen"));
         assert!(report.render_text(false).unwrap().contains("Pen"));
+        let text = report.export_text(TextOptions::new().with_sanitize(false)).unwrap();
+        assert!(text.contains("Pen"));
     }
 
     #[test]
@@ -499,8 +552,14 @@ mod tests {
             max_rows: Some(1),
             max_bytes: None,
         });
-        assert!(report.render(&render).is_err());
-        assert!(report.render(&RenderOptions::default()).is_ok());
+        assert!(report.render_html(&render).is_err());
+        assert!(report.render_html(&RenderOptions::default()).is_ok());
+        assert!(report
+            .export_text(TextOptions::new().with_limits(Limits {
+                max_rows: Some(1),
+                max_bytes: None
+            }))
+            .is_err());
     }
 
     #[cfg(feature = "xlsx")]

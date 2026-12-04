@@ -9,9 +9,9 @@ Updated after the `0.1.1` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **298 Rust test entries**; the Python suite has **29 files / 452 tests**
+- **299 Rust test entries**; the Python suite has **29 files / 452 tests**
   mapped in the [parity audit](parity.md).
-- Line coverage: **92.18%** with `--include-ignored` (`report.rs` 98.36%);
+- Line coverage: **92.21%** with `--include-ignored` (`report.rs` 98.76%);
   the CI gate is 85%.
 - CI: 12 jobs covering fmt, clippy, semver, fuzz compilation, Linux/Windows/macOS
   tests, MSRV, cargo-deny, full Chromium PDF e2e on all three platforms,
