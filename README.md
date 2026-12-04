@@ -229,11 +229,12 @@ Fuzzing targets for TOON, payload/layout, HTML rendering and signatures live in
 
 ## Benchmarks
 
-Criterion benchmarks cover shaping, HTML rendering, CSV/XLSX export and TOON
-parsing:
+Criterion benchmarks cover shaping, HTML rendering, CSV/XLSX export, TOON
+parsing and 100k-row reader/writer throughput:
 
 ```console
 cargo bench -p isis-report-lib --features xlsx --bench pipeline
+cargo bench -p isis-report-lib --features xlsx --bench large
 ```
 
 The PDF benchmark needs a local Chromium/Chrome:
@@ -242,12 +243,13 @@ The PDF benchmark needs a local Chromium/Chrome:
 cargo bench -p isis-report-lib --features pdf --bench pdf
 ```
 
-Criterion writes HTML reports under `target/criterion/`. The workload matches
-the Python benchmark (5 orders, 300 detail rows) so medians are comparable;
-PDF timings include browser-pool warmup and should be compared on the same
-machine.
+Criterion writes HTML reports under `target/criterion/`. The `pipeline` workload
+matches the Python benchmark (5 orders, 300 detail rows) so medians are
+comparable; `large` uses 100k flat rows. PDF timings include browser-pool warmup
+and should be compared on the same machine.
 
-CI also runs a smoke-level performance gate with generous budgets:
+CI also runs a smoke-level performance gate with generous budgets, including a
+100k-row CSV/XLSX pass:
 
 ```console
 cargo run --release -p isis-report-lib --features cli --example perf_check

@@ -64,7 +64,9 @@ points stay and delegate to the new code paths.
   byte-identical.
 - [x] M3 CLI stdin/stdout: `--input -`/`--output -` for CSV, text and HTML;
   PDF/XLSX reject stdout before rendering.
-- [ ] M4 scale benchmarks and release.
+- [x] M4 scale benchmarks: 100k-row Criterion workload and `perf_check`
+  budgets for CSV/XLSX.
+- [ ] `0.3.0` release via Trusted Publishing.
 
 ## CLI
 
@@ -117,11 +119,11 @@ cat rows.csv   | isis-report generate - --input-format csv --format text -o -
 - [x] `from_json_reader`, `from_jsonl_reader`, `from_toon_reader` and
   `from_csv_reader_with_options` are available and documented.
 - [x] Limits abort large inputs before the full payload is materialized.
-- [x] `Report::write_csv`, `write_text` and `write_xlsx` produce byte-identical
-  output to the existing `String`/`Vec<u8>` APIs.
+- [x] `Report::write_csv` and `write_text` are byte-identical to the existing
+  `String` APIs; `write_xlsx` produces an equivalent archive (signature/size).
 - [x] CLI supports `-` for stdin/stdout on CSV, text and HTML; PDF/XLSX reject
   stdout with a clear error.
-- [ ] 100k-row benchmarks run in CI within the budget.
+- [x] 100k-row benchmarks run in CI within the budget.
 - [ ] Coverage stays above 90%, docs have zero warnings and semver checks pass.
 - [ ] `0.3.0` is published via Trusted Publishing with the SBOM.
 

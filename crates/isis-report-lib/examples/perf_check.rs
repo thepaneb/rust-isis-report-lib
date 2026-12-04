@@ -49,6 +49,27 @@ fn make_payload(orders: usize, items_per_order: usize) -> Value {
     }))
 }
 
+fn make_large_payload(rows: usize) -> Value {
+    let data: Vec<serde_json::Value> = (0..rows)
+        .map(|index| {
+            json!({
+                "id": index,
+                "name": format!("item-{index}"),
+                "total": index as f64 * 0.5
+            })
+        })
+        .collect();
+    Value::from_json(json!({
+        "meta": {"title": "Large"},
+        "layout": {
+            "id": {"label": "ID", "format_mask": "int", "alignment": "right"},
+            "name": {"label": "Name", "format_mask": "str"},
+            "total": {"label": "Total", "format_mask": "float", "alignment": "right"}
+        },
+        "data": data
+    }))
+}
+
 fn measure(name: &str, budget: f64, repeats: usize, mut run: impl FnMut()) -> bool {
     run();
     let mut samples = Vec::with_capacity(repeats);
@@ -98,6 +119,28 @@ fn main() {
             black_box(generate_xlsx(&payload, None).expect("generate_xlsx"));
         },
     );
+
+    let large_rows = config["args"]["large_rows"].as_u64().unwrap_or(100_000) as usize;
+    let large_repeats = config["args"]["large_repeats"].as_u64().unwrap_or(1) as usize;
+    if large_rows > 0 {
+        let large = make_large_payload(large_rows);
+        ok &= measure(
+            "large_csv",
+            config["budgets"]["large_generate_csv"].as_f64().unwrap_or(10.0),
+            large_repeats,
+            || {
+                black_box(generate_csv(&large, ',', false, None).expect("large_generate_csv"));
+            },
+        );
+        ok &= measure(
+            "large_xlsx",
+            config["budgets"]["large_generate_xlsx"].as_f64().unwrap_or(30.0),
+            large_repeats,
+            || {
+                black_box(generate_xlsx(&large, None).expect("large_generate_xlsx"));
+            },
+        );
+    }
 
     #[cfg(feature = "pdf")]
     if no_pdf {

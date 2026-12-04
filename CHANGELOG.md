@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+
 ### Added
 
 - Reader-based input adapters: `from_json_reader`, `from_jsonl_reader`,
@@ -19,6 +21,8 @@ All notable changes to this project are documented here. The format follows
 - CLI streaming: `--input -` reads stdin (with an explicit `--input-format`) and
   `--output -` writes CSV, text or HTML to stdout. PDF/XLSX still require a file
   path.
+- A 100k-row Criterion benchmark (`large`) for JSONL/CSV readers and
+  CSV/text/XLSX writers, plus 100k-row CSV/XLSX budgets in `perf_check`.
 
 ### Fixed
 
@@ -150,7 +154,8 @@ Initial Rust port of the Python `isis-report-lib`.
 - Documentation: README, ADRs, Python-to-Rust migration guide and release
   checklist.
 
-[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.1.1...v0.2.0

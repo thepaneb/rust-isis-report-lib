@@ -47,6 +47,12 @@ harness = false
 required-features = ["xlsx"]
 
 [[bench]]
+name = "large"
+path = "benches/large.rs"
+harness = false
+required-features = ["xlsx"]
+
+[[bench]]
 name = "pdf"
 path = "benches/pdf.rs"
 harness = false
