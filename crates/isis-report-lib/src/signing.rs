@@ -18,18 +18,24 @@ use crate::error::{Error, Result};
 use crate::pyops;
 use crate::value::Value;
 
+/// Envelope marker appended to signed PDFs.
 pub const MARKER: &[u8] = b"%ISIS-SIGNATURE ";
+/// Current signature envelope version.
 pub const SIGNATURE_VERSION: u32 = 1;
+/// Minimum HMAC key length accepted when signing.
 pub const HMAC_MIN_KEY_BYTES: usize = 32;
 
 /// Signature algorithm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SignatureAlg {
+    /// HMAC-SHA256 with a shared secret.
     HmacSha256,
+    /// Ed25519 with a private key.
     Ed25519,
 }
 
 impl SignatureAlg {
+    /// Envelope name (`hmac-sha256` or `ed25519`).
     pub fn as_str(self) -> &'static str {
         match self {
             Self::HmacSha256 => "hmac-sha256",
@@ -37,6 +43,7 @@ impl SignatureAlg {
         }
     }
 
+    /// Parse an envelope name.
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "hmac-sha256" => Some(Self::HmacSha256),
@@ -55,20 +62,30 @@ impl std::fmt::Display for SignatureAlg {
 /// Verification outcome (`valid` plus machine-readable details).
 #[derive(Debug, Clone, Default)]
 pub struct SignatureInfo {
+    /// Whether the signature matched.
     pub valid: bool,
+    /// Human-readable outcome reason.
     pub reason: String,
+    /// Algorithm from the envelope.
     pub alg: Option<String>,
+    /// SHA-256 of the signed bytes.
     pub sha256: Option<String>,
+    /// Key id used for verification.
     pub key_id: Option<String>,
+    /// Envelope issue timestamp.
     pub issued_at: Option<String>,
+    /// Extra envelope fields.
     pub details: IndexMap<String, Value>,
 }
 
 /// Verification key material.
 #[derive(Debug, Clone, Copy)]
 pub enum KeyMaterial<'a> {
+    /// One key.
     Single(&'a [u8]),
+    /// Try each key in order.
     List(&'a [Vec<u8>]),
+    /// Try by key id first, then every key.
     Keyring(&'a IndexMap<String, Vec<u8>>),
 }
 

@@ -34,10 +34,12 @@ struct Token {
 pub struct ToonParser;
 
 impl ToonParser {
+    /// Create a parser.
     pub fn new() -> Self {
         Self
     }
 
+    /// Parse TOON text into a payload value.
     pub fn parse(&self, text: &str) -> Result<Value> {
         let tokens = tokenize(text);
         let mut index = 0usize;

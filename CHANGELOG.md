@@ -19,6 +19,15 @@ All notable changes to this project are documented here. The format follows
 - Chainable `Meta` setters (`with_title`, `with_subtitle`, `with_company`,
   `with_locale`, `with_currency`, `with_direction`, ...) and
   `From<IndexMap<String, Value>> for Value`.
+- `#![warn(missing_docs)]` is enabled and every public item is documented, with
+  zero missing-doc warnings under default and all features.
+- Doctests for the builder, `ReportService`/`prepare_report` and the JSON/CSV/
+  rows input adapters.
+
+### Changed
+
+- No public item is deprecated in this release. Python-compatible aliases and
+  convenience APIs remain available until `1.0`.
 
 ## [0.1.1] - 2026-12-03
 

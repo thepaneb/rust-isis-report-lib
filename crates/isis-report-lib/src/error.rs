@@ -11,28 +11,40 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// options), never about report values: payloads are untrusted input.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// Invalid payload shape or values.
     #[error("{0}")]
     Payload(String),
+    /// Layout building failure.
     #[error("{0}")]
     Layout(String),
+    /// Invalid option or argument.
     #[error("{0}")]
     Option(String),
+    /// Template resolution or rendering failure.
     #[error("Template error: {0}")]
     Template(String),
+    /// PDF backend failure.
     #[error("PDF error: {0}")]
     Pdf(String),
+    /// Signature or verification failure.
     #[error("Signature error: {0}")]
     Signature(String),
+    /// The requested feature was compiled out.
     #[error("Feature disabled: {0}")]
     FeatureDisabled(&'static str),
+    /// The configured template directory does not exist.
     #[error("Template directory not found: {0}")]
     TemplateDirNotFound(PathBuf),
+    /// Filesystem error.
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
+    /// JSON serialization/deserialization error.
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
+    /// CSV parsing/serialization error.
     #[error("CSV error: {0}")]
     Csv(#[from] csv::Error),
+    /// Any other error with a ready message.
     #[error("{0}")]
     Message(String),
 }
@@ -73,30 +85,37 @@ impl From<rusqlite::Error> for Error {
 }
 
 impl Error {
+    /// Create a payload error.
     pub fn payload(message: impl Into<String>) -> Self {
         Self::Payload(message.into())
     }
 
+    /// Create a layout error.
     pub fn layout(message: impl Into<String>) -> Self {
         Self::Layout(message.into())
     }
 
+    /// Create an option error.
     pub fn option(message: impl Into<String>) -> Self {
         Self::Option(message.into())
     }
 
+    /// Create a template error.
     pub fn template(message: impl Into<String>) -> Self {
         Self::Template(message.into())
     }
 
+    /// Create a PDF error.
     pub fn pdf(message: impl Into<String>) -> Self {
         Self::Pdf(message.into())
     }
 
+    /// Create a signature error.
     pub fn signature(message: impl Into<String>) -> Self {
         Self::Signature(message.into())
     }
 
+    /// Create a generic message error.
     pub fn message(message: impl Into<String>) -> Self {
         Self::Message(message.into())
     }

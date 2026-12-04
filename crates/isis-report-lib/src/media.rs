@@ -12,7 +12,9 @@ use regex::Regex;
 use crate::error::{Error, Result};
 use crate::value::Value;
 
+/// Maximum decoded image size (2 MiB).
 pub const MAX_IMAGE_BYTES: usize = 2 * 1024 * 1024;
+/// Maximum watermark text length.
 pub const MAX_WATERMARK_LENGTH: usize = 200;
 
 static IMAGE_RE: LazyLock<Regex> =
@@ -64,14 +66,20 @@ pub fn normalize_image_src(value: &Value, field: &str) -> Result<String> {
 /// Normalized `meta.watermark`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Watermark {
+    /// Watermark text.
     pub text: String,
+    /// Opacity from 0 to 1.
     pub opacity: f64,
+    /// CSS color.
     pub color: String,
+    /// Rotation angle in degrees.
     pub angle: f64,
+    /// Font size in pixels.
     pub size: i64,
 }
 
 impl Watermark {
+    /// Encode as the payload `watermark` object.
     pub fn to_value(&self) -> Value {
         let mut object = IndexMap::new();
         object.insert("text".to_string(), Value::String(self.text.clone()));

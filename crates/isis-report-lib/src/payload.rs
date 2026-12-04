@@ -43,11 +43,14 @@ const META_KEYS: [&str; 16] = [
 /// Operator/payload quota caps.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Limits {
+    /// Maximum number of data rows, when set.
     pub max_rows: Option<usize>,
+    /// Maximum serialized payload size in bytes, when set.
     pub max_bytes: Option<usize>,
 }
 
 impl Limits {
+    /// Built-in safe defaults.
     pub fn defaults() -> Self {
         Self {
             max_rows: Some(DEFAULT_MAX_ROWS),
@@ -55,10 +58,12 @@ impl Limits {
         }
     }
 
+    /// Disable both caps.
     pub fn none() -> Self {
         Self::default()
     }
 
+    /// Return `true` when both caps are disabled.
     pub fn is_empty(&self) -> bool {
         self.max_rows.is_none() && self.max_bytes.is_none()
     }
@@ -72,6 +77,7 @@ impl Limits {
         }
     }
 
+    /// Encode as the payload `limits` object.
     pub fn to_value(self) -> Value {
         let mut object = IndexMap::new();
         if let Some(value) = self.max_rows {
@@ -99,26 +105,32 @@ pub struct Meta {
 }
 
 impl Meta {
+    /// Create empty metadata.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Wrap an existing metadata map.
     pub fn from_object(object: IndexMap<String, Value>) -> Self {
         Self { object }
     }
 
+    /// Borrow the underlying map.
     pub fn as_object(&self) -> &IndexMap<String, Value> {
         &self.object
     }
 
+    /// Clone into a [`Value::Object`].
     pub fn to_value(&self) -> Value {
         Value::Object(self.object.clone())
     }
 
+    /// Look up a metadata key.
     pub fn get(&self, key: &str) -> Option<&Value> {
         self.object.get(key)
     }
 
+    /// Insert or replace a metadata key.
     pub fn set(&mut self, key: impl Into<String>, value: impl Into<Value>) {
         self.object.insert(key.into(), value.into());
     }
@@ -177,66 +189,82 @@ impl Meta {
         self
     }
 
+    /// Report title.
     pub fn title(&self) -> Option<&str> {
         self.get("title").and_then(Value::as_str)
     }
 
+    /// Report subtitle (`sub_title`).
     pub fn sub_title(&self) -> Option<&str> {
         self.get("sub_title").and_then(Value::as_str)
     }
 
+    /// Company shown in the header.
     pub fn company(&self) -> Option<&str> {
         self.get("company").and_then(Value::as_str)
     }
 
+    /// Rendering mode.
     pub fn mode(&self) -> Option<&str> {
         self.get("mode").and_then(Value::as_str)
     }
 
+    /// BCP-47 locale (`pt-BR` when absent).
     pub fn locale(&self) -> String {
         self.get("locale").and_then(Value::as_str).unwrap_or("pt-BR").to_string()
     }
 
+    /// Text direction (`ltr` when absent).
     pub fn direction(&self) -> &str {
         self.get("direction").and_then(Value::as_str).unwrap_or("ltr")
     }
 
+    /// Default currency code.
     pub fn currency(&self) -> Option<&str> {
         self.get("currency").and_then(Value::as_str)
     }
 
+    /// Header accent color.
     pub fn accent_color(&self) -> Option<&str> {
         self.get("accent_color").and_then(Value::as_str)
     }
 
+    /// Logo path or data URI.
     pub fn logo(&self) -> Option<&str> {
         self.get("logo").and_then(Value::as_str)
     }
 
+    /// Watermark value when present and non-null.
     pub fn watermark(&self) -> Option<&Value> {
         self.get("watermark").filter(|value| !value.is_null())
     }
 
+    /// Page settings object.
     pub fn page(&self) -> Option<&IndexMap<String, Value>> {
         self.get("page").and_then(Value::as_object)
     }
 
+    /// Printable `printed_at` text.
     pub fn printed_at_text(&self) -> Option<String> {
         self.get("printed_at").filter(|value| !value.is_null()).map(pyops::py_str)
     }
 
+    /// Summary block side (`left`/`right`).
     pub fn summary_side(&self) -> Option<&str> {
         self.get("summary_side").and_then(Value::as_str)
     }
 
+    /// Source note shown in the footer.
     pub fn source_note(&self) -> Option<&str> {
         self.get("source_note").and_then(Value::as_str)
     }
 
+    /// Text shown for empty tables.
     pub fn empty_text(&self) -> Option<&Value> {
         self.get("empty_text")
     }
 
+    /// Payload quotas, when valid.
     pub fn limits(&self) -> Option<Limits> {
         self.get("limits")
             .filter(|value| !value.is_null())
@@ -247,13 +275,18 @@ impl Meta {
 /// A validated payload ready for shaping.
 #[derive(Debug, Clone)]
 pub struct Payload {
+    /// Original payload value.
     pub raw: Value,
+    /// Normalized metadata.
     pub meta: Meta,
+    /// Layout object, when provided.
     pub layout: Option<IndexMap<String, Value>>,
+    /// Validated data rows.
     pub data: Vec<Value>,
     /// `None` means the key was absent; `Some` means it was present (possibly
     /// null or empty), which switches the pipeline to composed sections.
     pub sections: Option<Vec<IndexMap<String, Value>>>,
+    /// Quotas declared inside the payload.
     pub payload_limits: Option<Limits>,
 }
 
@@ -289,6 +322,7 @@ impl Problems {
     }
 }
 
+/// Human-readable value type used in validation messages.
 pub fn type_name(value: &Value) -> &'static str {
     match value {
         Value::Null => "NoneType",

@@ -10,6 +10,7 @@ use crate::error::{Error, Result};
 use crate::pyops;
 use crate::value::Value;
 
+/// Default chart palette.
 pub const DEFAULT_COLORS: [&str; 6] = ["#0A2F46", "#1B7A3D", "#B8860B", "#8B3A3A", "#4A6FA5", "#6B4A8B"];
 
 fn escape_text(value: &str) -> String {

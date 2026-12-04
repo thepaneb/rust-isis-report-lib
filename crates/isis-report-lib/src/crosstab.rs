@@ -17,29 +17,46 @@ use crate::payload::type_name;
 use crate::pyops;
 use crate::value::Value;
 
+/// Aggregation functions accepted by crosstab fields.
 pub const FUNCTIONS: [&str; 7] = AGGREGATIONS;
 
 /// Normalized pivot: headers, raw cell values, totals and display defs.
 #[derive(Debug, Clone)]
 pub struct Crosstab {
+    /// Row header values.
     pub row_headers: Vec<Value>,
+    /// Column header values.
     pub col_headers: Vec<Value>,
+    /// Cell matrix indexed as `[row][column]`.
     pub cells: Vec<Vec<Value>>,
+    /// Per-row totals.
     pub row_totals: Vec<Value>,
+    /// Per-column totals.
     pub col_totals: Vec<Value>,
+    /// Grand total.
     pub grand_total: Value,
+    /// Whether totals are enabled.
     pub totals: bool,
+    /// Row header label.
     pub row_label: String,
+    /// Column header label.
     pub col_label: String,
+    /// Totals label.
     pub total_label: String,
+    /// Format mask applied to measures and totals.
     pub mask: String,
+    /// Normalized measure field definition.
     pub measure_field: Value,
+    /// Normalized row field definition.
     pub row_field: Value,
+    /// Normalized column field definition.
     pub col_field: Value,
+    /// Text shown for empty cells.
     pub empty_text: String,
 }
 
 impl Crosstab {
+    /// Return `true` when both axes have headers.
     pub fn has_data(&self) -> bool {
         !self.row_headers.is_empty() && !self.col_headers.is_empty()
     }

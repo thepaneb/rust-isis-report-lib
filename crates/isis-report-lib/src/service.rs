@@ -21,8 +21,11 @@ use crate::pdf_backend::{Margins, PageFormat, PdfBackend, PdfOptions};
 /// Prepared report: dataset, layout and normalized metadata.
 #[derive(Debug, Clone)]
 pub struct PreparedReport {
+    /// Template-ready dataset.
     pub dataset: Value,
+    /// Template-ready layout.
     pub layout: Value,
+    /// Normalized metadata.
     pub meta: Meta,
 }
 
@@ -327,6 +330,23 @@ fn prepare_sections(sections: &[IndexMap<String, Value>], _meta: &Meta) -> Resul
 }
 
 /// Build (dataset, layout, meta) from a normalized payload (shared by all outputs).
+///
+/// ```
+/// use isis_report_lib::{prepare_report, ReportService, Value};
+/// use serde_json::json;
+///
+/// let payload = Value::from_json(json!({
+///     "meta": {"title": "Sales"},
+///     "data": [{"name": "Pen", "total": 12.5}]
+/// }));
+/// let prepared = prepare_report(&payload, None)?;
+/// assert_eq!(prepared.meta.title(), Some("Sales"));
+///
+/// let service = ReportService::new();
+/// let html = service.render_html(&payload)?;
+/// assert!(html.contains("Sales"));
+/// # Ok::<(), isis_report_lib::Error>(())
+/// ```
 pub fn prepare_report(payload: &Value, operator_limits: Option<Limits>) -> Result<PreparedReport> {
     let payload: Payload = normalize_payload(payload, operator_limits)?;
     if let Some(sections) = &payload.sections {
@@ -389,9 +409,13 @@ pub fn prepare_report(payload: &Value, operator_limits: Option<Limits>) -> Resul
 /// Default pipeline service.
 #[derive(Debug, Clone)]
 pub struct ReportService {
+    /// Custom template directory.
     pub template_dir: Option<PathBuf>,
+    /// Template name.
     pub template_name: String,
+    /// Inline CSS (requires the `email` feature).
     pub inline_css: bool,
+    /// Operator quotas.
     pub limits: Option<Limits>,
     /// Explicit PDF options. When `None`, `meta.page` drives the page format,
     /// orientation and margins (matching the Python service).
@@ -413,30 +437,36 @@ impl Default for ReportService {
 }
 
 impl ReportService {
+    /// Create a service with defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Use a custom template directory.
     pub fn with_template_dir(mut self, directory: impl Into<PathBuf>) -> Self {
         self.template_dir = Some(directory.into());
         self
     }
 
+    /// Select the template name.
     pub fn with_template_name(mut self, name: impl Into<String>) -> Self {
         self.template_name = name.into();
         self
     }
 
+    /// Enable inline CSS. Requires the `email` feature.
     pub fn with_inline_css(mut self, inline_css: bool) -> Self {
         self.inline_css = inline_css;
         self
     }
 
+    /// Apply operator quotas.
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = Some(limits);
         self
     }
 
+    /// Override the PDF options resolved from `meta.page`.
     #[cfg(feature = "pdf")]
     pub fn with_pdf_options(mut self, options: PdfOptions) -> Self {
         self.pdf_options = Some(options);
@@ -556,10 +586,12 @@ impl ReportService {
             .map_err(|error| Error::pdf(error.to_string()))
     }
 
+    /// Validate and shape a payload with this service's quotas.
     pub fn prepare(&self, payload: &Value) -> Result<PreparedReport> {
         prepare_report(payload, self.limits)
     }
 
+    /// Render HTML with this service's template settings.
     pub fn render_html(&self, payload: &Value) -> Result<String> {
         let prepared = self.prepare(payload)?;
         self.render_prepared_html(&prepared)

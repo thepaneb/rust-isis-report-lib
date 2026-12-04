@@ -29,25 +29,31 @@ impl Default for RenderOptions {
 }
 
 impl RenderOptions {
+    /// Start with default options.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Use a custom template directory.
     pub fn with_template_dir(mut self, directory: impl Into<PathBuf>) -> Self {
         self.template_dir = Some(directory.into());
         self
     }
 
+    /// Select the template name inside [`template_dir`](Self::template_dir) or
+    /// the bundled template set.
     pub fn with_template_name(mut self, name: impl Into<String>) -> Self {
         self.template_name = name.into();
         self
     }
 
+    /// Enable inline CSS. Requires the `email` feature.
     pub fn with_inline_css(mut self, inline_css: bool) -> Self {
         self.inline_css = inline_css;
         self
     }
 
+    /// Tighten operator quotas for this render.
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = Some(limits);
         self
@@ -76,20 +82,24 @@ impl Default for CsvOptions {
 }
 
 impl CsvOptions {
+    /// Start with default options.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Set the field delimiter (must be ASCII).
     pub fn with_delimiter(mut self, delimiter: char) -> Self {
         self.delimiter = delimiter;
         self
     }
 
+    /// Prefix the output with a UTF-8 BOM.
     pub fn with_bom(mut self, bom: bool) -> Self {
         self.bom = bom;
         self
     }
 
+    /// Tighten operator quotas for this export.
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = Some(limits);
         self
@@ -104,10 +114,12 @@ pub struct XlsxOptions {
 }
 
 impl XlsxOptions {
+    /// Start with default options.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Tighten operator quotas for this export.
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = Some(limits);
         self
@@ -133,15 +145,18 @@ impl Default for TextOptions {
 }
 
 impl TextOptions {
+    /// Start with default options.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Strip control characters and terminal escape sequences.
     pub fn with_sanitize(mut self, sanitize: bool) -> Self {
         self.sanitize = sanitize;
         self
     }
 
+    /// Tighten operator quotas for this export.
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = Some(limits);
         self

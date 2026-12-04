@@ -21,37 +21,53 @@ use crate::pyops;
 /// A dynamic report value.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Value {
+    /// JSON null / missing value.
     #[default]
     Null,
+    /// Boolean.
     Bool(bool),
+    /// Signed integer.
     Int(i64),
+    /// Unsigned integer from Arrow/DB inputs.
     UInt(u64),
+    /// Floating point.
     Float(f64),
+    /// Exact decimal.
     Decimal(Decimal),
+    /// UTF-8 string.
     String(String),
+    /// Calendar date.
     Date(NaiveDate),
+    /// Timestamp with fixed offset.
     DateTime(DateTime<FixedOffset>),
+    /// Ordered list.
     Array(Vec<Value>),
+    /// Insertion-ordered map.
     Object(IndexMap<String, Value>),
 }
 
 impl Value {
+    /// Create an empty object map.
     pub fn object() -> IndexMap<String, Value> {
         IndexMap::new()
     }
 
+    /// Wrap an object map.
     pub fn from_object(object: IndexMap<String, Value>) -> Self {
         Self::Object(object)
     }
 
+    /// Wrap a list.
     pub fn from_array(array: Vec<Value>) -> Self {
         Self::Array(array)
     }
 
+    /// Return `true` for [`Value::Null`].
     pub fn is_null(&self) -> bool {
         matches!(self, Self::Null)
     }
 
+    /// Return `true` for bools and numeric variants.
     pub fn is_number(&self) -> bool {
         matches!(
             self,
@@ -59,18 +75,22 @@ impl Value {
         )
     }
 
+    /// Return `true` for [`Value::String`].
     pub fn is_string(&self) -> bool {
         matches!(self, Self::String(_))
     }
 
+    /// Return `true` for [`Value::Array`].
     pub fn is_array(&self) -> bool {
         matches!(self, Self::Array(_))
     }
 
+    /// Return `true` for [`Value::Object`].
     pub fn is_object(&self) -> bool {
         matches!(self, Self::Object(_))
     }
 
+    /// Borrow the bool when this is [`Value::Bool`].
     pub fn as_bool(&self) -> Option<bool> {
         match self {
             Self::Bool(value) => Some(*value),
@@ -78,6 +98,7 @@ impl Value {
         }
     }
 
+    /// Borrow the string when this is [`Value::String`].
     pub fn as_str(&self) -> Option<&str> {
         match self {
             Self::String(value) => Some(value),
@@ -85,6 +106,7 @@ impl Value {
         }
     }
 
+    /// Borrow the list when this is [`Value::Array`].
     pub fn as_array(&self) -> Option<&Vec<Value>> {
         match self {
             Self::Array(value) => Some(value),
@@ -92,6 +114,7 @@ impl Value {
         }
     }
 
+    /// Mutably borrow the list when this is [`Value::Array`].
     pub fn as_array_mut(&mut self) -> Option<&mut Vec<Value>> {
         match self {
             Self::Array(value) => Some(value),
@@ -99,6 +122,7 @@ impl Value {
         }
     }
 
+    /// Borrow the map when this is [`Value::Object`].
     pub fn as_object(&self) -> Option<&IndexMap<String, Value>> {
         match self {
             Self::Object(value) => Some(value),
@@ -106,6 +130,7 @@ impl Value {
         }
     }
 
+    /// Mutably borrow the map when this is [`Value::Object`].
     pub fn as_object_mut(&mut self) -> Option<&mut IndexMap<String, Value>> {
         match self {
             Self::Object(value) => Some(value),
@@ -113,44 +138,54 @@ impl Value {
         }
     }
 
+    /// Look up an object key.
     pub fn get(&self, key: &str) -> Option<&Value> {
         self.as_object().and_then(|object| object.get(key))
     }
 
+    /// Mutably look up an object key.
     pub fn get_mut(&mut self, key: &str) -> Option<&mut Value> {
         self.as_object_mut().and_then(|object| object.get_mut(key))
     }
 
+    /// Return `true` when the object contains `key`.
     pub fn contains_key(&self, key: &str) -> bool {
         self.as_object().is_some_and(|object| object.contains_key(key))
     }
 
+    /// Insert a key into the object and return the previous value.
     pub fn insert(&mut self, key: impl Into<String>, value: impl Into<Value>) -> Option<Value> {
         self.as_object_mut().and_then(|object| object.insert(key.into(), value.into()))
     }
 
+    /// Append to the list; no-op for non-array values.
     pub fn push(&mut self, value: impl Into<Value>) {
         if let Some(array) = self.as_array_mut() {
             array.push(value.into());
         }
     }
 
+    /// Convert with Python float semantics.
     pub fn as_f64(&self) -> Option<f64> {
         pyops::py_float(self).ok()
     }
 
+    /// Convert with Python integer semantics.
     pub fn as_i64(&self) -> Option<i64> {
         pyops::py_int(self).ok()
     }
 
+    /// Format with Python `str()` semantics.
     pub fn py_str(&self) -> String {
         pyops::py_str(self)
     }
 
+    /// Format with Python `repr()` semantics.
     pub fn py_repr(&self) -> String {
         pyops::py_repr(self)
     }
 
+    /// Evaluate with Python truthiness rules.
     pub fn truthy(&self) -> bool {
         pyops::py_truthy(self)
     }
@@ -213,6 +248,7 @@ impl Value {
         }
     }
 
+    /// Serialize with [`to_json`](Self::to_json).
     pub fn to_json_string(&self) -> String {
         serde_json::to_string(&self.to_json()).unwrap_or_else(|_| "null".to_string())
     }

@@ -32,6 +32,19 @@ fn payload_from_records(records: Vec<Value>, meta: Option<&Value>, layout: Optio
 }
 
 /// Build a payload from ordered columns and rows.
+///
+/// ```
+/// use isis_report_lib::{from_rows, Value};
+///
+/// let payload = from_rows(
+///     &["name".to_string(), "total".to_string()],
+///     &[vec![Value::from("Pen"), Value::from(12.5)]],
+///     None,
+///     None,
+/// )?;
+/// assert_eq!(payload.get("data").and_then(Value::as_array).map(Vec::len), Some(1));
+/// # Ok::<(), isis_report_lib::Error>(())
+/// ```
 pub fn from_rows(columns: &[String], rows: &[Vec<Value>], meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
     let mut records = Vec::with_capacity(rows.len());
     for row in rows {
@@ -89,6 +102,15 @@ pub fn from_csv(source: impl AsRef<Path>, meta: Option<&Value>, layout: Option<&
 }
 
 /// Build a payload from a CSV reader.
+///
+/// ```
+/// use std::io::Cursor;
+/// use isis_report_lib::{from_csv_reader, Value};
+///
+/// let payload = from_csv_reader(Cursor::new("name,total\nPen,12.5\n"), None, None, ',')?;
+/// assert_eq!(payload.get("data").and_then(Value::as_array).map(Vec::len), Some(1));
+/// # Ok::<(), isis_report_lib::Error>(())
+/// ```
 pub fn from_csv_reader<R: Read>(reader: R, meta: Option<&Value>, layout: Option<&Value>, delimiter: char) -> Result<Value> {
     if !delimiter.is_ascii() {
         return Err(Error::option(format!(
@@ -127,6 +149,14 @@ pub fn from_json_value(loaded: Value, meta: Option<&Value>, layout: Option<&Valu
 }
 
 /// Build a payload from JSON text.
+///
+/// ```
+/// use isis_report_lib::{from_json_str, Value};
+///
+/// let payload = from_json_str(r#"[{"name": "Pen", "total": 12.5}]"#, None, None)?;
+/// assert_eq!(payload.get("data").and_then(Value::as_array).map(Vec::len), Some(1));
+/// # Ok::<(), isis_report_lib::Error>(())
+/// ```
 pub fn from_json_str(text: &str, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
     let loaded: serde_json::Value = serde_json::from_str(text).map_err(|error| Error::option(format!("Invalid JSON: {error}")))?;
     from_json_value(Value::from_json(loaded), meta, layout)
@@ -446,6 +476,9 @@ fn decimal_value(value: i128, scale: i32) -> Value {
     Decimal::from_str(&text).map(Value::Decimal).unwrap_or(Value::String(text))
 }
 
+/// Build a payload from Arrow tables (feature `arrow`).
+///
+/// Without the feature this returns [`Error::FeatureDisabled`].
 #[cfg(not(feature = "arrow"))]
 pub fn from_arrow<T: ?Sized>(_table: &T, _meta: Option<&Value>, _layout: Option<&Value>) -> Result<Value> {
     Err(Error::FeatureDisabled("Arrow input requires the 'arrow' feature"))
@@ -542,6 +575,9 @@ fn polars_time(nanos: i64) -> String {
     format!("{hour:02}:{minute:02}:{second:02}.{:09}", nanos)
 }
 
+/// Build a payload from a Polars dataframe (feature `polars`).
+///
+/// Without the feature this returns [`Error::FeatureDisabled`].
 #[cfg(not(feature = "polars"))]
 pub fn from_polars<T: ?Sized>(_df: &T, _meta: Option<&Value>, _layout: Option<&Value>) -> Result<Value> {
     Err(Error::FeatureDisabled("Polars input requires the 'polars' feature"))
@@ -591,6 +627,9 @@ fn sqlite_value(value: rusqlite::types::ValueRef<'_>) -> Value {
     }
 }
 
+/// Build a payload from a SQLite query (feature `sqlite`).
+///
+/// Without the feature this returns [`Error::FeatureDisabled`].
 #[cfg(not(feature = "sqlite"))]
 pub fn from_sqlite(_source: impl AsRef<Path>, _query: &str, _meta: Option<&Value>, _layout: Option<&Value>) -> Result<Value> {
     Err(Error::FeatureDisabled("SQLite input requires the 'sqlite' feature"))
@@ -707,6 +746,9 @@ fn timestamp_value(value: i64, unit: duckdb::types::TimeUnit) -> Option<chrono::
     Some(value.with_timezone(&offset))
 }
 
+/// Build a payload from a DuckDB database query (feature `duckdb`).
+///
+/// Without the feature this returns [`Error::FeatureDisabled`].
 #[cfg(not(feature = "duckdb"))]
 pub fn from_duckdb(_source: impl AsRef<Path>, _query: Option<&str>, _meta: Option<&Value>, _layout: Option<&Value>) -> Result<Value> {
     Err(Error::FeatureDisabled("DuckDB input requires the 'duckdb' feature"))

@@ -32,20 +32,34 @@ use tokio::sync::{mpsc, oneshot};
 /// PDF page format.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub enum PageFormat {
+    /// ISO A0.
     A0,
+    /// ISO A1.
     A1,
+    /// ISO A2.
     A2,
+    /// ISO A3.
     A3,
+    /// ISO A4 (default).
     #[default]
     A4,
+    /// ISO A5.
     A5,
+    /// ISO A6.
     A6,
+    /// US Letter.
     Letter,
+    /// US Legal.
     Legal,
+    /// US Tabloid.
     Tabloid,
+    /// US Ledger (landscape Tabloid).
     Ledger,
+    /// Custom CSS lengths.
     Custom {
+        /// Page width.
         width: String,
+        /// Page height.
         height: String,
     },
 }
@@ -96,9 +110,13 @@ impl std::str::FromStr for PageFormat {
 /// Page margins in CSS lengths (e.g. `.15in`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Margins {
+    /// Top margin.
     pub top: String,
+    /// Bottom margin.
     pub bottom: String,
+    /// Left margin.
     pub left: String,
+    /// Right margin.
     pub right: String,
 }
 
@@ -116,8 +134,10 @@ impl Default for Margins {
 /// PDF backend selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum PdfBackend {
+    /// Built-in Chromium/CDP backend (default).
     #[default]
     Chromium,
+    /// External `weasyprint` executable.
     #[serde(rename = "weasyprint")]
     ExternalWeasyPrint,
 }
@@ -125,23 +145,41 @@ pub enum PdfBackend {
 /// Portable PDF options.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfOptions {
+    /// Backend selection.
     pub backend: PdfBackend,
+    /// Page size.
     pub format: PageFormat,
+    /// Landscape orientation.
     pub landscape: bool,
+    /// Render the header/footer templates.
     pub display_header_footer: bool,
+    /// Chromium header template.
     pub header_template: Option<String>,
+    /// Chromium footer template.
     pub footer_template: Option<String>,
+    /// Page margins.
     pub margin: Margins,
+    /// Print CSS backgrounds.
     pub print_background: bool,
+    /// Page scale (0.1 to 2.0).
     pub scale: Option<f64>,
+    /// Page ranges such as `1-3,5`.
     pub page_ranges: Option<String>,
+    /// Custom page width (requires `height`).
     pub width: Option<String>,
+    /// Custom page height (requires `width`).
     pub height: Option<String>,
+    /// Render timeout in milliseconds.
     pub timeout_ms: Option<u64>,
+    /// Emit a PDF outline/bookmark tree.
     pub outline: bool,
+    /// Emit tagged/accessible PDF.
     pub tagged: bool,
+    /// Prefer CSS `@page` size.
     pub prefer_css_page_size: bool,
+    /// Hosts allowed to load external resources; `None` blocks all.
     pub allowed_hosts: Option<Vec<String>>,
+    /// Write `report.html`, `report.png` and `trace.json` here.
     pub debug_dir: Option<PathBuf>,
 }
 
@@ -1136,8 +1174,10 @@ async fn render_weasyprint(html: &str, options: &PdfOptions) -> Result<Vec<u8>, 
 /// PDF backend error.
 #[derive(Debug, thiserror::Error)]
 pub enum PdfError {
+    /// The backend is not implemented for this build.
     #[error("PDF backend is not implemented yet")]
     NotImplemented,
+    /// Backend or option error.
     #[error("PDF backend error: {0}")]
     Message(String),
 }

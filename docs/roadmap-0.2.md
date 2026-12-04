@@ -21,8 +21,12 @@ documented deprecations**; no public API is removed before `1.0`.
   re-exports. Tests cover the builder, HTML/CSV/text/XLSX exports, quota
   tightening, non-array append errors, JSON/TOON inputs and the ignored
   Chromium PDF path.
-- **M2 in progress**: README, migration guide and `quickstart` now show the
-  builder first; `missing_docs` and rustdoc coverage remain.
+- **M2 implemented** (2026-12-03): `#![warn(missing_docs)]` is enabled and
+  reports zero missing docs for both default and all features. Doctests cover
+  the builder, `ReportService`/`prepare_report` and the JSON/CSV/rows adapters.
+  README, migration guide and `quickstart` show the builder first. No public
+  item is deprecated in 0.2.0 (see below).
+- **Next:** M3 validation and the `0.2.0` release.
 
 ## Milestones
 
@@ -61,12 +65,21 @@ let csv = report.export_csv(CsvOptions::default())?;
 
 ### M2: Documentation and deprecations
 
-- Enable `#![warn(missing_docs)]` and document public items.
-- Raise rustdoc coverage from the current ~42% toward 80%.
-- Add doctests for the builder, service and input adapters.
-- Update README, migration guide and examples to show the new path first.
-- Deprecate only clearly redundant aliases, never Python compatibility entry
-  points; keep every deprecated item working until `1.0`.
+- [x] Enable `#![warn(missing_docs)]` and document public items.
+- [x] Reach zero missing-doc warnings (100% of public items) under both default
+  and all features, exceeding the 80% target.
+- [x] Add doctests for the builder, `ReportService`/`prepare_report` and the
+  JSON/CSV/rows input adapters.
+- [x] Update README, migration guide and examples to show the new path first.
+- [x] Deprecate only clearly redundant aliases, never Python compatibility
+  entry points; keep every deprecated item working until `1.0`.
+
+#### Deprecations
+
+No public item is deprecated in 0.2.0. The existing aliases are either
+Python-compatible names (`agenerate_*`, `arender_*`, `TabularReportService`) or
+convenience APIs with no strictly better replacement yet, so deprecating them
+now would create churn without a migration win.
 
 ### M3: Validation and release
 
@@ -96,7 +109,7 @@ let csv = report.export_csv(CsvOptions::default())?;
 
 - [x] Existing tests, examples and Python aliases unchanged.
 - [x] `cargo semver-checks` reports no breaking change against 0.1.1.
-- [ ] `cargo doc` has no warnings and public API docs coverage is at least 80%.
+- [x] `cargo doc` has no warnings and public API docs coverage is at least 80%.
 - [x] New builder has doctests and is used by the quickstart example.
 - [x] Coverage stays at or above 90% and performance budgets pass.
 - [ ] `0.2.0` published via Trusted Publishing with the SBOM attached.

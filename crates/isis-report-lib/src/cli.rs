@@ -24,11 +24,14 @@ use crate::PageFormat;
     version,
     about = "Generate tabular reports from JSON, JSONL, TOON or CSV files."
 )]
+/// Parsed CLI arguments.
 pub struct Cli {
+    /// Selected subcommand.
     #[command(subcommand)]
     pub command: Command,
 }
 
+/// CLI subcommands.
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Generate a report (PDF, XLSX, CSV, HTML or text).
@@ -37,75 +40,109 @@ pub enum Command {
     Render(RenderArgs),
     /// Print the report payload JSON Schema.
     Schema {
+        /// Write the schema here instead of stdout.
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
     /// Generate a signing key.
     Keygen {
+        /// Key type.
         #[arg(long, value_enum, default_value = "hmac")]
         kind: KeyKind,
+        /// Private key output path.
         #[arg(short, long)]
         output: PathBuf,
+        /// Optional public key output path (Ed25519).
         #[arg(long)]
         public_out: Option<PathBuf>,
     },
     /// Append a tamper-evident signature block to a PDF.
     Sign {
+        /// PDF input path.
         input: PathBuf,
+        /// Private key file.
         #[arg(long)]
         key_file: PathBuf,
+        /// Signature algorithm.
         #[arg(long, value_enum, default_value = "hmac-sha256")]
         alg: AlgArg,
+        /// Optional key id recorded in the envelope.
         #[arg(long)]
         key_id: Option<String>,
+        /// Reject keys readable by other users.
         #[arg(long)]
         require_key_permissions: bool,
+        /// Signed PDF output path.
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
     /// Verify a signed PDF (exit 0 = valid).
     Verify {
+        /// PDF to verify.
         input: PathBuf,
+        /// Verification key file (repeatable).
         #[arg(long, action = clap::ArgAction::Append)]
         key_file: Vec<PathBuf>,
+        /// Expected signature algorithm.
         #[arg(long, value_enum, default_value = "hmac-sha256")]
         alg: AlgArg,
+        /// Emit JSON instead of text.
         #[arg(long)]
         json: bool,
+        /// Reject keys readable by other users.
         #[arg(long)]
         require_key_permissions: bool,
     },
 }
 
+/// Input file format.
 #[derive(Debug, Clone, ValueEnum)]
 pub enum InputFormat {
+    /// Detect from the file extension.
     Auto,
+    /// JSON payload.
     Json,
+    /// JSON Lines rows.
     Jsonl,
+    /// TOON document.
     Toon,
+    /// CSV rows.
     Csv,
 }
 
+/// Report output format.
 #[derive(Debug, Clone, ValueEnum)]
 pub enum OutputFormat {
+    /// Detect from the output path.
     Auto,
+    /// PDF (requires the `pdf` feature and Chromium).
     Pdf,
+    /// Excel workbook (requires the `xlsx` feature).
     Xlsx,
+    /// CSV text.
     Csv,
+    /// HTML.
     Html,
+    /// Plain text.
     Text,
 }
 
+/// Key type for `keygen`.
 #[derive(Debug, Clone, ValueEnum)]
 pub enum KeyKind {
+    /// HMAC-SHA256 shared secret.
     Hmac,
+    /// Ed25519 key pair.
     Ed25519,
 }
 
+/// Signature algorithm argument.
 #[derive(Debug, Clone, ValueEnum)]
 pub enum AlgArg {
+    /// HMAC-SHA256.
     #[value(name = "hmac-sha256")]
     HmacSha256,
+    /// Ed25519.
     #[value(name = "ed25519")]
     Ed25519,
 }
@@ -119,6 +156,7 @@ impl From<AlgArg> for SignatureAlg {
     }
 }
 
+/// Arguments for `generate`.
 #[derive(Debug, clap::Args)]
 pub struct GenerateArgs {
     /// Input file (.json, .jsonl, .toon or .csv).
@@ -126,29 +164,40 @@ pub struct GenerateArgs {
     /// Output path (default: `<input>.<format>`).
     #[arg(short, long)]
     pub output: Option<PathBuf>,
+    /// Override input format detection.
     #[arg(long, value_enum, default_value = "auto")]
     pub input_format: InputFormat,
+    /// Output format.
     #[arg(long, value_enum, default_value = "auto")]
     pub format: OutputFormat,
     /// PDF page format (A0-A6, Letter, Legal, Tabloid or Ledger).
     #[arg(long, default_value = "A4")]
     pub page_format: String,
+    /// Override the payload locale.
     #[arg(long)]
     pub locale: Option<String>,
+    /// Prefix CSV output with a UTF-8 BOM.
     #[arg(long)]
     pub bom: bool,
+    /// Inline CSS into HTML (requires the `email` feature).
     #[arg(long)]
     pub inline_css: bool,
+    /// CSV delimiter (one ASCII character).
     #[arg(long, default_value = ",")]
     pub delimiter: String,
+    /// Custom template directory.
     #[arg(long)]
     pub template_dir: Option<PathBuf>,
+    /// Template name.
     #[arg(long, default_value = "tabular.jinja")]
     pub template_name: String,
+    /// Operator row cap.
     #[arg(long)]
     pub max_rows: Option<usize>,
+    /// Operator payload byte cap.
     #[arg(long)]
     pub max_bytes: Option<usize>,
+    /// Disable operator caps.
     #[arg(long)]
     pub unlimited: bool,
     /// Allow outbound http(s) to a host (repeatable; PDF only).
@@ -165,29 +214,42 @@ pub struct GenerateArgs {
     pub debug_dir: Option<PathBuf>,
 }
 
+/// Arguments for `render`.
 #[derive(Debug, clap::Args)]
 pub struct RenderArgs {
+    /// Input file (.json, .jsonl, .toon or .csv).
     pub input: PathBuf,
+    /// Output path (default: `<input>.<format>`).
     #[arg(short, long)]
     pub output: Option<PathBuf>,
+    /// Override input format detection.
     #[arg(long, value_enum, default_value = "auto")]
     pub input_format: InputFormat,
+    /// Output format (`html` or `text`).
     #[arg(long, value_enum, default_value = "auto")]
     pub format: OutputFormat,
+    /// Custom template directory.
     #[arg(long)]
     pub template_dir: Option<PathBuf>,
+    /// Template name.
     #[arg(long, default_value = "tabular.jinja")]
     pub template_name: String,
+    /// Override the payload locale.
     #[arg(long)]
     pub locale: Option<String>,
+    /// Inline CSS into HTML (requires the `email` feature).
     #[arg(long)]
     pub inline_css: bool,
+    /// CSV delimiter (one ASCII character).
     #[arg(long, default_value = ",")]
     pub delimiter: String,
+    /// Operator row cap.
     #[arg(long)]
     pub max_rows: Option<usize>,
+    /// Operator payload byte cap.
     #[arg(long)]
     pub max_bytes: Option<usize>,
+    /// Disable operator caps.
     #[arg(long)]
     pub unlimited: bool,
 }

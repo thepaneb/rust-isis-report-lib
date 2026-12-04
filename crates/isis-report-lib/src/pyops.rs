@@ -16,11 +16,15 @@ use crate::value::Value;
 /// Error kind for Python-like scalar conversions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PyOpError {
+    /// Wrong value type.
     TypeError,
+    /// Malformed text.
     ValueError,
+    /// Numeric overflow.
     Overflow,
 }
 
+/// Result alias for Python-like scalar conversions.
 pub type PyOpResult<T> = Result<T, PyOpError>;
 
 /// Python truthiness.
@@ -79,6 +83,7 @@ pub fn py_repr(value: &Value) -> String {
     }
 }
 
+/// Format a timestamp like Python `str(datetime)`.
 pub fn py_datetime_str(value: &chrono::DateTime<chrono::FixedOffset>) -> String {
     let base = value.format("%Y-%m-%d %H:%M:%S").to_string();
     let micros = value.timestamp_subsec_micros();
@@ -86,6 +91,7 @@ pub fn py_datetime_str(value: &chrono::DateTime<chrono::FixedOffset>) -> String 
     format!("{base}{fraction}{}", value.format("%:z"))
 }
 
+/// Format a string like Python `repr()`.
 pub fn py_string_repr(value: &str) -> String {
     let single = value.contains('\'');
     let double = value.contains('"');
@@ -219,6 +225,7 @@ fn normalize_numeric_literal(value: &str) -> PyOpResult<String> {
     Ok(out)
 }
 
+/// Parse an integer with Python literal rules.
 pub fn parse_py_int(value: &str) -> PyOpResult<i64> {
     let normalized = normalize_numeric_literal(value)?;
     let mut chars = normalized.chars();
@@ -234,6 +241,7 @@ pub fn parse_py_int(value: &str) -> PyOpResult<i64> {
     normalized.parse::<i64>().map_err(|_| PyOpError::Overflow)
 }
 
+/// Parse a float with Python literal rules, including `nan`/`inf`.
 pub fn parse_py_float(value: &str) -> PyOpResult<f64> {
     let normalized = normalize_numeric_literal(value)?;
     let lower = normalized.to_ascii_lowercase();
@@ -412,8 +420,11 @@ pub fn distinct_key(value: &Value) -> Option<String> {
 /// `None` last.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SortKey {
+    /// Numeric value (bools included).
     Number(f64),
+    /// Text value.
     Text(String),
+    /// Nulls sort last.
     Null,
 }
 
@@ -439,6 +450,7 @@ impl Ord for SortKey {
     }
 }
 
+/// Build a Python-compatible sort key.
 pub fn sort_key(value: &Value) -> SortKey {
     match value {
         Value::Null => SortKey::Null,

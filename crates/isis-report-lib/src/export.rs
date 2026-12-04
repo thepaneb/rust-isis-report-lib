@@ -17,14 +17,20 @@ use crate::value::Value;
 /// A column: `key` reads values, `label` is the header, `mask` formats.
 #[derive(Debug, Clone)]
 pub struct Column {
+    /// Field key read from each row.
     pub key: String,
+    /// Header label.
     pub label: String,
+    /// Format mask.
     pub mask: String,
+    /// Conditional formatting rules.
     pub rules: Vec<Value>,
+    /// Normalized field definition.
     pub field: Value,
 }
 
 impl Column {
+    /// Create a string column with no rules.
     pub fn new(key: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             key: key.into(),
@@ -39,16 +45,24 @@ impl Column {
 /// One flat table with shared `columns` and raw `rows`.
 #[derive(Debug, Clone)]
 pub struct Table {
+    /// Stable table key.
     pub key: String,
+    /// Visible columns.
     pub columns: Vec<Column>,
+    /// Raw row values keyed by column.
     pub rows: Vec<IndexMap<String, Value>>,
+    /// Row indexes that are totals.
     pub total_rows: HashSet<usize>,
+    /// Table note.
     pub note: String,
+    /// Table footnotes.
     pub notes: Vec<(String, String)>,
+    /// Optional chart definition.
     pub chart: Option<Value>,
 }
 
 impl Table {
+    /// Create an empty table.
     pub fn new(key: impl Into<String>, columns: Vec<Column>) -> Self {
         Self {
             key: key.into(),
@@ -65,8 +79,11 @@ impl Table {
 /// `(label, value, mask)` grand-summary row.
 #[derive(Debug, Clone)]
 pub struct SummaryRow {
+    /// Summary label.
     pub label: String,
+    /// Raw value.
     pub value: Value,
+    /// Format mask.
     pub mask: String,
 }
 

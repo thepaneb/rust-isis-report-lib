@@ -24,7 +24,9 @@ use crate::error::{Error, Result};
 use crate::pyops;
 use crate::value::Value;
 
+/// Locale used when the payload omits one.
 pub const DEFAULT_LOCALE: &str = "pt-BR";
+/// Conditional formatting operators accepted in `cell_rules`.
 pub const CONDITION_OPS: [&str; 12] = [
     "equals",
     "not_equals",
@@ -39,8 +41,11 @@ pub const CONDITION_OPS: [&str; 12] = [
     "is_null",
     "not_null",
 ];
+/// Style keys accepted in `cell_rules`.
 pub const STYLE_KEYS: [&str; 4] = ["color", "background", "bold", "italic"];
+/// Automatic footnote marks, in order.
 pub const FOOTNOTE_MARKS: [&str; 6] = ["*", "†", "‡", "§", "‖", "¶"];
+/// Sparkline blocks from empty to full.
 pub const SPARK_BLOCKS: [&str; 9] = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 
 const KNOWN_LANGUAGES: &str = "aa ab ae af ak am an ar as av ay az ba be bg bi bm bn bo br bs ca ce ch co cr cs cu cv cy da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu hy hz ia id ie ig ii ik io is it iu ja jv ka kg ki kj kk kl km kn ko kr ks ku kv kw ky la lb lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om or os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh yi yo za zh zu fil haw yue";
@@ -396,11 +401,14 @@ pub fn format_datetime(value: &chrono::DateTime<chrono::FixedOffset>, locale: &s
 /// Fully normalized footnote.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Footnote {
+    /// Explicit or automatic mark.
     pub mark: Option<String>,
+    /// Footnote text.
     pub text: String,
 }
 
 impl Footnote {
+    /// Encode as a `mark`/`text` object.
     pub fn to_value(&self) -> Value {
         let mut object = IndexMap::new();
         object.insert("mark".to_string(), self.mark.clone().map(Value::String).unwrap_or(Value::Null));
@@ -409,6 +417,7 @@ impl Footnote {
     }
 }
 
+/// Normalize a string or `{mark, text}` footnote definition.
 pub fn normalize_footnote(spec: &Value, where_: &str) -> Result<Footnote> {
     match spec {
         Value::String(text) => {
@@ -457,8 +466,11 @@ pub fn assign_footnote_mark(value: &mut Value, state: &mut FootnoteState) -> Res
 /// Footnote numbering state shared across a report/section.
 #[derive(Debug, Clone, Default)]
 pub struct FootnoteState {
+    /// Marks already used.
     pub used: HashSet<String>,
+    /// Text-to-mark assignments for shared notes.
     pub by_text: HashMap<String, String>,
+    /// Next automatic mark index.
     pub auto: usize,
 }
 
@@ -514,11 +526,14 @@ pub fn assign_footnote_marks(fields: &mut [Value], state: &mut FootnoteState) ->
 /// Validated `color_scale` gradient endpoints.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ColorScale {
+    /// Minimum endpoint color.
     pub min: String,
+    /// Maximum endpoint color.
     pub max: String,
 }
 
 impl ColorScale {
+    /// Encode as a `min`/`max` object.
     pub fn to_value(&self) -> Value {
         let mut object = IndexMap::new();
         object.insert("min".to_string(), Value::String(self.min.clone()));
@@ -552,6 +567,7 @@ fn parse_hex_color(spec: &Value, where_: &str) -> Result<(u8, u8, u8)> {
     }
 }
 
+/// Normalize and validate a `color_scale` definition.
 pub fn normalize_color_scale(spec: &Value, where_: &str) -> Result<ColorScale> {
     let Some(object) = spec.as_object() else {
         return Err(Error::option(format!(
@@ -669,12 +685,17 @@ pub fn match_rule(value: &Value, rule: &IndexMap<String, Value>) -> Result<bool>
 /// First matching `cell_rules` entry as a style.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CellStyle {
+    /// Foreground color.
     pub color: Option<String>,
+    /// Background color.
     pub background: Option<String>,
+    /// Bold text.
     pub bold: bool,
+    /// Italic text.
     pub italic: bool,
 }
 
+/// Resolve the first matching `cell_rules` entry for a field.
 pub fn cell_style_dict(value: &Value, field_def: &Value) -> Result<CellStyle> {
     let Some(field) = field_def.as_object() else {
         return Ok(CellStyle::default());

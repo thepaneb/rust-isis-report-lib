@@ -20,6 +20,7 @@ use crate::payload::type_name;
 use crate::pyops;
 use crate::value::Value;
 
+/// Aggregation names accepted in layouts and crosstabs.
 pub const AGGREGATIONS: [&str; 7] = ["sum", "count", "avg", "min", "max", "median", "distinct"];
 
 fn is_field_def(value: &Value) -> bool {
