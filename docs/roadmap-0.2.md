@@ -26,11 +26,13 @@ documented deprecations**; no public API is removed before `1.0`.
   the builder, `ReportService`/`prepare_report` and the JSON/CSV/rows adapters.
   README, migration guide and `quickstart` show the builder first. No public
   item is deprecated in 0.2.0 (see below).
-- **M3 validation complete** (2026-12-03): all-features tests, 6 doctests,
-  clippy, docs, package and semver checks are green; line coverage is 92.28%
-  with `--include-ignored` (gate 90% in this validation run). The `0.2.0`
-  release itself is intentionally deferred.
-- **Next:** publish `0.2.0` when requested.
+- **M3 released** (2026-12-03): all-features tests, 6 doctests, clippy, docs,
+  package and semver checks were green; line coverage is 92.28% with
+  `--include-ignored`. `0.2.0` was published via Trusted Publishing with the
+  SBOM attached: [crates.io](https://crates.io/crates/isis-report-lib/0.2.0),
+  [docs.rs](https://docs.rs/isis-report-lib/0.2.0/isis_report_lib/),
+  [GitHub release](https://github.com/thepaneb/rust-isis-report-lib/releases/tag/v0.2.0).
+- **Next:** plan `0.3.0` when requested.
 
 ## Milestones
 
@@ -90,7 +92,7 @@ now would create churn without a migration win.
 - [x] Add compile/doctest coverage for the new API.
 - [x] Run `cargo semver-checks` against `0.1.1`; expect only additions.
 - [x] Keep coverage above 90% and performance budgets met.
-- [ ] Release `0.2.0` through the OIDC `Release` workflow with SBOM.
+- [x] Release `0.2.0` through the OIDC `Release` workflow with SBOM.
 
 ## Compatibility policy
 
@@ -116,7 +118,7 @@ now would create churn without a migration win.
 - [x] `cargo doc` has no warnings and public API docs coverage is at least 80%.
 - [x] New builder has doctests and is used by the quickstart example.
 - [x] Coverage stays at or above 90% and performance budgets pass.
-- [ ] `0.2.0` published via Trusted Publishing with the SBOM attached.
+- [x] `0.2.0` published via Trusted Publishing with the SBOM attached.
 
 ## Risks
 
