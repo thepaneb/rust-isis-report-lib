@@ -756,6 +756,8 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(info.get(b"Author").unwrap().as_str().unwrap()), "Author");
         assert_eq!(String::from_utf8_lossy(info.get(b"Subject").unwrap().as_str().unwrap()), "Subject");
         assert_eq!(String::from_utf8_lossy(info.get(b"Keywords").unwrap().as_str().unwrap()), "one,two");
+        let audit = crate::pdf_backend::audit_pdf_fonts(&pdf).unwrap();
+        assert!(audit.all_embedded(), "missing font files: {audit:?}");
 
         let pdf = report
             .export_pdf_with(&RenderOptions::default().with_template_name("tabular.jinja"), &options)

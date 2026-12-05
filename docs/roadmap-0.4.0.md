@@ -12,7 +12,8 @@ are embedded. PDF/A is deliberately deferred to a later release.
   and `PdfProfile` (PDF/UA + metadata kept additive).
 - [x] M2 PDF/UA structure: Info/XMP post-processing, catalog entries and
   accessible HTML semantics.
-- [ ] M3 fonts, validation and CLI.
+- [x] M3 fonts, validation and CLI: embedded-font audit, optional veraPDF test
+  and `--pdf-ua`/metadata flags.
 - [ ] M4 release.
 
 ## In scope
@@ -78,6 +79,19 @@ impl Report {
         profile: &PdfProfile,
     ) -> Result<Vec<u8>>;
 }
+
+pub struct PdfFontAudit {
+    pub fonts: Vec<PdfFontInfo>,
+}
+
+pub struct PdfFontInfo {
+    pub name: String,
+    pub subtype: Option<String>,
+    pub embedded: bool,
+    pub font_file: Option<String>,
+}
+
+pub fn audit_pdf_fonts(pdf: &[u8]) -> Result<PdfFontAudit, PdfError>;
 ```
 
 `PdfMetadata` overrides values derived from `meta`; missing fields fall back to
@@ -115,11 +129,12 @@ is applied automatically.
 
 ### M3: Fonts, validation and CLI
 
-- Audit font embedding with `lopdf` (`FontFile2`/`FontFile3`); document the
-  data-URI requirement for custom fonts.
+- Audit font embedding with `lopdf` (`FontFile2`/`FontFile3`) through
+  `audit_pdf_fonts`; document the data-URI requirement for custom fonts.
 - Add an ignored veraPDF test that runs when `VERAPDF` points to a binary; print
   instructions when it is unavailable.
-- CLI: `--pdf-ua`, `--author`, `--subject`, `--keywords`.
+- CLI: `--pdf-ua`, `--author`, `--subject`, `--keywords`, with a PDF-only
+  guard and e2e coverage.
 - Docs: README, migration guide, PDF section and release notes.
 
 ### M4: Release
@@ -134,9 +149,11 @@ is applied automatically.
 - [x] `pdf_ua = true` produces tagged output with `/Lang`, `/MarkInfo` and
   `/ViewerPreferences`, and a PDF/UA XMP marker.
 - [x] PDF/UA tables have captions and `scope="col"`; images have alt text.
-- [ ] Default-template PDFs embed their fonts (`FontFile2`/`FontFile3`).
-- [ ] veraPDF validation is documented and passes when the tool is available.
-- [ ] CLI metadata/PDF-UA flags are covered by e2e tests.
+- [x] Default-template PDFs embed their fonts (`FontFile2`/`FontFile3`);
+  `audit_pdf_fonts` reports missing files.
+- [ ] veraPDF validation is documented and passes when the tool is available
+  (ignored test ready; run it with `VERAPDF` set).
+- [x] CLI metadata/PDF-UA flags are covered by e2e tests.
 - [ ] Coverage stays above 90%, docs have zero warnings and semver checks pass.
 - [ ] `0.4.0` is published via Trusted Publishing with the SBOM.
 

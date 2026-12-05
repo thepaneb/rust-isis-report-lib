@@ -3,7 +3,7 @@
 use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Arg, ArgAction, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
 use crate::api::{generate_csv, generate_xlsx, render_html, render_text};
 use crate::error::{Error, Result};
@@ -17,7 +17,7 @@ use crate::signing::{generate_ed25519_keypair, generate_hmac_key, sign_pdf, veri
 use crate::value::Value;
 
 #[cfg(feature = "pdf")]
-use crate::PageFormat;
+use crate::{PageFormat, PdfMetadata, PdfProfile};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -215,6 +215,60 @@ pub struct GenerateArgs {
     pub debug_dir: Option<PathBuf>,
 }
 
+/// PDF-only flags attached to `generate` at parse time.
+///
+/// Keeping these out of [`GenerateArgs`] preserves its public field set for
+/// semver; the flags are still shown in `--help` by [`cli_command`].
+#[derive(Debug, Default)]
+struct PdfCliOptions {
+    pdf_ua: bool,
+    author: Option<String>,
+    subject: Option<String>,
+    keywords: Option<String>,
+}
+
+fn cli_command() -> clap::Command {
+    Cli::command().mut_subcommand("generate", |command| {
+        command
+            .arg(
+                Arg::new("pdf-ua")
+                    .long("pdf-ua")
+                    .action(ArgAction::SetTrue)
+                    .help("Emit a tagged PDF/UA profile (PDF only)."),
+            )
+            .arg(
+                Arg::new("author")
+                    .long("author")
+                    .value_name("AUTHOR")
+                    .help("Override the PDF author (PDF only)."),
+            )
+            .arg(
+                Arg::new("subject")
+                    .long("subject")
+                    .value_name("SUBJECT")
+                    .help("Override the PDF subject (PDF only)."),
+            )
+            .arg(
+                Arg::new("keywords")
+                    .long("keywords")
+                    .value_name("KEYWORDS")
+                    .help("Override the PDF keywords (PDF only)."),
+            )
+    })
+}
+
+fn pdf_cli_options(matches: &clap::ArgMatches) -> PdfCliOptions {
+    let Some(("generate", generate)) = matches.subcommand() else {
+        return PdfCliOptions::default();
+    };
+    PdfCliOptions {
+        pdf_ua: generate.get_flag("pdf-ua"),
+        author: generate.get_one::<String>("author").cloned(),
+        subject: generate.get_one::<String>("subject").cloned(),
+        keywords: generate.get_one::<String>("keywords").cloned(),
+    }
+}
+
 /// Arguments for `render`.
 #[derive(Debug, clap::Args)]
 pub struct RenderArgs {
@@ -407,7 +461,7 @@ fn write_output(path: &Path, bytes: &[u8], format: &str) -> Result<()> {
     Ok(())
 }
 
-fn run_generate(args: GenerateArgs) -> Result<()> {
+fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
     let input_format = detect_input_format(&args.input, &args.input_format)?;
     let delimiter = first_delimiter(&args.delimiter)?;
     let limits = limits_from_args(args.unlimited, args.max_rows, args.max_bytes)?;
@@ -416,6 +470,9 @@ fn run_generate(args: GenerateArgs) -> Result<()> {
     let output_format = detect_output_format(&args.format, args.output.as_deref(), "pdf")?;
     if args.debug_dir.is_some() && output_format != "pdf" {
         return Err(Error::option("--debug-dir only applies to PDF output"));
+    }
+    if output_format != "pdf" && (pdf.pdf_ua || pdf.author.is_some() || pdf.subject.is_some() || pdf.keywords.is_some()) {
+        return Err(Error::option("--pdf-ua/--author/--subject/--keywords only apply to PDF output"));
     }
     let output = args.output.unwrap_or_else(|| {
         if is_stdio(&args.input) {
@@ -457,7 +514,21 @@ fn run_generate(args: GenerateArgs) -> Result<()> {
                 options.allowed_hosts = Some(args.allowed_hosts.clone());
             }
             options.debug_dir = args.debug_dir.clone();
-            let bytes = service.generate_pdf_prepared(&prepared, &options)?;
+            let mut overrides = PdfMetadata::new();
+            if let Some(author) = &pdf.author {
+                overrides = overrides.with_author(author.clone());
+            }
+            if let Some(subject) = &pdf.subject {
+                overrides = overrides.with_subject(subject.clone());
+            }
+            if let Some(keywords) = &pdf.keywords {
+                overrides = overrides.with_keywords(keywords.clone());
+            }
+            let mut profile = PdfProfile::new().with_pdf_ua(pdf.pdf_ua);
+            if !overrides.is_empty() {
+                profile = profile.with_metadata(overrides);
+            }
+            let bytes = service.generate_pdf_prepared_with_profile(&prepared, &options, &profile)?;
             write_output(&output, &bytes, "pdf")?;
         }
         "xlsx" => {
@@ -600,9 +671,14 @@ fn run_verify(input: &Path, key_files: &[PathBuf], alg: AlgArg, json: bool, requ
 
 /// CLI entry point.
 pub fn main() -> std::process::ExitCode {
-    let cli = Cli::parse();
+    let matches = cli_command().get_matches();
+    let cli = match Cli::from_arg_matches(&matches) {
+        Ok(cli) => cli,
+        Err(error) => error.exit(),
+    };
+    let pdf_options = pdf_cli_options(&matches);
     let result = match cli.command {
-        Command::Generate(args) => run_generate(args).map(|_| true),
+        Command::Generate(args) => run_generate(args, pdf_options).map(|_| true),
         Command::Render(args) => run_render(args).map(|_| true),
         Command::Schema { output } => {
             let text = serde_json::to_string_pretty(&payload_schema()).unwrap_or_default();
@@ -660,15 +736,23 @@ fn shutdown_browser_pool() {}
 
 /// Testable command dispatcher.
 pub fn run_with_args(args: &[&str]) -> i32 {
-    let cli = match Cli::try_parse_from(args) {
+    let matches = match cli_command().try_get_matches_from(args) {
+        Ok(matches) => matches,
+        Err(error) => {
+            eprintln!("{error}");
+            return 2;
+        }
+    };
+    let cli = match Cli::from_arg_matches(&matches) {
         Ok(cli) => cli,
         Err(error) => {
             eprintln!("{error}");
             return 2;
         }
     };
+    let pdf_options = pdf_cli_options(&matches);
     let result = match cli.command {
-        Command::Generate(args) => run_generate(args).map(|_| true),
+        Command::Generate(args) => run_generate(args, pdf_options).map(|_| true),
         Command::Render(args) => run_render(args).map(|_| true),
         Command::Schema { output } => {
             let text = serde_json::to_string_pretty(&payload_schema()).unwrap_or_default();
@@ -780,6 +864,48 @@ mod tests {
         let text = std::fs::read_to_string(&html).unwrap();
         assert!(text.contains("CLI Report"));
         assert!(text.contains("10.5"));
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn parses_pdf_metadata_flags() {
+        let matches = cli_command()
+            .try_get_matches_from([
+                "isis-report",
+                "generate",
+                "in.json",
+                "--pdf-ua",
+                "--author",
+                "Author",
+                "--subject",
+                "Subject",
+                "--keywords",
+                "one,two",
+            ])
+            .unwrap();
+        assert!(matches.subcommand_matches("generate").is_some());
+        let cli = Cli::from_arg_matches(&matches).unwrap();
+        assert!(matches!(cli.command, Command::Generate(_)));
+        let pdf = pdf_cli_options(&matches);
+        assert!(pdf.pdf_ua);
+        assert_eq!(pdf.author.as_deref(), Some("Author"));
+        assert_eq!(pdf.subject.as_deref(), Some("Subject"));
+        assert_eq!(pdf.keywords.as_deref(), Some("one,two"));
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn pdf_metadata_flags_require_pdf_output() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(&input, r#"{"meta":{"title":"CLI"},"data":[]}"#).unwrap();
+        for flag in ["--pdf-ua", "--author", "--subject", "--keywords"] {
+            let mut args = vec!["isis-report", "generate", input.to_str().unwrap(), "--format", "csv", flag];
+            if flag != "--pdf-ua" {
+                args.push("value");
+            }
+            assert_eq!(run_with_args(&args), 2, "{flag} was accepted for CSV output");
+        }
     }
 
     #[test]

@@ -268,7 +268,12 @@ fn binary_keygen_ed25519_writes_public_key() {
 #[ignore = "requires a local Chromium/Chrome installation"]
 fn binary_generates_pdf_with_header_footer_allowed_hosts_and_debug() {
     let directory = tempfile::tempdir().unwrap();
-    let input = payload_file(&directory);
+    let input = directory.path().join("pdf-payload.json");
+    std::fs::write(
+        &input,
+        r#"{"meta":{"title":"CLI Report","locale":"en-US"},"layout":{"company":{"label":"Company","format_mask":"str"},"orders":{"order":{"label":"Code","format_mask":"int"}}},"data":[{"company":"ACME","orders":[{"order":750}]}]}"#,
+    )
+    .unwrap();
     let header = directory.path().join("header.html");
     let footer = directory.path().join("footer.html");
     std::fs::write(&header, "<!doctype html><html><body>Header</body></html>").unwrap();
@@ -294,6 +299,13 @@ fn binary_generates_pdf_with_header_footer_allowed_hosts_and_debug() {
             "example.com",
             "--debug-dir",
             debug.to_str().unwrap(),
+            "--pdf-ua",
+            "--author",
+            "CLI Author",
+            "--subject",
+            "CLI Subject",
+            "--keywords",
+            "cli,test",
         ])
         .output()
         .unwrap();
@@ -303,6 +315,52 @@ fn binary_generates_pdf_with_header_footer_allowed_hosts_and_debug() {
     for name in ["report.html", "report.png", "trace.json"] {
         assert!(debug.join(name).exists(), "missing debug artifact {name}");
     }
+
+    let debug_html = std::fs::read_to_string(debug.join("report.html")).unwrap();
+    assert!(debug_html.contains("<caption>CLI Report</caption>"), "{debug_html}");
+    assert!(debug_html.contains("scope=\"col\""), "{debug_html}");
+
+    let document = lopdf::Document::load_mem(&pdf).unwrap();
+    let catalog = document.catalog().unwrap();
+    assert!(catalog.has(b"StructTreeRoot"));
+    assert!(catalog
+        .get(b"MarkInfo")
+        .unwrap()
+        .as_dict()
+        .unwrap()
+        .get(b"Marked")
+        .unwrap()
+        .as_bool()
+        .unwrap());
+    assert!(catalog
+        .get(b"ViewerPreferences")
+        .unwrap()
+        .as_dict()
+        .unwrap()
+        .get(b"DisplayDocTitle")
+        .unwrap()
+        .as_bool()
+        .unwrap());
+    let metadata_reference = catalog.get(b"Metadata").unwrap().as_reference().unwrap();
+    let stream = document.get_object(metadata_reference).unwrap().as_stream().unwrap();
+    let xmp = String::from_utf8(stream.content.clone()).unwrap();
+    assert!(xmp.contains("<pdfuaid:part>1</pdfuaid:part>"));
+    let info_reference = document.trailer.get(b"Info").unwrap().as_reference().unwrap();
+    let info = document.get_object(info_reference).unwrap().as_dict().unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(info.get(b"Author").unwrap().as_str().unwrap()),
+        "CLI Author"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(info.get(b"Subject").unwrap().as_str().unwrap()),
+        "CLI Subject"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(info.get(b"Keywords").unwrap().as_str().unwrap()),
+        "cli,test"
+    );
+    let audit = isis_report_lib::audit_pdf_fonts(&pdf).unwrap();
+    assert!(audit.all_embedded(), "missing font files: {audit:?}");
 }
 
 #[cfg(all(unix, feature = "sign"))]

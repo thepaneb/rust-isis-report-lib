@@ -86,6 +86,16 @@ can override any field. `pdf_ua = true` writes the PDF/UA XMP marker and
 tagged structure; it is not a certification. In PDF/UA mode the HTML fed to
 Chromium also uses the report `<title>`, table captions and `scope="col"`
 headers; default HTML output keeps the Python-compatible markup.
+`audit_pdf_fonts(&pdf)?` reports every font and whether a
+`FontFile`/`FontFile2`/`FontFile3` stream is present; the default templates
+embed their fonts.
+
+The optional veraPDF check runs when `VERAPDF` points to the executable:
+
+```console
+VERAPDF=/path/to/verapdf cargo test -p isis-report-lib --features pdf \
+  verapdf_accepts_pdf_ua_output -- --ignored --test-threads=1
+```
 
 The sync API starts a private Tokio runtime; async callers should use
 `Report::export_pdf_async` / `export_pdf_with_async` /
@@ -179,7 +189,8 @@ isis-report verify report.signed.pdf --key-file key.bin --json
 explicit `--input-format`, and PDF/XLSX output requires a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
-`--allowed-hosts` (repeatable), `--debug-dir`.
+`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--author`,
+`--subject`, `--keywords`. The metadata and PDF/UA flags require PDF output.
 
 ## Design
 

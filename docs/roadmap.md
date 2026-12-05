@@ -11,7 +11,7 @@ Updated after the `0.3.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **322 Rust test entries**, including **11 doctests**; the Python suite has
+- **326 Rust test entries**, including **11 doctests**; the Python suite has
   **29 files / 452 tests** mapped in the [parity audit](parity.md).
 - Line coverage: **92.39%** with `--include-ignored` (`report.rs` 98.00%, inputs 91.34%);
   the CI gate is 85%.
@@ -23,9 +23,9 @@ Updated after the `0.3.0` release.
 
 ## Now
 
-- `0.4.0` in progress: M1 metadata and M2 PDF/UA structure are implemented
-  (`PdfProfile`, Info/XMP metadata, tagged catalog entries and accessible
-  PDF/UA HTML). Next: M3 font audit, veraPDF and CLI flags.
+- `0.4.0` in progress: M1 metadata, M2 PDF/UA structure and M3 font/validation
+  are implemented (`PdfProfile`, Info/XMP metadata, tagged catalog entries,
+  accessible PDF/UA HTML, `audit_pdf_fonts` and CLI flags). Next: M4 release.
 - `0.3.0` shipped incremental I/O: reader-based inputs with early limits,
   writer-based CSV/text/XLSX exports, CLI stdin/stdout and 100k-row benchmarks.
 - Keep CI green and monitor the `0.3.0` release on crates.io/docs.rs.

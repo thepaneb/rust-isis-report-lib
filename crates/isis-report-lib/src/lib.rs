@@ -114,8 +114,8 @@ pub use payload::{
 };
 #[cfg(feature = "pdf")]
 pub use pdf_backend::{
-    default_footer, is_host_allowed, pdf_pool_stats, shutdown_pdf_pool, validate_allowed_hosts, Margins, PageFormat, PdfBackend, PdfError,
-    PdfMetadata, PdfOptions, PdfPoolStats, PdfProfile,
+    audit_pdf_fonts, default_footer, is_host_allowed, pdf_pool_stats, shutdown_pdf_pool, validate_allowed_hosts, Margins, PageFormat,
+    PdfBackend, PdfError, PdfFontAudit, PdfFontInfo, PdfMetadata, PdfOptions, PdfPoolStats, PdfProfile,
 };
 pub use rendering::{render_report_html, resolve_css_vars};
 pub use report::{Report, ReportBuilder};

@@ -20,6 +20,11 @@ All notable changes to this project are documented here. The format follows
 - Accessible HTML semantics for PDF/UA rendering: report `<title>`, table
   `<caption>` and `scope="col"` headers; default HTML output stays
   Python-compatible.
+- `PdfFontAudit`, `PdfFontInfo` and `audit_pdf_fonts` report embedded
+  `FontFile`/`FontFile2`/`FontFile3` streams and missing fonts.
+- CLI flags `--pdf-ua`, `--author`, `--subject` and `--keywords` for PDF output.
+- An ignored veraPDF validation test runs when `VERAPDF` points to the
+  executable.
 
 ## [0.3.0] - 2026-12-04
 

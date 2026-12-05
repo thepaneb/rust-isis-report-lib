@@ -284,6 +284,186 @@ impl PdfProfile {
     }
 }
 
+/// One font detected in a PDF.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct PdfFontInfo {
+    /// Base font name (`/BaseFont`).
+    pub name: String,
+    /// Font subtype (`Type0`, `TrueType`, `Type1`, ...).
+    pub subtype: Option<String>,
+    /// Whether the PDF carries a `FontFile`, `FontFile2` or `FontFile3` stream.
+    pub embedded: bool,
+    /// Font-file key when present (`FontFile`, `FontFile2` or `FontFile3`).
+    pub font_file: Option<String>,
+}
+
+/// Embedded-font audit for a PDF.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct PdfFontAudit {
+    /// One entry per font dictionary.
+    pub fonts: Vec<PdfFontInfo>,
+}
+
+impl PdfFontAudit {
+    /// Fonts without an embedded font file.
+    pub fn missing_embeddings(&self) -> impl Iterator<Item = &PdfFontInfo> {
+        self.fonts.iter().filter(|font| !font.embedded)
+    }
+
+    /// Return `true` when at least one font was found and every font is embedded.
+    pub fn all_embedded(&self) -> bool {
+        !self.fonts.is_empty() && self.fonts.iter().all(|font| font.embedded)
+    }
+}
+
+/// Inspect the fonts in a PDF and report which ones embed their font files.
+pub fn audit_pdf_fonts(pdf: &[u8]) -> Result<PdfFontAudit, PdfError> {
+    let document =
+        Document::load_mem(pdf).map_err(|error| PdfError::Message(format!("Cannot parse the PDF for the font audit: {error}")))?;
+    let mut descendant_ids = std::collections::HashSet::new();
+    for object in document.objects.values() {
+        let Object::Dictionary(font) = object else {
+            continue;
+        };
+        if !is_font_dictionary(font) || font_subtype(font).as_deref() != Some("Type0") {
+            continue;
+        }
+        if let Ok(descendants) = font.get(b"DescendantFonts").and_then(Object::as_array) {
+            for descendant in descendants {
+                if let Ok(id) = descendant.as_reference() {
+                    descendant_ids.insert(id);
+                }
+            }
+        }
+    }
+
+    let mut fonts = Vec::new();
+    for (id, object) in &document.objects {
+        if descendant_ids.contains(id) {
+            continue;
+        }
+        let Object::Dictionary(font) = object else {
+            continue;
+        };
+        if !is_font_dictionary(font) {
+            continue;
+        }
+        let subtype = font_subtype(font);
+        let (name, font_file) = if subtype.as_deref() == Some("Type0") {
+            audit_type0_font(&document, font)
+        } else if subtype.as_deref() == Some("Type3") {
+            (font_name(font).unwrap_or_else(|| "Type3".to_string()), None)
+        } else {
+            let descriptor = font
+                .get(b"FontDescriptor")
+                .ok()
+                .and_then(|object| resolve_dictionary(&document, object));
+            (
+                font_name(font).unwrap_or_else(|| "Unnamed".to_string()),
+                descriptor.and_then(|descriptor| font_file_key(&document, descriptor)),
+            )
+        };
+        let embedded = subtype.as_deref() == Some("Type3") || font_file.is_some();
+        fonts.push(PdfFontInfo {
+            name,
+            subtype,
+            embedded,
+            font_file,
+        });
+    }
+    fonts.sort_by(|left, right| {
+        left.name
+            .cmp(&right.name)
+            .then_with(|| left.subtype.cmp(&right.subtype))
+            .then_with(|| left.font_file.cmp(&right.font_file))
+    });
+    fonts.dedup();
+    Ok(PdfFontAudit { fonts })
+}
+
+fn is_font_dictionary(dictionary: &lopdf::Dictionary) -> bool {
+    dictionary
+        .get(b"Type")
+        .ok()
+        .and_then(|object| object.as_name().ok())
+        .is_some_and(|name| name == b"Font")
+        || dictionary.has(b"BaseFont")
+}
+
+fn font_subtype(dictionary: &lopdf::Dictionary) -> Option<String> {
+    dictionary
+        .get(b"Subtype")
+        .ok()
+        .and_then(|object| object.as_name().ok())
+        .map(|name| String::from_utf8_lossy(name).into_owned())
+}
+
+fn font_name(dictionary: &lopdf::Dictionary) -> Option<String> {
+    match dictionary.get(b"BaseFont").ok()? {
+        Object::Name(name) => Some(String::from_utf8_lossy(name).into_owned()),
+        Object::String(text, _) => Some(String::from_utf8_lossy(text).into_owned()),
+        _ => None,
+    }
+}
+
+fn resolve_dictionary<'a>(document: &'a Document, object: &'a Object) -> Option<&'a lopdf::Dictionary> {
+    match object {
+        Object::Dictionary(dictionary) => Some(dictionary),
+        Object::Reference(id) => document.get_object(*id).ok().and_then(|object| object.as_dict().ok()),
+        _ => None,
+    }
+}
+
+fn resolves_to_stream(document: &Document, object: &Object) -> bool {
+    match object {
+        Object::Stream(_) => true,
+        Object::Reference(id) => document.get_object(*id).is_ok_and(|object| matches!(object, Object::Stream(_))),
+        _ => false,
+    }
+}
+
+fn font_file_key(document: &Document, descriptor: &lopdf::Dictionary) -> Option<String> {
+    for key in [b"FontFile".as_slice(), b"FontFile2", b"FontFile3"] {
+        if descriptor.get(key).is_ok_and(|object| resolves_to_stream(document, object)) {
+            return Some(String::from_utf8_lossy(key).into_owned());
+        }
+    }
+    None
+}
+
+fn audit_type0_font(document: &Document, font: &lopdf::Dictionary) -> (String, Option<String>) {
+    let mut name = font_name(font);
+    let mut font_file = None;
+    if let Ok(descendants) = font.get(b"DescendantFonts").and_then(Object::as_array) {
+        for descendant in descendants {
+            let Some(descendant) = resolve_dictionary(document, descendant) else {
+                continue;
+            };
+            if name.is_none() {
+                name = font_name(descendant);
+            }
+            let descriptor = descendant
+                .get(b"FontDescriptor")
+                .ok()
+                .and_then(|object| resolve_dictionary(document, object));
+            if let Some(key) = descriptor.and_then(|descriptor| font_file_key(document, descriptor)) {
+                font_file = Some(key);
+                break;
+            }
+        }
+    }
+    if font_file.is_none() {
+        let descriptor = font
+            .get(b"FontDescriptor")
+            .ok()
+            .and_then(|object| resolve_dictionary(document, object));
+        font_file = descriptor.and_then(|descriptor| font_file_key(document, descriptor));
+    }
+    (name.unwrap_or_else(|| "Type0".to_string()), font_file)
+}
+
 /// PDF backend selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum PdfBackend {
@@ -1755,6 +1935,89 @@ mod tests {
         bytes
     }
 
+    fn pdf_with_fonts() -> Vec<u8> {
+        let mut document = Document::with_version("1.7");
+        let pages_id = document.new_object_id();
+        let page_id = document.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![Object::Integer(0), Object::Integer(0), Object::Integer(200), Object::Integer(200)],
+        });
+        document.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![Object::Reference(page_id)],
+                "Count" => 1,
+            }),
+        );
+
+        let embedded_file = document.add_object(Stream::new(dictionary! {}, vec![0u8; 8]));
+        let embedded_descriptor = document.add_object(dictionary! {
+            "Type" => "FontDescriptor",
+            "FontName" => "Embedded",
+            "FontFile2" => Object::Reference(embedded_file),
+        });
+        document.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "TrueType",
+            "BaseFont" => "Embedded",
+            "FontDescriptor" => Object::Reference(embedded_descriptor),
+        });
+        document.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "Helvetica",
+        });
+
+        let cid_file = document.add_object(Stream::new(dictionary! {}, vec![1u8; 8]));
+        let cid_descriptor = document.add_object(dictionary! {
+            "Type" => "FontDescriptor",
+            "FontName" => "CIDEmbedded",
+            "FontFile3" => Object::Reference(cid_file),
+        });
+        let cid_font = document.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "CIDFontType2",
+            "BaseFont" => "CIDEmbedded",
+            "FontDescriptor" => Object::Reference(cid_descriptor),
+        });
+        document.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type0",
+            "BaseFont" => "CIDEmbedded",
+            "DescendantFonts" => vec![Object::Reference(cid_font)],
+        });
+
+        let catalog_id = document.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+        });
+        document.trailer.set("Root", catalog_id);
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn audits_embedded_fonts_and_missing_files() {
+        let audit = audit_pdf_fonts(&pdf_with_fonts()).unwrap();
+        assert_eq!(audit.fonts.len(), 3);
+        let embedded = audit.fonts.iter().find(|font| font.name == "Embedded").unwrap();
+        assert!(embedded.embedded);
+        assert_eq!(embedded.font_file.as_deref(), Some("FontFile2"));
+        let standard = audit.fonts.iter().find(|font| font.name == "Helvetica").unwrap();
+        assert!(!standard.embedded);
+        assert_eq!(standard.font_file, None);
+        let type0 = audit.fonts.iter().find(|font| font.subtype.as_deref() == Some("Type0")).unwrap();
+        assert!(type0.embedded);
+        assert_eq!(type0.font_file.as_deref(), Some("FontFile3"));
+        assert_eq!(audit.missing_embeddings().count(), 1);
+        assert!(!audit.all_embedded());
+
+        assert!(audit_pdf_fonts(b"not a pdf").is_err());
+    }
+
     fn xmp_stream(document: &Document) -> String {
         let catalog = document.catalog().unwrap();
         let reference = catalog.get(b"Metadata").unwrap().as_reference().unwrap();
@@ -1904,6 +2167,39 @@ mod tests {
         let viewer = catalog.get(b"ViewerPreferences").unwrap().as_dict().unwrap();
         assert!(viewer.get(b"DisplayDocTitle").unwrap().as_bool().unwrap());
         assert!(viewer.get(b"HideToolbar").unwrap().as_bool().unwrap());
+    }
+
+    #[test]
+    #[ignore = "requires Chromium and VERAPDF pointing to the veraPDF executable"]
+    fn verapdf_accepts_pdf_ua_output() {
+        let Some(binary) = std::env::var_os("VERAPDF") else {
+            eprintln!("VERAPDF is not set; install veraPDF and set VERAPDF to its executable to run this test.");
+            return;
+        };
+        let _cleanup = PoolCleanup;
+        let metadata = PdfMetadata::new().with_title("PDF/UA validation").with_language("en-US");
+        let html = r#"<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>PDF/UA validation</title></head>
+<body><h1>Report</h1>
+<table><caption>Totals</caption>
+<thead><tr><th scope="col">Item</th><th scope="col">Total</th></tr></thead>
+<tbody><tr><td>Pen</td><td>10</td></tr></tbody></table>
+</body></html>"#;
+        let pdf = futures::executor::block_on(render_html_to_pdf_with_metadata(html, &PdfOptions::default(), &metadata, true)).unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("report.pdf");
+        std::fs::write(&path, &pdf).unwrap();
+        let output = std::process::Command::new(binary)
+            .arg("--flavour")
+            .arg("ua1")
+            .arg("--format")
+            .arg("text")
+            .arg(&path)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "veraPDF rejected the PDF:\n{stdout}\n{stderr}");
     }
 
     #[test]

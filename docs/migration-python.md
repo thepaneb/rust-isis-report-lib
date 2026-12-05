@@ -155,6 +155,25 @@ the HTML with accessible table captions and `scope="col"` headers. It does not
 claim PDF/UA certification; run veraPDF when the tool is available. Plain
 `render_html` keeps the Python-compatible markup.
 
+`audit_pdf_fonts(&pdf)?` reports each font and whether it embeds a
+`FontFile`/`FontFile2`/`FontFile3` stream. The default templates embed their
+fonts. Custom fonts must be supplied as data URIs so Chromium can embed them.
+
+The same options are available from the CLI (PDF output only):
+
+```console
+isis-report generate report.json -o report.pdf \
+  --pdf-ua --author "ACME" --subject "Quarterly results" \
+  --keywords "finance,quarterly"
+```
+
+Validate with veraPDF when installed:
+
+```console
+VERAPDF=/path/to/verapdf cargo test -p isis-report-lib --features pdf \
+  verapdf_accepts_pdf_ua_output -- --ignored --test-threads=1
+```
+
 ## Inputs
 
 | Python | Rust |
@@ -214,7 +233,8 @@ cat report.json | isis-report render - --input-format json -o -
 an explicit `--input-format`; PDF/XLSX require a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
-`--allowed-hosts` (repeatable), `--debug-dir`.
+`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--author`,
+`--subject`, `--keywords`. The metadata and PDF/UA flags require PDF output.
 
 ## Runnable examples
 
