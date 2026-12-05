@@ -236,6 +236,9 @@ PDF flags: `--page-format`, `--header-template`, `--footer-template`,
 `--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--author`,
 `--subject`, `--keywords`. The metadata and PDF/UA flags require PDF output.
 
+Library code that parses CLI arguments can use `cli::parse_from` and inspect
+`ParsedCli { cli, pdf }`; `Cli::try_parse_from` only parses the shared fields.
+
 ## Runnable examples
 
 The repository examples map directly to the migration guide:

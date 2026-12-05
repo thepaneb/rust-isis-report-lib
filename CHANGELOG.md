@@ -22,7 +22,9 @@ All notable changes to this project are documented here. The format follows
   Python-compatible.
 - `PdfFontAudit`, `PdfFontInfo` and `audit_pdf_fonts` report embedded
   `FontFile`/`FontFile2`/`FontFile3` streams and missing fonts.
-- CLI flags `--pdf-ua`, `--author`, `--subject` and `--keywords` for PDF output.
+- CLI flags `--pdf-ua`, `--author`, `--subject` and `--keywords` for PDF output;
+  `cli::parse_from`/`ParsedCli` expose the full parser without changing
+  `GenerateArgs`.
 - An ignored veraPDF validation test runs when `VERAPDF` points to the
   executable.
 

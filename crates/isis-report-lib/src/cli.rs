@@ -26,6 +26,9 @@ use crate::{PageFormat, PdfMetadata, PdfProfile};
     about = "Generate tabular reports from JSON, JSONL, TOON or CSV files."
 )]
 /// Parsed CLI arguments.
+///
+/// [`parse_from`] parses the full binary surface, including the PDF-only
+/// flags that are not fields of [`GenerateArgs`].
 pub struct Cli {
     /// Selected subcommand.
     #[command(subcommand)]
@@ -218,13 +221,45 @@ pub struct GenerateArgs {
 /// PDF-only flags attached to `generate` at parse time.
 ///
 /// Keeping these out of [`GenerateArgs`] preserves its public field set for
-/// semver; the flags are still shown in `--help` by [`cli_command`].
+/// semver; the flags are still shown in `--help` by the full command.
 #[derive(Debug, Default)]
-struct PdfCliOptions {
-    pdf_ua: bool,
-    author: Option<String>,
-    subject: Option<String>,
-    keywords: Option<String>,
+#[non_exhaustive]
+pub struct PdfCliOptions {
+    /// Emit a tagged PDF/UA profile.
+    pub pdf_ua: bool,
+    /// Override the PDF author.
+    pub author: Option<String>,
+    /// Override the PDF subject.
+    pub subject: Option<String>,
+    /// Override the PDF keywords.
+    pub keywords: Option<String>,
+}
+
+/// A fully parsed CLI invocation.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct ParsedCli {
+    /// Parsed subcommand and shared arguments.
+    pub cli: Cli,
+    /// PDF-only flags (empty when the subcommand is not `generate`).
+    pub pdf: PdfCliOptions,
+}
+
+/// Parse the full CLI, including the PDF-only `generate` flags.
+///
+/// Unlike [`Cli::try_parse_from`], this accepts `--pdf-ua`, `--author`,
+/// `--subject` and `--keywords`.
+pub fn parse_from<I, T>(args: I) -> std::result::Result<ParsedCli, clap::Error>
+where
+    I: IntoIterator<Item = T>,
+    T: Into<std::ffi::OsString> + Clone,
+{
+    let matches = cli_command().try_get_matches_from(args)?;
+    let cli = Cli::from_arg_matches(&matches)?;
+    Ok(ParsedCli {
+        cli,
+        pdf: pdf_cli_options(&matches),
+    })
 }
 
 fn cli_command() -> clap::Command {
@@ -671,14 +706,12 @@ fn run_verify(input: &Path, key_files: &[PathBuf], alg: AlgArg, json: bool, requ
 
 /// CLI entry point.
 pub fn main() -> std::process::ExitCode {
-    let matches = cli_command().get_matches();
-    let cli = match Cli::from_arg_matches(&matches) {
-        Ok(cli) => cli,
+    let ParsedCli { cli, pdf } = match parse_from(std::env::args_os()) {
+        Ok(parsed) => parsed,
         Err(error) => error.exit(),
     };
-    let pdf_options = pdf_cli_options(&matches);
     let result = match cli.command {
-        Command::Generate(args) => run_generate(args, pdf_options).map(|_| true),
+        Command::Generate(args) => run_generate(args, pdf).map(|_| true),
         Command::Render(args) => run_render(args).map(|_| true),
         Command::Schema { output } => {
             let text = serde_json::to_string_pretty(&payload_schema()).unwrap_or_default();
@@ -736,23 +769,15 @@ fn shutdown_browser_pool() {}
 
 /// Testable command dispatcher.
 pub fn run_with_args(args: &[&str]) -> i32 {
-    let matches = match cli_command().try_get_matches_from(args) {
-        Ok(matches) => matches,
+    let ParsedCli { cli, pdf } = match parse_from(args.iter().copied()) {
+        Ok(parsed) => parsed,
         Err(error) => {
             eprintln!("{error}");
             return 2;
         }
     };
-    let cli = match Cli::from_arg_matches(&matches) {
-        Ok(cli) => cli,
-        Err(error) => {
-            eprintln!("{error}");
-            return 2;
-        }
-    };
-    let pdf_options = pdf_cli_options(&matches);
     let result = match cli.command {
-        Command::Generate(args) => run_generate(args, pdf_options).map(|_| true),
+        Command::Generate(args) => run_generate(args, pdf).map(|_| true),
         Command::Render(args) => run_render(args).map(|_| true),
         Command::Schema { output } => {
             let text = serde_json::to_string_pretty(&payload_schema()).unwrap_or_default();
@@ -869,28 +894,24 @@ mod tests {
     #[cfg(feature = "pdf")]
     #[test]
     fn parses_pdf_metadata_flags() {
-        let matches = cli_command()
-            .try_get_matches_from([
-                "isis-report",
-                "generate",
-                "in.json",
-                "--pdf-ua",
-                "--author",
-                "Author",
-                "--subject",
-                "Subject",
-                "--keywords",
-                "one,two",
-            ])
-            .unwrap();
-        assert!(matches.subcommand_matches("generate").is_some());
-        let cli = Cli::from_arg_matches(&matches).unwrap();
-        assert!(matches!(cli.command, Command::Generate(_)));
-        let pdf = pdf_cli_options(&matches);
-        assert!(pdf.pdf_ua);
-        assert_eq!(pdf.author.as_deref(), Some("Author"));
-        assert_eq!(pdf.subject.as_deref(), Some("Subject"));
-        assert_eq!(pdf.keywords.as_deref(), Some("one,two"));
+        let parsed = parse_from([
+            "isis-report",
+            "generate",
+            "in.json",
+            "--pdf-ua",
+            "--author",
+            "Author",
+            "--subject",
+            "Subject",
+            "--keywords",
+            "one,two",
+        ])
+        .unwrap();
+        assert!(matches!(parsed.cli.command, Command::Generate(_)));
+        assert!(parsed.pdf.pdf_ua);
+        assert_eq!(parsed.pdf.author.as_deref(), Some("Author"));
+        assert_eq!(parsed.pdf.subject.as_deref(), Some("Subject"));
+        assert_eq!(parsed.pdf.keywords.as_deref(), Some("one,two"));
     }
 
     #[cfg(feature = "pdf")]
