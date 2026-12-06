@@ -14,7 +14,7 @@ are embedded. PDF/A is deliberately deferred to a later release.
   accessible HTML semantics.
 - [x] M3 fonts, validation and CLI: embedded-font audit, optional veraPDF test
   and `--pdf-ua`/metadata flags.
-- [ ] M4 release.
+- [x] M4 release: `0.4.0` published with the SBOM.
 
 ## In scope
 
@@ -154,8 +154,9 @@ is applied automatically.
 - [ ] veraPDF validation is documented and passes when the tool is available
   (ignored test ready; run it with `VERAPDF` set).
 - [x] CLI metadata/PDF-UA flags are covered by e2e tests.
-- [ ] Coverage stays above 90%, docs have zero warnings and semver checks pass.
-- [ ] `0.4.0` is published via Trusted Publishing with the SBOM.
+- [x] Coverage stays above 90%, docs have zero warnings and semver checks pass
+  (92.44% line coverage).
+- [x] `0.4.0` is published via Trusted Publishing with the SBOM.
 
 ## Risks
 

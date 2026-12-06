@@ -1,20 +1,20 @@
 # Roadmap
 
-Updated after the `0.3.0` release.
+Updated after the `0.4.0` release.
 
 ## Current state
 
-- `isis-report-lib 0.3.0` is published on crates.io and docs.rs.
-- GitHub release `v0.3.0` includes the CycloneDX SBOM.
+- `isis-report-lib 0.4.0` is published on crates.io and docs.rs.
+- GitHub release `v0.4.0` includes the CycloneDX SBOM.
 - `0.2.1` is **yanked**: its docs.rs build failed because DuckDB downloads a
-  prebuilt library at build time; `0.2.2` and `0.3.0` supersede it.
+  prebuilt library at build time; `0.2.2`, `0.3.0` and `0.4.0` supersede it.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
 - **326 Rust test entries**, including **11 doctests**; the Python suite has
   **29 files / 452 tests** mapped in the [parity audit](parity.md).
-- Line coverage: **92.39%** with `--include-ignored` (`report.rs` 98.00%, inputs 91.34%);
-  the CI gate is 85%.
+- Line coverage: **92.44%** with `--include-ignored` (`pdf_backend` 90.43%,
+  `report.rs` 97.35%, inputs 91.39%); the CI gate is 85%.
 - Rustdoc: `#![warn(missing_docs)]` with **zero missing docs** under default and
   all features; doctests cover the builder, service and input adapters.
 - CI: 12 jobs covering fmt, clippy, semver, fuzz compilation, Linux/Windows/macOS
@@ -23,18 +23,17 @@ Updated after the `0.3.0` release.
 
 ## Now
 
-- `0.4.0` in progress: M1 metadata, M2 PDF/UA structure and M3 font/validation
-  are implemented (`PdfProfile`, Info/XMP metadata, tagged catalog entries,
-  accessible PDF/UA HTML, `audit_pdf_fonts` and CLI flags). Next: M4 release.
+- `0.4.0` shipped corporate PDF: Info/XMP metadata, PDF/UA tagging,
+  accessible PDF/UA rendering, `audit_pdf_fonts`, CLI metadata flags and an
+  optional veraPDF test.
 - `0.3.0` shipped incremental I/O: reader-based inputs with early limits,
   writer-based CSV/text/XLSX exports, CLI stdin/stdout and 100k-row benchmarks.
-- Keep CI green and monitor the `0.3.0` release on crates.io/docs.rs.
+- Keep CI green and monitor the `0.4.0` release on crates.io/docs.rs.
 
 ## Next
 
-- [0.4.0 plan: corporate PDF (metadata + PDF/UA)](roadmap-0.4.0.md) - document
-  metadata, tagged structure, accessible HTML semantics and a font audit.
 - Keep `pdf_backend` and `signing` above 90% while the APIs evolve.
+- Define the next release scope after `0.4.0` feedback.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
 - Keep the [release checklist](release.md) current after each release.
 
@@ -65,7 +64,7 @@ Updated after the `0.3.0` release.
 - [0.2.1 docs.rs attempt](roadmap-0.2.1.md)
 - [0.2.2 docs.rs fix (shipped)](roadmap-0.2.2.md)
 - [0.3.0 plan: incremental I/O and scale (shipped)](roadmap-0.3.0.md)
-- [0.4.0 plan: corporate PDF](roadmap-0.4.0.md)
+- [0.4.0 plan: corporate PDF (shipped)](roadmap-0.4.0.md)
 - [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)
