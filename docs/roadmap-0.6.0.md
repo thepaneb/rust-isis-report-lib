@@ -10,7 +10,7 @@ regular PDFs as well, without changing `PdfOptions`.
 - [x] M1 attachment model, validation and PDF structure.
 - [x] M2 PDF/A-3b validation with veraPDF.
 - [x] M3 CLI `--attach`, docs and e2e tests.
-- [ ] M4 release `0.6.0`.
+- [x] M4 release: `0.6.0` published with the SBOM.
 
 ## Decisions
 
@@ -136,7 +136,7 @@ The existing functions delegate with an empty attachment slice.
 - [x] CLI `--attach` is covered by an e2e test and MIME inference.
 - [x] Coverage stays above 90%, docs have zero warnings and semver checks pass
   (92.37% line coverage).
-- [ ] `0.6.0` is published via Trusted Publishing with the SBOM.
+- [x] `0.6.0` is published via Trusted Publishing with the SBOM.
 
 ## Risks
 

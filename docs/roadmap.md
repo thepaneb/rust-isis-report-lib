@@ -1,14 +1,14 @@
 # Roadmap
 
-Updated after the `0.5.0` release.
+Updated after the `0.6.0` release.
 
 ## Current state
 
-- `isis-report-lib 0.5.0` is published on crates.io and docs.rs.
-- GitHub release `v0.5.0` includes the CycloneDX SBOM.
+- `isis-report-lib 0.6.0` is published on crates.io and docs.rs.
+- GitHub release `v0.6.0` includes the CycloneDX SBOM.
 - `0.2.1` is **yanked**: its docs.rs build failed because DuckDB downloads a
-  prebuilt library at build time; `0.2.2`, `0.3.0`, `0.4.0` and `0.5.0`
-  supersede it.
+  prebuilt library at build time; `0.2.2`, `0.3.0`, `0.4.0`, `0.5.0` and
+  `0.6.0` supersede it.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
@@ -24,9 +24,8 @@ Updated after the `0.5.0` release.
 
 ## Now
 
-- `0.6.0` in progress: `PdfAttachment`, PDF/A-3b embedded files, regular PDF
-  attachments, CLI `--attach` and veraPDF 3b validation are implemented.
-  Release validation is next.
+- `0.6.0` shipped PDF attachments: `PdfAttachment`, PDF/A-3b embedded files,
+  regular PDF attachments, CLI `--attach` and veraPDF 3b validation.
 - `0.5.0` shipped PDF/A-2b/3b: ICC sRGB output intent, PDF 1.7 and trailer
   IDs, `pdfaid` XMP, CLI `--pdf-a` and optional veraPDF validation.
 - `0.4.0` shipped corporate PDF: Info/XMP metadata, PDF/UA tagging,
@@ -34,12 +33,11 @@ Updated after the `0.5.0` release.
   optional veraPDF test.
 - `0.3.0` shipped incremental I/O: reader-based inputs with early limits,
   writer-based CSV/text/XLSX exports, CLI stdin/stdout and 100k-row benchmarks.
-- Keep CI green and monitor the `0.5.0` release on crates.io/docs.rs.
+- Keep CI green and monitor the `0.6.0` release on crates.io/docs.rs.
 
 ## Next
 
-- [0.6.0 plan: PDF attachments](roadmap-0.6.0.md) - PDF/A-3b embedded files,
-  regular PDF attachments and CLI `--attach`.
+- Define the next release scope after `0.6.0` feedback.
 - Keep total coverage above 90%, `signing` above 90% and lift `pdf_backend`
   back above 90% while the APIs evolve.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
@@ -74,7 +72,7 @@ Updated after the `0.5.0` release.
 - [0.3.0 plan: incremental I/O and scale (shipped)](roadmap-0.3.0.md)
 - [0.4.0 plan: corporate PDF (shipped)](roadmap-0.4.0.md)
 - [0.5.0 plan: PDF/A-2b/3b (shipped)](roadmap-0.5.0.md)
-- [0.6.0 plan: PDF attachments](roadmap-0.6.0.md)
+- [0.6.0 plan: PDF attachments (shipped)](roadmap-0.6.0.md)
 - [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)
