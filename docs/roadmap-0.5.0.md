@@ -105,7 +105,8 @@ without changing `PdfOptions`.
 - [x] veraPDF validation is documented and passes when the tool is available
   (validated with veraPDF 1.30.4).
 - [x] CLI `--pdf-a` is covered by an e2e test.
-- [ ] Coverage stays above 90%, docs have zero warnings and semver checks pass.
+- [x] Coverage stays above 90%, docs have zero warnings and semver checks pass
+  (92.31% line coverage).
 - [ ] `0.5.0` is published via Trusted Publishing with the SBOM.
 
 ## Risks

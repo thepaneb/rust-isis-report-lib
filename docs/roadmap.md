@@ -24,8 +24,8 @@ Updated after the `0.4.0` release.
 ## Now
 
 - `0.5.0` in progress: PDF/A-2b/3b output intent, ICC sRGB profile, `pdfaid`
-  XMP, CLI `--pdf-a` and optional veraPDF validation are implemented. Release
-  validation is next.
+  XMP, CLI `--pdf-a` and optional veraPDF validation are implemented and
+  validated. Release preparation is next.
 - `0.4.0` shipped corporate PDF: Info/XMP metadata, PDF/UA tagging,
   accessible PDF/UA rendering, `audit_pdf_fonts`, CLI metadata flags and an
   optional veraPDF test.
