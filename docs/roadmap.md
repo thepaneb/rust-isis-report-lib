@@ -1,14 +1,14 @@
 # Roadmap
 
-Updated after the `0.6.0` release.
+Updated after the `0.6.1` release.
 
 ## Current state
 
-- `isis-report-lib 0.6.0` is published on crates.io and docs.rs.
-- GitHub release `v0.6.0` includes the CycloneDX SBOM.
+- `isis-report-lib 0.6.1` is published on crates.io and docs.rs.
+- GitHub release `v0.6.1` includes the CycloneDX SBOM.
 - `0.2.1` is **yanked**: its docs.rs build failed because DuckDB downloads a
-  prebuilt library at build time; `0.2.2`, `0.3.0`, `0.4.0`, `0.5.0` and
-  `0.6.0` supersede it.
+  prebuilt library at build time; `0.2.2`, `0.3.0`, `0.4.0`, `0.5.0`, `0.6.0`
+  and `0.6.1` supersede it.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
@@ -24,7 +24,7 @@ Updated after the `0.6.0` release.
 
 ## Now
 
-- `0.6.1` fixes the conformance issues found in `0.6.0`: the `pdfuaid` XMP
+- `0.6.1` shipped the conformance fixes found in `0.6.0`: the `pdfuaid` XMP
   extension schema, Chromium header/footer suppression and artifact wrapping
   for PDF/UA, accessible logo/chart markup and a text-only PDF/UA table of
   contents.
@@ -37,7 +37,7 @@ Updated after the `0.6.0` release.
   optional veraPDF test.
 - `0.3.0` shipped incremental I/O: reader-based inputs with early limits,
   writer-based CSV/text/XLSX exports, CLI stdin/stdout and 100k-row benchmarks.
-- Keep CI green and release `0.6.1` after the final local checks.
+- Keep CI green and monitor the `0.6.1` release on crates.io/docs.rs.
 
 ## Next
 
@@ -77,7 +77,7 @@ Updated after the `0.6.0` release.
 - [0.4.0 plan: corporate PDF (shipped)](roadmap-0.4.0.md)
 - [0.5.0 plan: PDF/A-2b/3b (shipped)](roadmap-0.5.0.md)
 - [0.6.0 plan: PDF attachments (shipped)](roadmap-0.6.0.md)
-- [0.6.1 plan: PDF/A + PDF/UA conformance fixes](roadmap-0.6.1.md)
+- [0.6.1 plan: PDF/A + PDF/UA conformance fixes (shipped)](roadmap-0.6.1.md)
 - [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)

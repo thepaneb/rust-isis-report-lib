@@ -12,7 +12,7 @@ contain untagged page content.
 - [x] M2 PDF/UA header/footer suppression and artifact wrapping.
 - [x] M3 accessible logo, chart titles and text-only table of contents.
 - [x] M4 regression tests and docs.
-- [ ] M5 release `0.6.1` after approval and CI.
+- [x] M5 release `0.6.1` via Trusted Publishing with the SBOM.
 
 ## Problems found in `0.6.0`
 
@@ -65,4 +65,4 @@ contain untagged page content.
 - [x] Chart SVGs expose a `<title>` and the logo has an accessible name.
 - [x] Tests, clippy, docs, semver, coverage and package checks pass
       (92.25% line coverage).
-- [ ] `0.6.1` is published via Trusted Publishing with the SBOM.
+- [x] `0.6.1` is published via Trusted Publishing with the SBOM.
