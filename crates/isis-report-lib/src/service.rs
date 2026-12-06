@@ -189,17 +189,22 @@ fn prepare_sections(sections: &[IndexMap<String, Value>], _meta: &Meta) -> Resul
                     Some(Value::Object(object)) => object.clone(),
                     _ => IndexMap::new(),
                 };
-                let svg = build_chart(&chart_spec)?;
-                let mut entry = IndexMap::new();
-                entry.insert("type".to_string(), Value::String("chart".to_string()));
                 let title = section
                     .get("title")
                     .filter(|value| value.truthy())
                     .or_else(|| chart_spec.get("title"))
                     .cloned()
                     .unwrap_or(Value::Null);
+                let svg = build_chart(&chart_spec)?;
+                let svg_accessible = match title.as_str() {
+                    Some(title) if !title.is_empty() => svg_with_title(&svg, title),
+                    _ => svg.clone(),
+                };
+                let mut entry = IndexMap::new();
+                entry.insert("type".to_string(), Value::String("chart".to_string()));
                 entry.insert("title".to_string(), title);
                 entry.insert("svg".to_string(), Value::String(svg));
+                entry.insert("svg_accessible".to_string(), Value::String(svg_accessible));
                 entry.insert("chart".to_string(), Value::Object(chart_spec));
                 built.push(Value::Object(entry));
             }
@@ -683,6 +688,11 @@ pub fn value_text(value: &Value) -> String {
     pyops::py_str(value)
 }
 
+fn svg_with_title(svg: &str, title: &str) -> String {
+    let escaped = title.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    svg.replacen('>', &format!("><title>{escaped}</title>"), 1)
+}
+
 /// Template directory validation used by the API layer.
 pub fn validate_template_dir(directory: Option<&Path>) -> Result<Option<PathBuf>> {
     match directory {
@@ -864,6 +874,31 @@ mod tests {
         let prepared = prepare_report(&empty_text, Some(Limits::none())).unwrap();
         let sections = prepared.dataset.get("sections").and_then(Value::as_array).unwrap();
         assert_eq!(sections[0].get("empty_text").and_then(Value::as_str), Some("No rows"));
+    }
+
+    #[test]
+    fn chart_sections_carry_an_accessible_svg() {
+        let payload = value(json!({
+            "meta": {"title": "T"},
+            "sections": [{"type": "chart", "title": "Revenue < Q3", "chart": {"kind": "bar", "labels": ["A"], "values": [1]}}]
+        }));
+        let prepared = prepare_report(&payload, Some(Limits::none())).unwrap();
+        let sections = prepared.dataset.get("sections").and_then(Value::as_array).unwrap();
+        let svg = sections[0].get("svg").and_then(Value::as_str).unwrap();
+        assert!(!svg.contains("<title>"), "{svg}");
+        let accessible = sections[0].get("svg_accessible").and_then(Value::as_str).unwrap();
+        assert!(accessible.contains("<title>Revenue &lt; Q3</title>"), "{accessible}");
+
+        let payload = value(json!({
+            "meta": {"title": "T"},
+            "sections": [{"type": "chart", "chart": {"kind": "bar", "labels": ["A"], "values": [1]}}]
+        }));
+        let prepared = prepare_report(&payload, Some(Limits::none())).unwrap();
+        let sections = prepared.dataset.get("sections").and_then(Value::as_array).unwrap();
+        assert_eq!(
+            sections[0].get("svg").and_then(Value::as_str),
+            sections[0].get("svg_accessible").and_then(Value::as_str)
+        );
     }
 
     #[cfg(feature = "pdf")]

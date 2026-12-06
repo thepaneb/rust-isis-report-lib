@@ -26,11 +26,11 @@
         {% elif section.type == "kpi" %}
             {{render_kpi(section.items, fmt)}}
         {% elif section.type == "chart" %}
-            <div class="chart">{{section.svg | safe}}</div>
+            <div class="chart">{{ (section.svg_accessible if accessible and section.svg_accessible else section.svg) | safe }}</div>
         {% elif section.type == "image" %}
             {{render_image(section.src, section.alt, section.width, section.align, section.caption)}}
         {% elif section.type == "toc" %}
-            {{render_toc(section.items)}}
+            {{render_toc(section.items, accessible)}}
         {% endif %}
         {% if section.footnotes %}
             <ol class="footnotes">

@@ -148,14 +148,20 @@
         {% if caption %}<figcaption>{{ caption }}</figcaption>{% endif %}
     </figure>
 {% endmacro %}
-{% macro render_toc(items) %}
+{% macro render_toc(items, accessible=false) %}
     {% if items %}
     <nav class="toc">
+        {% if accessible %}
+            {% for item in items %}
+                <p>{{ item.title }}</p>
+            {% endfor %}
+        {% else %}
         <ul>
             {% for item in items %}
                 <li><a href="#{{ item.anchor }}">{{ item.title }}</a></li>
             {% endfor %}
         </ul>
+        {% endif %}
     </nav>
     {% endif %}
 {% endmacro %}

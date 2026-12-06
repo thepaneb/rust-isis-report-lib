@@ -8,7 +8,7 @@ the common entry points and calls out the differences.
 
 ```toml
 [dependencies]
-isis-report-lib = { version = "0.6.0", features = ["cli"] }
+isis-report-lib = { version = "0.6.1", features = ["cli"] }
 ```
 
 | Feature | Enables |
@@ -151,7 +151,9 @@ let pdf = report.export_pdf_with_profile(&render, &options, &profile)?;
 
 The profile writes `/Lang`, `/MarkInfo`, `/ViewerPreferences`
 (`DisplayDocTitle`), XMP metadata and the `pdfuaid:part` marker, and renders
-the HTML with accessible table captions and `scope="col"` headers. It does not
+the HTML with accessible table captions, `scope="col"` headers, chart titles and
+an image-tagged logo. Chromium's generated page header/footer is disabled in
+PDF/UA mode, so page content is tagged or marked as an artifact. It does not
 claim PDF/UA certification; run veraPDF when the tool is available. Plain
 `render_html` keeps the Python-compatible markup.
 
@@ -188,9 +190,11 @@ let pdf = report.export_pdf_with_profile(&render, &options, &profile)?;
 ```
 
 The output carries a PDF 1.7 header, a trailer file ID, an sRGB output intent
-from the bundled `sRGB2014.icc` and `pdfaid` XMP metadata. PDF/A-3b is a
-conformance target; embedded-file APIs are not part of this release. PDF/A and
-PDF/UA can be combined.
+from the bundled `sRGB2014.icc` and `pdfaid` XMP metadata. PDF/A-3b supports
+embedded files through `PdfAttachment`; PDF/A-2b rejects them. PDF/A and PDF/UA
+can be combined; the XMP packet then also declares the `pdfuaid` extension
+schema. Run `verapdf_accepts_combined_pdfa_ua_output` with `VERAPDF` set to
+validate both flavours.
 
 CLI:
 

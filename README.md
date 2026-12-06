@@ -85,7 +85,10 @@ Plain PDF exports apply the report metadata automatically: `title`,
 can override any field. `pdf_ua = true` writes the PDF/UA XMP marker and
 tagged structure; it is not a certification. In PDF/UA mode the HTML fed to
 Chromium also uses the report `<title>`, table captions and `scope="col"`
-headers; default HTML output keeps the Python-compatible markup.
+headers, chart SVGs get an accessible `<title>`, the fallback logo is tagged as
+an image, and Chromium's generated page header/footer is disabled because it is
+not part of the tagged structure. Default HTML output keeps the
+Python-compatible markup.
 `audit_pdf_fonts(&pdf)?` reports every font and whether a
 `FontFile`/`FontFile2`/`FontFile3` stream is present; the default templates
 embed their fonts.
@@ -105,7 +108,8 @@ PDF/A output writes an sRGB ICC output intent from the bundled
 [`sRGB2014.icc`](https://github.com/thepaneb/rust-isis-report-lib/blob/main/crates/isis-report-lib/assets/README.md),
 PDF 1.7 metadata and `pdfaid` XMP. PDF/A-3b supports embedded files through
 `PdfAttachment`; PDF/A-2b rejects attachments. PDF/A and PDF/UA can be enabled
-together.
+together: the XMP packet declares the `pdfuaid` extension schema, and combined
+output passes veraPDF PDF/A-3b and UA1 validation in local runs.
 
 ```rust
 use isis_report_lib::{PdfAConformance, PdfAttachment, PdfProfile};

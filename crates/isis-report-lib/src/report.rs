@@ -796,6 +796,7 @@ mod tests {
         assert!(xmp.contains("<pdfuaid:part>1</pdfuaid:part>"));
         assert!(xmp.contains("<pdfaid:part>3</pdfaid:part>"));
         assert!(xmp.contains("<pdfaid:conformance>B</pdfaid:conformance>"));
+        assert!(xmp.contains("<pdfaSchema:prefix>pdfuaid</pdfaSchema:prefix>"));
         assert_eq!(document.version, "1.7");
         let names = catalog.get(b"Names").unwrap().as_dict().unwrap();
         assert!(names.get(b"EmbeddedFiles").is_ok());

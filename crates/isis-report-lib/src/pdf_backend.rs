@@ -28,6 +28,7 @@ use chromiumoxide::cdp::browser_protocol::tracing::{
 use chromiumoxide::page::ScreenshotParams;
 use chromiumoxide::Page;
 use futures::StreamExt;
+use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Document, Object, Stream};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -1383,12 +1384,22 @@ pub async fn render_html_to_pdf_with_metadata_and_attachments(
     }
     validate_attachments(attachments, pdf_a)?;
     let tagged = options.tagged || options.outline || pdf_ua;
+    let effective = effective_pdf_options(options, pdf_ua);
+    let pdf = render_html_to_pdf(html, &effective).await?;
+    apply_pdf_metadata(pdf, metadata, pdf_ua, tagged, pdf_a, attachments)
+}
+
+/// Adjust the caller options for the requested conformance profile.
+///
+/// PDF/UA always needs a tagged PDF. Chromium's generated header/footer is
+/// not part of the tagged structure, so it is disabled for PDF/UA.
+fn effective_pdf_options(options: &PdfOptions, pdf_ua: bool) -> PdfOptions {
     let mut effective = options.clone();
     if pdf_ua {
         effective.tagged = true;
+        effective.display_header_footer = false;
     }
-    let pdf = render_html_to_pdf(html, &effective).await?;
-    apply_pdf_metadata(pdf, metadata, pdf_ua, tagged, pdf_a, attachments)
+    effective
 }
 
 fn pdf_date_now() -> String {
@@ -1533,6 +1544,21 @@ fn xmp_metadata(metadata: &PdfMetadata, pdf_ua: bool, pdf_a: Option<PdfAConforma
             pdf_a.conformance()
         ));
     }
+    let pdfa_ua_extension = if pdf_ua && pdf_a.is_some() {
+        "<pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\">\
+         <pdfaSchema:schema>PDF/UA Universal Accessibility Schema</pdfaSchema:schema>\
+         <pdfaSchema:namespaceURI>http://www.aiim.org/pdfua/ns/id/</pdfaSchema:namespaceURI>\
+         <pdfaSchema:prefix>pdfuaid</pdfaSchema:prefix>\
+         <pdfaSchema:property><rdf:Seq><rdf:li rdf:parseType=\"Resource\">\
+         <pdfaProperty:name>part</pdfaProperty:name>\
+         <pdfaProperty:valueType>Integer</pdfaProperty:valueType>\
+         <pdfaProperty:category>internal</pdfaProperty:category>\
+         <pdfaProperty:description>Part of ISO 14289 standard</pdfaProperty:description>\
+         </rdf:li></rdf:Seq></pdfaSchema:property>\
+         </rdf:li></rdf:Bag></pdfaExtension:schemas>"
+    } else {
+        ""
+    };
     format!(
         "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n\
          <x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n\
@@ -1540,7 +1566,10 @@ fn xmp_metadata(metadata: &PdfMetadata, pdf_ua: bool, pdf_a: Option<PdfAConforma
          <rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" \
          xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" \
          xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\" \
-         xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\">{description}</rdf:Description>\n\
+         xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" \
+         xmlns:pdfaExtension=\"http://www.aiim.org/pdfa/ns/extension/\" \
+         xmlns:pdfaSchema=\"http://www.aiim.org/pdfa/ns/schema#\" \
+         xmlns:pdfaProperty=\"http://www.aiim.org/pdfa/ns/property#\">{description}{pdfa_ua_extension}</rdf:Description>\n\
          </rdf:RDF>\n\
          </x:xmpmeta>\n\
          <?xpacket end=\"w\"?>"
@@ -1559,6 +1588,69 @@ fn existing_dictionary(document: &Document, catalog: &lopdf::Dictionary, key: &[
         .unwrap_or_default()
 }
 
+fn wrap_untagged_operations(operations: Vec<Operation>) -> Vec<Operation> {
+    fn flush(output: &mut Vec<Operation>, pending: &mut Vec<Operation>) {
+        if pending.is_empty() {
+            return;
+        }
+        output.push(Operation::new("BMC", vec![Object::Name(b"Artifact".to_vec())]));
+        output.append(pending);
+        output.push(Operation::new("EMC", Vec::new()));
+    }
+
+    let mut output = Vec::with_capacity(operations.len() + 8);
+    let mut pending = Vec::new();
+    let mut marked_depth = 0usize;
+    for operation in operations {
+        match operation.operator.as_str() {
+            "BMC" | "BDC" => {
+                flush(&mut output, &mut pending);
+                output.push(operation);
+                marked_depth += 1;
+            }
+            "EMC" => {
+                if marked_depth == 0 {
+                    // Chromium can emit an orphan EMC before its footer content.
+                    continue;
+                }
+                flush(&mut output, &mut pending);
+                output.push(operation);
+                marked_depth -= 1;
+            }
+            _ if marked_depth == 0 => pending.push(operation),
+            _ => {
+                flush(&mut output, &mut pending);
+                output.push(operation);
+            }
+        }
+    }
+    flush(&mut output, &mut pending);
+    output
+}
+
+fn mark_untagged_content_as_artifacts(document: &mut Document) -> Result<(), PdfError> {
+    let pages: Vec<_> = document.get_pages().into_values().collect();
+    for page_id in pages {
+        let data = document.get_page_content(page_id);
+        if data.is_empty() {
+            continue;
+        }
+        let mut content =
+            Content::decode(&data).map_err(|error| PdfError::Message(format!("Cannot decode the page content for PDF/UA: {error}")))?;
+        content.operations = wrap_untagged_operations(std::mem::take(&mut content.operations));
+        let encoded = content
+            .encode()
+            .map_err(|error| PdfError::Message(format!("Cannot encode the page content for PDF/UA: {error}")))?;
+        let stream_id = document.add_object(Stream::new(dictionary! {}, encoded));
+        let page = document
+            .get_object_mut(page_id)
+            .and_then(Object::as_dict_mut)
+            .map_err(|error| PdfError::Message(format!("Cannot update the page content for PDF/UA: {error}")))?;
+        page.set("Contents", Object::Reference(stream_id));
+    }
+    Ok(())
+}
+
 fn apply_pdf_metadata(
     pdf: Vec<u8>,
     metadata: &PdfMetadata,
@@ -1573,6 +1665,9 @@ fn apply_pdf_metadata(
     let mut document = Document::load_mem(&pdf).map_err(|error| PdfError::Message(format!("Cannot parse the generated PDF: {error}")))?;
     if pdf_a.is_some() {
         document.version = "1.7".to_string();
+    }
+    if pdf_ua {
+        mark_untagged_content_as_artifacts(&mut document)?;
     }
     let current_catalog = document
         .catalog()
@@ -2557,6 +2652,78 @@ mod tests {
     }
 
     #[test]
+    fn pdf_ua_forces_tagging_and_disables_header_footer() {
+        let options = PdfOptions::default();
+        assert!(options.display_header_footer);
+        assert!(!options.tagged);
+        let effective = effective_pdf_options(&options, true);
+        assert!(effective.tagged);
+        assert!(!effective.display_header_footer);
+        let plain = effective_pdf_options(&options, false);
+        assert!(plain.display_header_footer);
+        assert!(!plain.tagged);
+    }
+
+    #[test]
+    fn marks_untagged_page_content_as_artifacts() {
+        let mut document = Document::with_version("1.5");
+        let pages_id = document.new_object_id();
+        let content_id = document.add_object(Stream::new(dictionary! {}, b"q 1 1 1 rg 0 0 10 10 re f Q".to_vec()));
+        let page_id = document.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 100.into(), 100.into()],
+            "Contents" => content_id,
+        });
+        document.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page_id.into()],
+                "Count" => 1,
+            }),
+        );
+        let catalog_id = document.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+        });
+        document.trailer.set("Root", catalog_id);
+
+        mark_untagged_content_as_artifacts(&mut document).unwrap();
+        let first = document.get_page_content(page_id);
+        let text = String::from_utf8_lossy(&first);
+        assert!(text.contains("/Artifact BMC"), "{text}");
+        assert!(text.trim_end().ends_with("EMC"), "{text}");
+
+        mark_untagged_content_as_artifacts(&mut document).unwrap();
+        assert_eq!(document.get_page_content(page_id), first);
+    }
+
+    #[test]
+    fn wraps_untagged_operations_as_artifacts() {
+        let operations = vec![
+            Operation::new("q", Vec::new()),
+            Operation::new(
+                "BDC",
+                vec![Object::Name(b"NonStruct".to_vec()), Object::Dictionary(dictionary! { "MCID" => 0 })],
+            ),
+            Operation::new("Tj", vec![Object::string_literal("x")]),
+            Operation::new("EMC", Vec::new()),
+            Operation::new(
+                "re",
+                vec![Object::Integer(0), Object::Integer(0), Object::Integer(10), Object::Integer(10)],
+            ),
+            Operation::new("f", Vec::new()),
+            Operation::new("Q", Vec::new()),
+            Operation::new("EMC", Vec::new()),
+        ];
+        let wrapped = wrap_untagged_operations(operations);
+        let operators: Vec<&str> = wrapped.iter().map(|operation| operation.operator.as_str()).collect();
+        assert_eq!(operators, ["BMC", "q", "EMC", "BDC", "Tj", "EMC", "BMC", "re", "f", "Q", "EMC"]);
+        assert_eq!(wrapped[0].operands, vec![Object::Name(b"Artifact".to_vec())]);
+    }
+
+    #[test]
     fn attachment_validation_rejects_bad_names() {
         assert!(validate_attachments(&[], Some(PdfAConformance::A2b)).is_ok());
         let empty = PdfAttachment::new(" ", "text/plain", Vec::new());
@@ -2600,6 +2767,8 @@ mod tests {
         let xmp = xmp_stream(&document);
         assert!(xmp.contains("<pdfaid:part>2</pdfaid:part>"));
         assert!(xmp.contains("<pdfuaid:part>1</pdfuaid:part>"));
+        assert!(xmp.contains("<pdfaExtension:schemas>"));
+        assert!(xmp.contains("<pdfaSchema:prefix>pdfuaid</pdfaSchema:prefix>"));
     }
 
     #[tokio::test]
@@ -2742,6 +2911,50 @@ mod tests {
             let stdout = String::from_utf8_lossy(&output.stdout);
             let stderr = String::from_utf8_lossy(&output.stderr);
             assert!(output.status.success(), "veraPDF rejected PDF/A-{flavour}:\n{stdout}\n{stderr}");
+        }
+    }
+
+    #[test]
+    #[ignore = "requires Chromium and VERAPDF pointing to the veraPDF executable"]
+    fn verapdf_accepts_combined_pdfa_ua_output() {
+        let Some(binary) = std::env::var_os("VERAPDF") else {
+            eprintln!("VERAPDF is not set; install veraPDF and set VERAPDF to its executable to run this test.");
+            return;
+        };
+        let _cleanup = PoolCleanup;
+        let metadata = PdfMetadata::new().with_title("PDF/A + PDF/UA").with_language("en-US");
+        let html = r#"<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>PDF/A + PDF/UA</title></head>
+<body><h1>Report</h1>
+<table><caption>Totals</caption>
+<thead><tr><th scope="col">Item</th><th scope="col">Total</th></tr></thead>
+<tbody><tr><td>Pen</td><td>10</td></tr></tbody></table>
+</body></html>"#;
+        let attachment = PdfAttachment::new("data.csv", "text/csv", b"a,b\n1,2\n".to_vec());
+        let pdf = futures::executor::block_on(render_html_to_pdf_with_metadata_and_attachments(
+            html,
+            &PdfOptions::default(),
+            &metadata,
+            true,
+            Some(PdfAConformance::A3b),
+            &[attachment],
+        ))
+        .unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("report.pdf");
+        std::fs::write(&path, &pdf).unwrap();
+        for flavour in ["3b", "ua1"] {
+            let output = std::process::Command::new(&binary)
+                .arg("--flavour")
+                .arg(flavour)
+                .arg("--format")
+                .arg("text")
+                .arg(&path)
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(output.status.success(), "veraPDF rejected {flavour}:\n{stdout}\n{stderr}");
         }
     }
 

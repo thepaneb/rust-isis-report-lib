@@ -311,6 +311,35 @@ mod tests {
     }
 
     #[test]
+    fn renders_accessible_logo_toc_and_chart() {
+        let dataset = value(json!({
+            "sections": [
+                {"type": "toc", "items": [{"anchor": "s1", "title": "Intro"}]},
+                {
+                    "type": "chart",
+                    "title": "Trend",
+                    "svg": "<svg><rect/></svg>",
+                    "svg_accessible": "<svg><title>Trend</title><rect/></svg>"
+                }
+            ]
+        }));
+        let layout = value(json!({}));
+        let meta = value(json!({"title": "Report", "locale": "en-US"}));
+        let html = render_report_html_with_accessibility(&dataset, &layout, &meta, "sections.jinja", None, false, true).unwrap();
+        assert!(html.contains("role=\"img\" aria-label=\"Isis Report\""), "{html}");
+        assert!(html.contains("<p>Intro</p>"), "{html}");
+        assert!(!html.contains("href=\"#s1\""), "{html}");
+        assert!(html.contains("<svg><title>Trend</title><rect/></svg>"), "{html}");
+
+        let html = render_report_html(&dataset, &layout, &meta, "sections.jinja", None, false).unwrap();
+        assert!(!html.contains("role=\"img\""), "{html}");
+        assert!(!html.contains("<p>Intro</p>"), "{html}");
+        assert!(html.contains("href=\"#s1\""), "{html}");
+        assert!(html.contains("<svg><rect/></svg>"), "{html}");
+        assert!(!html.contains("<title>Trend</title>"), "{html}");
+    }
+
+    #[test]
     fn renders_crosstab_caption_and_headers() {
         let dataset = value(json!({
             "sections": [{
