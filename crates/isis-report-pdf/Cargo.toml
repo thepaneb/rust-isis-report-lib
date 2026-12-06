@@ -13,4 +13,4 @@ publish = false
 weasyprint-cli = ["isis-report-lib/weasyprint-cli"]
 
 [dependencies]
-isis-report-lib = { version = "0.3.0", path = "../isis-report-lib", default-features = false, features = ["pdf"] }
+isis-report-lib = { version = "0.4.0", path = "../isis-report-lib", default-features = false, features = ["pdf"] }
