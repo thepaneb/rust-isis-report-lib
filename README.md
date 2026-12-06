@@ -103,9 +103,21 @@ let pdf = report.export_pdf_with_profile(&RenderOptions::default(), &PdfOptions:
 
 PDF/A output writes an sRGB ICC output intent from the bundled
 [`sRGB2014.icc`](https://github.com/thepaneb/rust-isis-report-lib/blob/main/crates/isis-report-lib/assets/README.md),
-PDF 1.7 metadata and `pdfaid` XMP. PDF/A-3b is a conformance target;
-embedded-file APIs remain out of scope. PDF/A and PDF/UA can be enabled
+PDF 1.7 metadata and `pdfaid` XMP. PDF/A-3b supports embedded files through
+`PdfAttachment`; PDF/A-2b rejects attachments. PDF/A and PDF/UA can be enabled
 together.
+
+```rust
+use isis_report_lib::{PdfAConformance, PdfAttachment, PdfProfile};
+
+let attachment = PdfAttachment::new("data.csv", "text/csv", b"a,b\n1,2\n".to_vec())
+    .with_description("Source data");
+let profile = PdfProfile::new()
+    .with_pdf_a(PdfAConformance::A3b)
+    .with_attachment(attachment);
+```
+
+Attachments are also available for regular PDFs without a PDF/A profile.
 
 The optional veraPDF checks run when `VERAPDF` points to the executable:
 
@@ -214,8 +226,8 @@ explicit `--input-format`, and PDF/XLSX output requires a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
 `--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-a <2b|3b>`,
-`--author`, `--subject`, `--keywords`. The profile and metadata flags require
-PDF output.
+`--author`, `--subject`, `--keywords`, `--attach <path>` (repeatable). The
+profile, metadata and attachment flags require PDF output.
 
 ## Design
 

@@ -12,10 +12,10 @@ Updated after the `0.5.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **329 Rust test entries**, including **11 doctests**; the Python suite has
+- **336 Rust test entries**, including **11 doctests**; the Python suite has
   **29 files / 452 tests** mapped in the [parity audit](parity.md).
-- Line coverage: **92.31%** with `--include-ignored` (`report.rs` 97.22%,
-  inputs 91.39%, `pdf_backend` 89.87%); the CI gate is 85%.
+- Line coverage: **92.37%** with `--include-ignored` (`report.rs` 97.24%,
+  inputs 91.39%, `pdf_backend` 89.90%); the CI gate is 85%.
 - Rustdoc: `#![warn(missing_docs)]` with **zero missing docs** under default and
   all features; doctests cover the builder, service and input adapters.
 - CI: 12 jobs covering fmt, clippy, semver, fuzz compilation, Linux/Windows/macOS
@@ -24,6 +24,9 @@ Updated after the `0.5.0` release.
 
 ## Now
 
+- `0.6.0` in progress: `PdfAttachment`, PDF/A-3b embedded files, regular PDF
+  attachments, CLI `--attach` and veraPDF 3b validation are implemented.
+  Release validation is next.
 - `0.5.0` shipped PDF/A-2b/3b: ICC sRGB output intent, PDF 1.7 and trailer
   IDs, `pdfaid` XMP, CLI `--pdf-a` and optional veraPDF validation.
 - `0.4.0` shipped corporate PDF: Info/XMP metadata, PDF/UA tagging,
@@ -35,7 +38,8 @@ Updated after the `0.5.0` release.
 
 ## Next
 
-- Define the next release scope after `0.5.0` feedback.
+- [0.6.0 plan: PDF attachments](roadmap-0.6.0.md) - PDF/A-3b embedded files,
+  regular PDF attachments and CLI `--attach`.
 - Keep total coverage above 90%, `signing` above 90% and lift `pdf_backend`
   back above 90% while the APIs evolve.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
@@ -70,6 +74,7 @@ Updated after the `0.5.0` release.
 - [0.3.0 plan: incremental I/O and scale (shipped)](roadmap-0.3.0.md)
 - [0.4.0 plan: corporate PDF (shipped)](roadmap-0.4.0.md)
 - [0.5.0 plan: PDF/A-2b/3b (shipped)](roadmap-0.5.0.md)
+- [0.6.0 plan: PDF attachments](roadmap-0.6.0.md)
 - [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)

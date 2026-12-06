@@ -208,6 +208,28 @@ docker run --rm -v "$PWD/target:/data" verapdf/cli \
   --flavour 2b --format text /data/report.pdf
 ```
 
+### Attachments
+
+`PdfAttachment` embeds files in PDF/A-3b or regular PDFs:
+
+```rust
+use isis_report_lib::{PdfAConformance, PdfAttachment, PdfProfile};
+
+let attachment = PdfAttachment::new("data.csv", "text/csv", b"a,b\n1,2\n".to_vec())
+    .with_description("Source data");
+let profile = PdfProfile::new()
+    .with_pdf_a(PdfAConformance::A3b)
+    .with_attachment(attachment);
+```
+
+PDF/A-2b rejects attachments. The CLI reads the file, uses the basename as the
+attachment name and infers the MIME type from the extension:
+
+```console
+isis-report generate report.json -o report.pdf --pdf-a 3b \
+  --attach data.csv --attach notes.txt
+```
+
 ## Inputs
 
 | Python | Rust |
@@ -268,8 +290,8 @@ an explicit `--input-format`; PDF/XLSX require a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
 `--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-a <2b|3b>`,
-`--author`, `--subject`, `--keywords`. The profile and metadata flags require
-PDF output.
+`--author`, `--subject`, `--keywords`, `--attach <path>` (repeatable). The
+profile, metadata and attachment flags require PDF output.
 
 Library code that parses CLI arguments can use `cli::parse_from` and inspect
 `ParsedCli { cli, pdf }`; `Cli::try_parse_from` only parses the shared fields.

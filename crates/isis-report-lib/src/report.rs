@@ -769,7 +769,12 @@ mod tests {
 
         let profile = crate::pdf_backend::PdfProfile::new()
             .with_pdf_ua(true)
-            .with_pdf_a(crate::pdf_backend::PdfAConformance::A2b)
+            .with_pdf_a(crate::pdf_backend::PdfAConformance::A3b)
+            .with_attachment(crate::pdf_backend::PdfAttachment::new(
+                "data.csv",
+                "text/csv",
+                b"a,b\n1,2\n".to_vec(),
+            ))
             .with_metadata(crate::pdf_backend::PdfMetadata::new().with_author("Override"));
         let pdf = futures::executor::block_on(report.export_pdf_with_profile_async(&RenderOptions::default(), &options, &profile)).unwrap();
         assert!(pdf.starts_with(b"%PDF-"));
@@ -789,9 +794,12 @@ mod tests {
         let stream = document.get_object(metadata_reference).unwrap().as_stream().unwrap();
         let xmp = String::from_utf8(stream.content.clone()).unwrap();
         assert!(xmp.contains("<pdfuaid:part>1</pdfuaid:part>"));
-        assert!(xmp.contains("<pdfaid:part>2</pdfaid:part>"));
+        assert!(xmp.contains("<pdfaid:part>3</pdfaid:part>"));
         assert!(xmp.contains("<pdfaid:conformance>B</pdfaid:conformance>"));
         assert_eq!(document.version, "1.7");
+        let names = catalog.get(b"Names").unwrap().as_dict().unwrap();
+        assert!(names.get(b"EmbeddedFiles").is_ok());
+        assert_eq!(catalog.get(b"AF").unwrap().as_array().unwrap().len(), 1);
         let intents = catalog.get(b"OutputIntents").unwrap().as_array().unwrap();
         assert_eq!(intents.len(), 1);
         let intent = match &intents[0] {

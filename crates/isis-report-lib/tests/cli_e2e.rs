@@ -374,6 +374,59 @@ fn binary_generates_pdf_with_header_footer_allowed_hosts_and_debug() {
     assert!(audit.all_embedded(), "missing font files: {audit:?}");
 }
 
+#[cfg(feature = "pdf")]
+#[test]
+#[ignore = "requires a local Chromium/Chrome installation"]
+fn binary_generates_pdfa3_with_attachment() {
+    let directory = tempfile::tempdir().unwrap();
+    let input = payload_file(&directory);
+    let attachment = directory.path().join("data.csv");
+    std::fs::write(&attachment, b"a,b\n1,2\n").unwrap();
+    let output_pdf = directory.path().join("report.pdf");
+
+    let output = Command::new(binary())
+        .args([
+            "generate",
+            input.to_str().unwrap(),
+            "--format",
+            "pdf",
+            "--output",
+            output_pdf.to_str().unwrap(),
+            "--pdf-a",
+            "3b",
+            "--attach",
+            attachment.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let pdf = std::fs::read(&output_pdf).unwrap();
+    let document = lopdf::Document::load_mem(&pdf).unwrap();
+    let catalog = document.catalog().unwrap();
+    let names = catalog.get(b"Names").unwrap().as_dict().unwrap();
+    let embedded = names.get(b"EmbeddedFiles").unwrap().as_dict().unwrap();
+    let entries = embedded.get(b"Names").unwrap().as_array().unwrap();
+    assert_eq!(String::from_utf8_lossy(entries[0].as_str().unwrap()), "data.csv");
+    let filespec_id = entries[1].as_reference().unwrap();
+    let filespec = document.get_object(filespec_id).unwrap().as_dict().unwrap();
+    assert_eq!(filespec.get(b"AFRelationship").unwrap().as_name().unwrap(), b"Unspecified");
+    let ef = filespec.get(b"EF").unwrap().as_dict().unwrap();
+    let stream_id = ef.get(b"F").unwrap().as_reference().unwrap();
+    let stream = document.get_object(stream_id).unwrap().as_stream().unwrap();
+    assert_eq!(stream.content, b"a,b\n1,2\n");
+    assert_eq!(stream.dict.get(b"Subtype").unwrap().as_name().unwrap(), b"text/csv");
+    assert!(catalog
+        .get(b"AF")
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .contains(&lopdf::Object::Reference(filespec_id)));
+    let metadata_reference = catalog.get(b"Metadata").unwrap().as_reference().unwrap();
+    let metadata = document.get_object(metadata_reference).unwrap().as_stream().unwrap();
+    let xmp = String::from_utf8(metadata.content.clone()).unwrap();
+    assert!(xmp.contains("<pdfaid:part>3</pdfaid:part>"));
+}
+
 #[cfg(all(unix, feature = "sign"))]
 #[test]
 fn binary_warns_about_world_readable_keys_and_can_require_strict_modes() {

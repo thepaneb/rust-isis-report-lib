@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `PdfAttachment`/`PdfAttachmentRelationship` and
+  `PdfProfile::with_attachment` for embedded files, including base64 serde and
+  catalog `/Names/EmbeddedFiles`/`/AF` structure.
+- PDF/A-3b attachment validation; PDF/A-2b rejects embedded files.
+- CLI `--attach <path>` (repeatable) with basename and MIME inference.
+
 ## [0.5.0] - 2026-12-06
 
 ### Added

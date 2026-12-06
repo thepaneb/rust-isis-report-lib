@@ -17,7 +17,7 @@ use crate::signing::{generate_ed25519_keypair, generate_hmac_key, sign_pdf, veri
 use crate::value::Value;
 
 #[cfg(feature = "pdf")]
-use crate::{PageFormat, PdfAConformance, PdfMetadata, PdfProfile};
+use crate::{PageFormat, PdfAConformance, PdfAttachment, PdfMetadata, PdfProfile};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -235,6 +235,8 @@ pub struct PdfCliOptions {
     pub subject: Option<String>,
     /// Override the PDF keywords.
     pub keywords: Option<String>,
+    /// Attachment paths.
+    pub attachments: Vec<PathBuf>,
 }
 
 /// A fully parsed CLI invocation.
@@ -298,6 +300,13 @@ fn cli_command() -> clap::Command {
                     .value_name("KEYWORDS")
                     .help("Override the PDF keywords (PDF only)."),
             )
+            .arg(
+                Arg::new("attach")
+                    .long("attach")
+                    .value_name("PATH")
+                    .action(ArgAction::Append)
+                    .help("Attach a file (PDF/A-3b or PDF; repeatable)."),
+            )
     })
 }
 
@@ -315,6 +324,10 @@ fn pdf_cli_options(matches: &clap::ArgMatches) -> PdfCliOptions {
         author: generate.get_one::<String>("author").cloned(),
         subject: generate.get_one::<String>("subject").cloned(),
         keywords: generate.get_one::<String>("keywords").cloned(),
+        attachments: generate
+            .get_many::<String>("attach")
+            .map(|values| values.map(PathBuf::from).collect())
+            .unwrap_or_default(),
     }
 }
 
@@ -389,6 +402,34 @@ fn detect_input_format(path: &Path, explicit: &InputFormat) -> Result<&'static s
 
 fn read_text(path: &Path, label: &str) -> Result<String> {
     std::fs::read_to_string(path).map_err(|error| Error::option(format!("Cannot read {label} file {path:?}: {error}")))
+}
+
+fn read_attachment(path: &Path) -> Result<PdfAttachment> {
+    let data = std::fs::read(path).map_err(|error| Error::option(format!("Cannot read attachment {path:?}: {error}")))?;
+    let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("attachment").to_string();
+    Ok(PdfAttachment::new(name, mime_type_for_path(path), data))
+}
+
+fn mime_type_for_path(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "pdf" => "application/pdf",
+        "txt" => "text/plain",
+        "csv" => "text/csv",
+        "json" => "application/json",
+        "xml" => "application/xml",
+        "html" | "htm" => "text/html",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "zip" => "application/zip",
+        _ => "application/octet-stream",
+    }
 }
 
 fn load_payload_reader<R: Read>(reader: R, format: &str, delimiter: char, limits: Option<Limits>) -> Result<Value> {
@@ -521,7 +562,12 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
         return Err(Error::option("--debug-dir only applies to PDF output"));
     }
     if output_format != "pdf"
-        && (pdf.pdf_ua || pdf.pdf_a.is_some() || pdf.author.is_some() || pdf.subject.is_some() || pdf.keywords.is_some())
+        && (pdf.pdf_ua
+            || pdf.pdf_a.is_some()
+            || pdf.author.is_some()
+            || pdf.subject.is_some()
+            || pdf.keywords.is_some()
+            || !pdf.attachments.is_empty())
     {
         return Err(Error::option("--pdf-ua/--author/--subject/--keywords only apply to PDF output"));
     }
@@ -581,6 +627,16 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
             }
             if !overrides.is_empty() {
                 profile = profile.with_metadata(overrides);
+            }
+            if !pdf.attachments.is_empty() {
+                if pdf.pdf_a == Some(PdfAConformance::A2b) {
+                    return Err(Error::option(
+                        "--attach requires PDF/A-3b or no PDF/A profile; PDF/A-2b does not allow embedded files",
+                    ));
+                }
+                for path in &pdf.attachments {
+                    profile = profile.with_attachment(read_attachment(path)?);
+                }
             }
             let bytes = service.generate_pdf_prepared_with_profile(&prepared, &options, &profile)?;
             write_output(&output, &bytes, "pdf")?;
@@ -926,6 +982,10 @@ mod tests {
             "Subject",
             "--keywords",
             "one,two",
+            "--attach",
+            "a.csv",
+            "--attach",
+            "b.pdf",
         ])
         .unwrap();
         assert!(matches!(parsed.cli.command, Command::Generate(_)));
@@ -934,6 +994,47 @@ mod tests {
         assert_eq!(parsed.pdf.author.as_deref(), Some("Author"));
         assert_eq!(parsed.pdf.subject.as_deref(), Some("Subject"));
         assert_eq!(parsed.pdf.keywords.as_deref(), Some("one,two"));
+        assert_eq!(parsed.pdf.attachments, vec![PathBuf::from("a.csv"), PathBuf::from("b.pdf")]);
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn reads_attachments_and_infers_mime() {
+        let directory = tempfile::tempdir().unwrap();
+        let csv = directory.path().join("data.csv");
+        std::fs::write(&csv, b"a,b\n1,2\n").unwrap();
+        let attachment = read_attachment(&csv).unwrap();
+        assert_eq!(attachment.name, "data.csv");
+        assert_eq!(attachment.mime_type, "text/csv");
+        assert_eq!(attachment.data, b"a,b\n1,2\n");
+        assert_eq!(mime_type_for_path(Path::new("unknown.bin")), "application/octet-stream");
+        assert_eq!(mime_type_for_path(Path::new("report.PDF")), "application/pdf");
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn attachments_require_a3b_or_plain_pdf() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(&input, r#"{"meta":{"title":"CLI"},"data":[]}"#).unwrap();
+        let attachment = directory.path().join("a.txt");
+        std::fs::write(&attachment, b"x").unwrap();
+        let output = directory.path().join("report.pdf");
+        let status = run_with_args(&[
+            "isis-report",
+            "generate",
+            input.to_str().unwrap(),
+            "--format",
+            "pdf",
+            "--output",
+            output.to_str().unwrap(),
+            "--pdf-a",
+            "2b",
+            "--attach",
+            attachment.to_str().unwrap(),
+        ]);
+        assert_eq!(status, 2);
+        assert!(!output.exists());
     }
 
     #[cfg(feature = "pdf")]
@@ -948,6 +1049,7 @@ mod tests {
             ("--author", Some("value")),
             ("--subject", Some("value")),
             ("--keywords", Some("value")),
+            ("--attach", Some("value")),
         ] {
             let mut args = vec!["isis-report", "generate", input.to_str().unwrap(), "--format", "csv", flag];
             if let Some(value) = value {

@@ -269,6 +269,111 @@ impl PdfAConformance {
     }
 }
 
+/// How an embedded file relates to the PDF document.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
+pub enum PdfAttachmentRelationship {
+    /// No specific relationship.
+    #[default]
+    Unspecified,
+    /// Source data for the document.
+    Data,
+    /// The document is a source for this file.
+    Source,
+    /// Alternative representation of the document.
+    Alternative,
+    /// Supplemental material.
+    Supplement,
+    /// Encrypted payload.
+    EncryptedPayload,
+    /// Form data.
+    FormData,
+    /// Schema definition.
+    Schema,
+}
+
+impl PdfAttachmentRelationship {
+    fn pdf_name(self) -> &'static str {
+        match self {
+            Self::Unspecified => "Unspecified",
+            Self::Data => "Data",
+            Self::Source => "Source",
+            Self::Alternative => "Alternative",
+            Self::Supplement => "Supplement",
+            Self::EncryptedPayload => "EncryptedPayload",
+            Self::FormData => "FormData",
+            Self::Schema => "Schema",
+        }
+    }
+}
+
+mod base64_bytes {
+    use base64::Engine;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_str(&base64::engine::general_purpose::STANDARD.encode(bytes))
+    }
+
+    pub fn deserialize<'de, D>(deserializer: D) -> Result<Vec<u8>, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let text = String::deserialize(deserializer)?;
+        base64::engine::general_purpose::STANDARD
+            .decode(text)
+            .map_err(serde::de::Error::custom)
+    }
+}
+
+/// An embedded file attached to a PDF.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct PdfAttachment {
+    /// File name shown in PDF readers.
+    pub name: String,
+    /// Optional description.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// MIME type (for example `application/pdf`).
+    pub mime_type: String,
+    /// File contents; serialized as base64.
+    #[serde(with = "base64_bytes")]
+    pub data: Vec<u8>,
+    /// Relationship to the document.
+    #[serde(default)]
+    pub relationship: PdfAttachmentRelationship,
+}
+
+impl PdfAttachment {
+    /// Create an attachment with the default `/Unspecified` relationship.
+    pub fn new(name: impl Into<String>, mime_type: impl Into<String>, data: impl Into<Vec<u8>>) -> Self {
+        Self {
+            name: name.into(),
+            description: None,
+            mime_type: mime_type.into(),
+            data: data.into(),
+            relationship: PdfAttachmentRelationship::Unspecified,
+        }
+    }
+
+    /// Set the attachment description.
+    pub fn with_description(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+
+    /// Set the PDF/A-3 `/AFRelationship`.
+    pub fn with_relationship(mut self, relationship: PdfAttachmentRelationship) -> Self {
+        self.relationship = relationship;
+        self
+    }
+}
+
 /// PDF metadata/accessibility options kept separate from [`PdfOptions`].
 ///
 /// New fields can be added here without changing the exhaustively
@@ -284,6 +389,8 @@ pub struct PdfProfile {
     pub pdf_a: Option<PdfAConformance>,
     /// Optional metadata overrides for the generated PDF.
     pub metadata: Option<PdfMetadata>,
+    /// Files embedded in the PDF.
+    pub attachments: Vec<PdfAttachment>,
 }
 
 impl PdfProfile {
@@ -307,6 +414,18 @@ impl PdfProfile {
     /// Set metadata overrides.
     pub fn with_metadata(mut self, metadata: PdfMetadata) -> Self {
         self.metadata = Some(metadata);
+        self
+    }
+
+    /// Add one embedded file.
+    pub fn with_attachment(mut self, attachment: PdfAttachment) -> Self {
+        self.attachments.push(attachment);
+        self
+    }
+
+    /// Add several embedded files.
+    pub fn with_attachments(mut self, attachments: impl IntoIterator<Item = PdfAttachment>) -> Self {
+        self.attachments.extend(attachments);
         self
     }
 
@@ -1240,6 +1359,18 @@ pub async fn render_html_to_pdf_with_metadata_and_pdf_a(
     pdf_ua: bool,
     pdf_a: Option<PdfAConformance>,
 ) -> Result<Vec<u8>, PdfError> {
+    render_html_to_pdf_with_metadata_and_attachments(html, options, metadata, pdf_ua, pdf_a, &[]).await
+}
+
+/// Render HTML to PDF and apply metadata, PDF/UA, PDF/A and attachments.
+pub async fn render_html_to_pdf_with_metadata_and_attachments(
+    html: &str,
+    options: &PdfOptions,
+    metadata: &PdfMetadata,
+    pdf_ua: bool,
+    pdf_a: Option<PdfAConformance>,
+    attachments: &[PdfAttachment],
+) -> Result<Vec<u8>, PdfError> {
     if pdf_ua && options.backend == PdfBackend::ExternalWeasyPrint {
         return Err(PdfError::Message(
             "PDF/UA requires the Chromium backend; WeasyPrint does not emit tagged PDF".to_string(),
@@ -1250,13 +1381,14 @@ pub async fn render_html_to_pdf_with_metadata_and_pdf_a(
             "PDF/A requires the Chromium backend; WeasyPrint output is not post-processed for PDF/A".to_string(),
         ));
     }
+    validate_attachments(attachments, pdf_a)?;
     let tagged = options.tagged || options.outline || pdf_ua;
     let mut effective = options.clone();
     if pdf_ua {
         effective.tagged = true;
     }
     let pdf = render_html_to_pdf(html, &effective).await?;
-    apply_pdf_metadata(pdf, metadata, pdf_ua, tagged, pdf_a)
+    apply_pdf_metadata(pdf, metadata, pdf_ua, tagged, pdf_a, attachments)
 }
 
 fn pdf_date_now() -> String {
@@ -1291,6 +1423,68 @@ fn pdf_file_id(metadata: &PdfMetadata, date: &str) -> Object {
         Object::String(id.clone(), lopdf::StringFormat::Hexadecimal),
         Object::String(id, lopdf::StringFormat::Hexadecimal),
     ])
+}
+
+fn validate_attachments(attachments: &[PdfAttachment], pdf_a: Option<PdfAConformance>) -> Result<(), PdfError> {
+    if attachments.is_empty() {
+        return Ok(());
+    }
+    if pdf_a == Some(PdfAConformance::A2b) {
+        return Err(PdfError::Message(
+            "PDF/A-2b does not allow embedded files; use PDF/A-3b or no PDF/A profile".to_string(),
+        ));
+    }
+    let mut names = std::collections::HashSet::new();
+    for attachment in attachments {
+        let name = attachment.name.trim();
+        if name.is_empty() {
+            return Err(PdfError::Message("attachment name cannot be empty".to_string()));
+        }
+        if attachment.name.contains('\0') {
+            return Err(PdfError::Message("attachment name cannot contain NUL".to_string()));
+        }
+        if attachment.mime_type.trim().is_empty() {
+            return Err(PdfError::Message(format!("attachment {name:?} has an empty MIME type")));
+        }
+        if !names.insert(name) {
+            return Err(PdfError::Message(format!("duplicate attachment name {name:?}")));
+        }
+    }
+    Ok(())
+}
+
+fn build_attachment_objects(document: &mut Document, attachments: &[PdfAttachment]) -> (Vec<Object>, Vec<Object>) {
+    let mut names = Vec::new();
+    let mut associated = Vec::new();
+    for attachment in attachments {
+        let file_id = document.add_object(Stream::new(
+            dictionary! {
+                "Type" => "EmbeddedFile",
+                "Subtype" => Object::Name(attachment.mime_type.as_bytes().to_vec()),
+                "Params" => Object::Dictionary(dictionary! {
+                    "Size" => attachment.data.len() as i64,
+                }),
+            },
+            attachment.data.clone(),
+        ));
+        let mut filespec = dictionary! {
+            "Type" => "Filespec",
+            "F" => Object::string_literal(attachment.name.clone()),
+            "UF" => Object::string_literal(attachment.name.clone()),
+            "AFRelationship" => Object::Name(attachment.relationship.pdf_name().as_bytes().to_vec()),
+            "EF" => Object::Dictionary(dictionary! {
+                "F" => Object::Reference(file_id),
+            }),
+        };
+        if let Some(description) = &attachment.description {
+            filespec.set("Desc", Object::string_literal(description.clone()));
+        }
+        let filespec_id = document.add_object(filespec);
+        names.push(Object::string_literal(attachment.name.clone()));
+        names.push(Object::Reference(filespec_id));
+        associated.push(Object::Reference(filespec_id));
+    }
+    (names, associated)
 }
 
 fn xmp_metadata(metadata: &PdfMetadata, pdf_ua: bool, pdf_a: Option<PdfAConformance>) -> String {
@@ -1371,8 +1565,9 @@ fn apply_pdf_metadata(
     pdf_ua: bool,
     tagged: bool,
     pdf_a: Option<PdfAConformance>,
+    attachments: &[PdfAttachment],
 ) -> Result<Vec<u8>, PdfError> {
-    if metadata.is_empty() && !pdf_ua && !tagged && pdf_a.is_none() {
+    if metadata.is_empty() && !pdf_ua && !tagged && pdf_a.is_none() && attachments.is_empty() {
         return Ok(pdf);
     }
     let mut document = Document::load_mem(&pdf).map_err(|error| PdfError::Message(format!("Cannot parse the generated PDF: {error}")))?;
@@ -1383,6 +1578,8 @@ fn apply_pdf_metadata(
         .catalog()
         .map_err(|error| PdfError::Message(format!("Cannot read the generated PDF catalog: {error}")))?
         .clone();
+    let (attachment_names, attachment_associated) = build_attachment_objects(&mut document, attachments);
+    let mut names = existing_dictionary(&document, &current_catalog, b"Names");
     let mut mark_info = existing_dictionary(&document, &current_catalog, b"MarkInfo");
     let mut viewer_preferences = existing_dictionary(&document, &current_catalog, b"ViewerPreferences");
 
@@ -1451,6 +1648,14 @@ fn apply_pdf_metadata(
     catalog.set("ViewerPreferences", Object::Dictionary(viewer_preferences));
     if let Some(intent_id) = output_intent_id {
         catalog.set("OutputIntents", Object::Array(vec![Object::Reference(intent_id)]));
+    }
+    if !attachment_names.is_empty() {
+        names.set(
+            "EmbeddedFiles",
+            Object::Dictionary(dictionary! { "Names" => Object::Array(attachment_names) }),
+        );
+        catalog.set("Names", Object::Dictionary(names));
+        catalog.set("AF", Object::Array(attachment_associated));
     }
     catalog.set("Metadata", Object::Reference(xmp_id));
 
@@ -2008,6 +2213,7 @@ mod tests {
         let profile = PdfProfile {
             pdf_ua: true,
             pdf_a: None,
+            attachments: Vec::new(),
             metadata: Some(PdfMetadata {
                 title: Some("Override".to_string()),
                 creator: Some("Custom".to_string()),
@@ -2198,7 +2404,7 @@ mod tests {
             .with_keywords("finance, q4")
             .with_creator("isis-report-cli")
             .with_language("pt-BR");
-        let output = apply_pdf_metadata(minimal_pdf(), &metadata, true, true, None).unwrap();
+        let output = apply_pdf_metadata(minimal_pdf(), &metadata, true, true, None, &[]).unwrap();
         let document = Document::load_mem(&output).unwrap();
         let catalog = document.catalog().unwrap();
         assert_eq!(catalog.get(b"Lang").unwrap().as_str().unwrap(), b"pt-BR");
@@ -2250,17 +2456,17 @@ mod tests {
     #[test]
     fn pdf_ua_marker_and_marked_flag_are_optional() {
         let metadata = PdfMetadata::new().with_title("T");
-        let output = apply_pdf_metadata(minimal_pdf(), &metadata, false, false, None).unwrap();
+        let output = apply_pdf_metadata(minimal_pdf(), &metadata, false, false, None, &[]).unwrap();
         let document = Document::load_mem(&output).unwrap();
         let catalog = document.catalog().unwrap();
         assert!(!catalog.has(b"MarkInfo"));
         assert!(!xmp_stream(&document).contains("pdfuaid:part"));
 
         let source = minimal_pdf();
-        let output = apply_pdf_metadata(source.clone(), &PdfMetadata::default(), false, false, None).unwrap();
+        let output = apply_pdf_metadata(source.clone(), &PdfMetadata::default(), false, false, None, &[]).unwrap();
         assert_eq!(output, source);
 
-        let output = apply_pdf_metadata(source, &PdfMetadata::default(), true, true, None).unwrap();
+        let output = apply_pdf_metadata(source, &PdfMetadata::default(), true, true, None, &[]).unwrap();
         let document = Document::load_mem(&output).unwrap();
         let info_reference = document.trailer.get(b"Info").unwrap().as_reference().unwrap();
         let info = document.get_object(info_reference).unwrap().as_dict().unwrap();
@@ -2274,11 +2480,100 @@ mod tests {
     }
 
     #[test]
+    fn attachment_model_and_serde() {
+        let attachment = PdfAttachment::new("data.csv", "text/csv", b"a,b\n1,2\n".to_vec())
+            .with_description("Source data")
+            .with_relationship(PdfAttachmentRelationship::Data);
+        let json = serde_json::to_string(&attachment).unwrap();
+        assert!(json.contains("\"data\":\""));
+        let parsed: PdfAttachment = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, attachment);
+        let profile: PdfProfile = serde_json::from_str(&format!(r#"{{"attachments":[{json}]}}"#)).unwrap();
+        assert_eq!(profile.attachments, vec![attachment]);
+    }
+
+    #[test]
+    fn attachment_structure_for_pdfa3_and_plain_pdf() {
+        let attachment = PdfAttachment::new("data.csv", "text/csv", b"a,b\n1,2\n".to_vec())
+            .with_description("Source data")
+            .with_relationship(PdfAttachmentRelationship::Data);
+        for pdf_a in [None, Some(PdfAConformance::A3b)] {
+            let output = apply_pdf_metadata(
+                minimal_pdf(),
+                &PdfMetadata::new().with_title("T"),
+                false,
+                false,
+                pdf_a,
+                std::slice::from_ref(&attachment),
+            )
+            .unwrap();
+            let document = Document::load_mem(&output).unwrap();
+            let catalog = document.catalog().unwrap();
+            let names = catalog.get(b"Names").unwrap().as_dict().unwrap();
+            let embedded = names.get(b"EmbeddedFiles").unwrap().as_dict().unwrap();
+            let entries = embedded.get(b"Names").unwrap().as_array().unwrap();
+            assert_eq!(entries.len(), 2);
+            assert_eq!(String::from_utf8_lossy(entries[0].as_str().unwrap()), "data.csv");
+            let filespec_id = entries[1].as_reference().unwrap();
+            let filespec = document.get_object(filespec_id).unwrap().as_dict().unwrap();
+            assert_eq!(String::from_utf8_lossy(filespec.get(b"F").unwrap().as_str().unwrap()), "data.csv");
+            assert_eq!(String::from_utf8_lossy(filespec.get(b"UF").unwrap().as_str().unwrap()), "data.csv");
+            assert_eq!(filespec.get(b"AFRelationship").unwrap().as_name().unwrap(), b"Data");
+            assert_eq!(
+                String::from_utf8_lossy(filespec.get(b"Desc").unwrap().as_str().unwrap()),
+                "Source data"
+            );
+            let ef = filespec.get(b"EF").unwrap().as_dict().unwrap();
+            let stream_id = ef.get(b"F").unwrap().as_reference().unwrap();
+            let stream = document.get_object(stream_id).unwrap().as_stream().unwrap();
+            assert_eq!(stream.content, b"a,b\n1,2\n");
+            assert_eq!(stream.dict.get(b"Type").unwrap().as_name().unwrap(), b"EmbeddedFile");
+            assert_eq!(stream.dict.get(b"Subtype").unwrap().as_name().unwrap(), b"text/csv");
+            let associated = catalog.get(b"AF").unwrap().as_array().unwrap();
+            assert_eq!(associated, &vec![Object::Reference(filespec_id)]);
+            let xmp = xmp_stream(&document);
+            if pdf_a.is_some() {
+                assert!(xmp.contains("<pdfaid:part>3</pdfaid:part>"));
+            } else {
+                assert!(!xmp.contains("pdfaid:part"));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn pdfa2_rejects_attachments() {
+        let attachment = PdfAttachment::new("a.txt", "text/plain", b"x".to_vec());
+        let error = render_html_to_pdf_with_metadata_and_attachments(
+            "<html></html>",
+            &PdfOptions::default(),
+            &PdfMetadata::new().with_title("T"),
+            false,
+            Some(PdfAConformance::A2b),
+            &[attachment],
+        )
+        .await
+        .unwrap_err();
+        assert!(error.to_string().contains("PDF/A-2b"), "{error}");
+    }
+
+    #[test]
+    fn attachment_validation_rejects_bad_names() {
+        assert!(validate_attachments(&[], Some(PdfAConformance::A2b)).is_ok());
+        let empty = PdfAttachment::new(" ", "text/plain", Vec::new());
+        assert!(validate_attachments(&[empty], Some(PdfAConformance::A3b)).is_err());
+        let first = PdfAttachment::new("same.txt", "text/plain", Vec::new());
+        let second = PdfAttachment::new("same.txt", "text/plain", Vec::new());
+        assert!(validate_attachments(&[first, second], Some(PdfAConformance::A3b)).is_err());
+        let missing_mime = PdfAttachment::new("a.txt", "", Vec::new());
+        assert!(validate_attachments(&[missing_mime], None).is_err());
+    }
+
+    #[test]
     fn pdfa_profile_writes_output_intent_and_xmp() {
         let metadata = PdfMetadata::new().with_title("Archive").with_language("en-US");
         for (level, part) in [(PdfAConformance::A2b, "2"), (PdfAConformance::A3b, "3")] {
             assert_eq!(level.part().to_string(), part);
-            let output = apply_pdf_metadata(minimal_pdf(), &metadata, false, false, Some(level)).unwrap();
+            let output = apply_pdf_metadata(minimal_pdf(), &metadata, false, false, Some(level), &[]).unwrap();
             let document = Document::load_mem(&output).unwrap();
             assert_eq!(document.version, "1.7");
             let catalog = document.catalog().unwrap();
@@ -2300,7 +2595,7 @@ mod tests {
             assert!(!xmp.contains("pdfuaid:part"));
         }
 
-        let output = apply_pdf_metadata(minimal_pdf(), &metadata, true, true, Some(PdfAConformance::A2b)).unwrap();
+        let output = apply_pdf_metadata(minimal_pdf(), &metadata, true, true, Some(PdfAConformance::A2b), &[]).unwrap();
         let document = Document::load_mem(&output).unwrap();
         let xmp = xmp_stream(&document);
         assert!(xmp.contains("<pdfaid:part>2</pdfaid:part>"));
@@ -2355,7 +2650,7 @@ mod tests {
         let mut source = Vec::new();
         document.save_to(&mut source).unwrap();
 
-        let output = apply_pdf_metadata(source, &PdfMetadata::new().with_title("T"), true, true, None).unwrap();
+        let output = apply_pdf_metadata(source, &PdfMetadata::new().with_title("T"), true, true, None, &[]).unwrap();
         let document = Document::load_mem(&output).unwrap();
         let catalog = document.catalog().unwrap();
         let mark_info = catalog.get(b"MarkInfo").unwrap().as_dict().unwrap();
@@ -2419,12 +2714,18 @@ mod tests {
 <tbody><tr><td>Pen</td><td>10</td></tr></tbody></table>
 </body></html>"#;
         for (level, flavour) in [(PdfAConformance::A2b, "2b"), (PdfAConformance::A3b, "3b")] {
-            let pdf = futures::executor::block_on(render_html_to_pdf_with_metadata_and_pdf_a(
+            let attachments = if level == PdfAConformance::A3b {
+                vec![PdfAttachment::new("data.csv", "text/csv", b"a,b\n1,2\n".to_vec())]
+            } else {
+                Vec::new()
+            };
+            let pdf = futures::executor::block_on(render_html_to_pdf_with_metadata_and_attachments(
                 html,
                 &PdfOptions::default(),
                 &metadata,
                 false,
                 Some(level),
+                &attachments,
             ))
             .unwrap();
             let directory = tempfile::tempdir().unwrap();
