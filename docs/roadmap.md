@@ -32,8 +32,9 @@ Updated after the `0.4.0` release.
 
 ## Next
 
+- [0.5.0 plan: PDF/A-2b/3b](roadmap-0.5.0.md) - archival output intent, XMP
+  `pdfaid`, CLI and optional veraPDF validation.
 - Keep `pdf_backend` and `signing` above 90% while the APIs evolve.
-- Define the next release scope after `0.4.0` feedback.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
 - Keep the [release checklist](release.md) current after each release.
 
@@ -65,6 +66,7 @@ Updated after the `0.4.0` release.
 - [0.2.2 docs.rs fix (shipped)](roadmap-0.2.2.md)
 - [0.3.0 plan: incremental I/O and scale (shipped)](roadmap-0.3.0.md)
 - [0.4.0 plan: corporate PDF (shipped)](roadmap-0.4.0.md)
+- [0.5.0 plan: PDF/A-2b/3b](roadmap-0.5.0.md)
 - [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)
