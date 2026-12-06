@@ -10,7 +10,7 @@ metadata, tagging, font audit and CLI work shipped in `0.4.0`.
 - [x] M1 profile model, ICC output intent and PDF/A XMP.
 - [x] M2 structural validation and optional veraPDF coverage.
 - [x] M3 CLI, docs and e2e tests.
-- [ ] M4 release `0.5.0`.
+- [x] M4 release: `0.5.0` published with the SBOM.
 
 ## Decisions
 
@@ -107,7 +107,7 @@ without changing `PdfOptions`.
 - [x] CLI `--pdf-a` is covered by an e2e test.
 - [x] Coverage stays above 90%, docs have zero warnings and semver checks pass
   (92.31% line coverage).
-- [ ] `0.5.0` is published via Trusted Publishing with the SBOM.
+- [x] `0.5.0` is published via Trusted Publishing with the SBOM.
 
 ## Risks
 
