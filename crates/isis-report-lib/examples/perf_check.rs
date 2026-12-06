@@ -160,6 +160,8 @@ fn main() {
         let _ = no_pdf;
         println!("generate_pdf     skipped (feature `pdf` disabled)");
     }
+    #[cfg(feature = "pdf")]
+    isis_report_lib::shutdown_pdf_pool();
 
     if !ok {
         eprintln!("performance budget exceeded");
