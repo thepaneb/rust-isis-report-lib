@@ -7,9 +7,9 @@ metadata, tagging, font audit and CLI work shipped in `0.4.0`.
 
 ## Status
 
-- [ ] M1 profile model, ICC output intent and PDF/A XMP.
-- [ ] M2 structural validation and optional veraPDF coverage.
-- [ ] M3 CLI, docs and e2e tests.
+- [x] M1 profile model, ICC output intent and PDF/A XMP.
+- [x] M2 structural validation and optional veraPDF coverage.
+- [x] M3 CLI, docs and e2e tests.
 - [ ] M4 release `0.5.0`.
 
 ## Decisions
@@ -81,6 +81,7 @@ without changing `PdfOptions`.
 - Add ignored veraPDF tests for `--flavour 2b` and `--flavour 3b`; print
   instructions when `VERAPDF` is unavailable.
 - Exercise PDF/A and PDF/UA together and verify both XMP markers.
+- Validated with veraPDF 1.30.4 (Docker) for PDF/A-2b and PDF/A-3b.
 
 ### M3: CLI and docs
 
@@ -97,12 +98,13 @@ without changing `PdfOptions`.
 
 ## Acceptance criteria
 
-- [ ] `PdfProfile::with_pdf_a(A2b/A3b)` produces a PDF/A-2b/3b marker and an
+- [x] `PdfProfile::with_pdf_a(A2b/A3b)` produces a PDF/A-2b/3b marker and an
   sRGB output intent.
-- [ ] Info and XMP metadata stay consistent; all fonts remain embedded.
-- [ ] PDF/A and PDF/UA can be enabled together without conflicting XMP.
-- [ ] veraPDF validation is documented and passes when the tool is available.
-- [ ] CLI `--pdf-a` is covered by an e2e test.
+- [x] Info and XMP metadata stay consistent; all fonts remain embedded.
+- [x] PDF/A and PDF/UA can be enabled together without conflicting XMP.
+- [x] veraPDF validation is documented and passes when the tool is available
+  (validated with veraPDF 1.30.4).
+- [x] CLI `--pdf-a` is covered by an e2e test.
 - [ ] Coverage stays above 90%, docs have zero warnings and semver checks pass.
 - [ ] `0.5.0` is published via Trusted Publishing with the SBOM.
 

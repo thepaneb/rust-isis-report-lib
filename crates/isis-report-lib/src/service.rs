@@ -579,6 +579,7 @@ impl ReportService {
         let html = self.render_prepared_html_with_accessibility(prepared, profile.pdf_ua)?;
         let metadata = profile.resolved_metadata(&prepared.meta);
         let pdf_ua = profile.pdf_ua;
+        let pdf_a = profile.pdf_a;
         let options = options.clone();
         let outcome = std::thread::spawn(move || -> std::result::Result<Vec<u8>, String> {
             let runtime = tokio::runtime::Builder::new_current_thread()
@@ -586,8 +587,8 @@ impl ReportService {
                 .build()
                 .map_err(|error| format!("Cannot start the PDF runtime: {error}"))?;
             runtime
-                .block_on(crate::pdf_backend::render_html_to_pdf_with_metadata(
-                    &html, &options, &metadata, pdf_ua,
+                .block_on(crate::pdf_backend::render_html_to_pdf_with_metadata_and_pdf_a(
+                    &html, &options, &metadata, pdf_ua, pdf_a,
                 ))
                 .map_err(|error| error.to_string())
         })
@@ -629,7 +630,7 @@ impl ReportService {
     ) -> Result<Vec<u8>> {
         let html = self.render_prepared_html_with_accessibility(prepared, profile.pdf_ua)?;
         let metadata = profile.resolved_metadata(&prepared.meta);
-        crate::pdf_backend::render_html_to_pdf_with_metadata(&html, options, &metadata, profile.pdf_ua)
+        crate::pdf_backend::render_html_to_pdf_with_metadata_and_pdf_a(&html, options, &metadata, profile.pdf_ua, profile.pdf_a)
             .await
             .map_err(|error| Error::pdf(error.to_string()))
     }

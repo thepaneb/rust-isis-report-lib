@@ -30,6 +30,7 @@ use chromiumoxide::Page;
 use futures::StreamExt;
 use lopdf::{dictionary, Document, Object, Stream};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tokio::sync::{mpsc, oneshot};
 
 /// PDF page format.
@@ -241,6 +242,33 @@ impl PdfMetadata {
     }
 }
 
+/// PDF/A conformance target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum PdfAConformance {
+    /// PDF/A-2b (ISO 19005-2, basic conformance).
+    #[serde(rename = "2b")]
+    A2b,
+    /// PDF/A-3b (ISO 19005-3, basic conformance; embedded files allowed).
+    #[serde(rename = "3b")]
+    A3b,
+}
+
+impl PdfAConformance {
+    /// PDF/A part number (`2` or `3`).
+    pub fn part(self) -> u8 {
+        match self {
+            Self::A2b => 2,
+            Self::A3b => 3,
+        }
+    }
+
+    /// PDF/A conformance letter.
+    pub fn conformance(self) -> &'static str {
+        "B"
+    }
+}
+
 /// PDF metadata/accessibility options kept separate from [`PdfOptions`].
 ///
 /// New fields can be added here without changing the exhaustively
@@ -252,6 +280,8 @@ impl PdfMetadata {
 pub struct PdfProfile {
     /// Enable PDF/UA metadata and tagged output.
     pub pdf_ua: bool,
+    /// Optional PDF/A conformance target.
+    pub pdf_a: Option<PdfAConformance>,
     /// Optional metadata overrides for the generated PDF.
     pub metadata: Option<PdfMetadata>,
 }
@@ -265,6 +295,12 @@ impl PdfProfile {
     /// Enable PDF/UA metadata and tagged output.
     pub fn with_pdf_ua(mut self, pdf_ua: bool) -> Self {
         self.pdf_ua = pdf_ua;
+        self
+    }
+
+    /// Set the PDF/A conformance target.
+    pub fn with_pdf_a(mut self, pdf_a: PdfAConformance) -> Self {
+        self.pdf_a = Some(pdf_a);
         self
     }
 
@@ -600,6 +636,8 @@ impl PdfOptions {
 }
 
 const DEBUG_MAX_BYTES: u64 = 50 * 1024 * 1024;
+/// Unmodified ICC sRGB profile used for PDF/A output intents.
+const SRGB_ICC: &[u8] = include_bytes!("../assets/sRGB2014.icc");
 
 #[cfg(feature = "weasyprint-cli")]
 struct TempWorkspace(PathBuf);
@@ -1190,9 +1228,26 @@ pub async fn render_html_to_pdf_with_metadata(
     metadata: &PdfMetadata,
     pdf_ua: bool,
 ) -> Result<Vec<u8>, PdfError> {
+    render_html_to_pdf_with_metadata_and_pdf_a(html, options, metadata, pdf_ua, None).await
+}
+
+/// Render HTML to PDF and apply document metadata, PDF/UA and PDF/A
+/// post-processing.
+pub async fn render_html_to_pdf_with_metadata_and_pdf_a(
+    html: &str,
+    options: &PdfOptions,
+    metadata: &PdfMetadata,
+    pdf_ua: bool,
+    pdf_a: Option<PdfAConformance>,
+) -> Result<Vec<u8>, PdfError> {
     if pdf_ua && options.backend == PdfBackend::ExternalWeasyPrint {
         return Err(PdfError::Message(
             "PDF/UA requires the Chromium backend; WeasyPrint does not emit tagged PDF".to_string(),
+        ));
+    }
+    if pdf_a.is_some() && options.backend == PdfBackend::ExternalWeasyPrint {
+        return Err(PdfError::Message(
+            "PDF/A requires the Chromium backend; WeasyPrint output is not post-processed for PDF/A".to_string(),
         ));
     }
     let tagged = options.tagged || options.outline || pdf_ua;
@@ -1201,11 +1256,15 @@ pub async fn render_html_to_pdf_with_metadata(
         effective.tagged = true;
     }
     let pdf = render_html_to_pdf(html, &effective).await?;
-    apply_pdf_metadata(pdf, metadata, pdf_ua, tagged)
+    apply_pdf_metadata(pdf, metadata, pdf_ua, tagged, pdf_a)
 }
 
 fn pdf_date_now() -> String {
     chrono::Utc::now().format("D:%Y%m%d%H%M%SZ").to_string()
+}
+
+fn xmp_date_now() -> String {
+    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
 fn xml_escape(value: &str) -> String {
@@ -1221,8 +1280,21 @@ fn document_title(metadata: &PdfMetadata) -> &str {
     metadata.title.as_deref().unwrap_or("Isis Report")
 }
 
-fn xmp_metadata(metadata: &PdfMetadata, pdf_ua: bool) -> String {
-    let now = pdf_date_now();
+fn pdf_file_id(metadata: &PdfMetadata, date: &str) -> Object {
+    let mut hasher = Sha256::new();
+    hasher.update(document_title(metadata).as_bytes());
+    hasher.update(date.as_bytes());
+    hasher.update(metadata.language.as_deref().unwrap_or_default().as_bytes());
+    let digest = hasher.finalize();
+    let id = digest[..16].to_vec();
+    Object::Array(vec![
+        Object::String(id.clone(), lopdf::StringFormat::Hexadecimal),
+        Object::String(id, lopdf::StringFormat::Hexadecimal),
+    ])
+}
+
+fn xmp_metadata(metadata: &PdfMetadata, pdf_ua: bool, pdf_a: Option<PdfAConformance>) -> String {
+    let now = xmp_date_now();
     let mut description = String::new();
     description.push_str(&format!(
         "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">{}</rdf:li></rdf:Alt></dc:title>",
@@ -1260,13 +1332,21 @@ fn xmp_metadata(metadata: &PdfMetadata, pdf_ua: bool) -> String {
     if pdf_ua {
         description.push_str("<pdfuaid:part>1</pdfuaid:part>");
     }
+    if let Some(pdf_a) = pdf_a {
+        description.push_str(&format!(
+            "<pdfaid:part>{}</pdfaid:part><pdfaid:conformance>{}</pdfaid:conformance>",
+            pdf_a.part(),
+            pdf_a.conformance()
+        ));
+    }
     format!(
         "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n\
          <x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n\
          <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n\
          <rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" \
          xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" \
-         xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\">{description}</rdf:Description>\n\
+         xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\" \
+         xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\">{description}</rdf:Description>\n\
          </rdf:RDF>\n\
          </x:xmpmeta>\n\
          <?xpacket end=\"w\"?>"
@@ -1285,11 +1365,20 @@ fn existing_dictionary(document: &Document, catalog: &lopdf::Dictionary, key: &[
         .unwrap_or_default()
 }
 
-fn apply_pdf_metadata(pdf: Vec<u8>, metadata: &PdfMetadata, pdf_ua: bool, tagged: bool) -> Result<Vec<u8>, PdfError> {
-    if metadata.is_empty() && !pdf_ua && !tagged {
+fn apply_pdf_metadata(
+    pdf: Vec<u8>,
+    metadata: &PdfMetadata,
+    pdf_ua: bool,
+    tagged: bool,
+    pdf_a: Option<PdfAConformance>,
+) -> Result<Vec<u8>, PdfError> {
+    if metadata.is_empty() && !pdf_ua && !tagged && pdf_a.is_none() {
         return Ok(pdf);
     }
     let mut document = Document::load_mem(&pdf).map_err(|error| PdfError::Message(format!("Cannot parse the generated PDF: {error}")))?;
+    if pdf_a.is_some() {
+        document.version = "1.7".to_string();
+    }
     let current_catalog = document
         .catalog()
         .map_err(|error| PdfError::Message(format!("Cannot read the generated PDF catalog: {error}")))?
@@ -1320,12 +1409,32 @@ fn apply_pdf_metadata(pdf: Vec<u8>, metadata: &PdfMetadata, pdf_ua: bool, tagged
     info.set("ModDate", Object::string_literal(now.clone()));
     let info_id = document.add_object(info);
 
+    let output_intent_id = if pdf_a.is_some() {
+        let icc_id = document.add_object(Stream::new(
+            dictionary! {
+                "N" => 3,
+                "Alternate" => "DeviceRGB",
+            },
+            SRGB_ICC.to_vec(),
+        ));
+        Some(document.add_object(dictionary! {
+            "Type" => "OutputIntent",
+            "S" => "GTS_PDFA1",
+            "OutputCondition" => Object::string_literal("sRGB IEC61966-2.1"),
+            "OutputConditionIdentifier" => Object::string_literal("sRGB IEC61966-2.1"),
+            "Info" => Object::string_literal("sRGB IEC61966-2.1"),
+            "DestOutputProfile" => Object::Reference(icc_id),
+        }))
+    } else {
+        None
+    };
+
     let xmp_id = document.add_object(Stream::new(
         dictionary! {
             "Type" => "Metadata",
             "Subtype" => "XML",
         },
-        xmp_metadata(metadata, pdf_ua).into_bytes(),
+        xmp_metadata(metadata, pdf_ua, pdf_a).into_bytes(),
     ));
 
     let catalog = document
@@ -1340,9 +1449,15 @@ fn apply_pdf_metadata(pdf: Vec<u8>, metadata: &PdfMetadata, pdf_ua: bool, tagged
     }
     viewer_preferences.set("DisplayDocTitle", true);
     catalog.set("ViewerPreferences", Object::Dictionary(viewer_preferences));
+    if let Some(intent_id) = output_intent_id {
+        catalog.set("OutputIntents", Object::Array(vec![Object::Reference(intent_id)]));
+    }
     catalog.set("Metadata", Object::Reference(xmp_id));
 
     document.trailer.set("Info", Object::Reference(info_id));
+    if pdf_a.is_some() {
+        document.trailer.set("ID", pdf_file_id(metadata, &now));
+    }
     let mut output = Vec::with_capacity(pdf.len() + 1024);
     document
         .save_to(&mut output)
@@ -1892,6 +2007,7 @@ mod tests {
 
         let profile = PdfProfile {
             pdf_ua: true,
+            pdf_a: None,
             metadata: Some(PdfMetadata {
                 title: Some("Override".to_string()),
                 creator: Some("Custom".to_string()),
@@ -1969,6 +2085,23 @@ mod tests {
             "Subtype" => "Type1",
             "BaseFont" => "Helvetica",
         });
+        let type1_file = document.add_object(Stream::new(dictionary! {}, vec![2u8; 8]));
+        let type1_descriptor = document.add_object(dictionary! {
+            "Type" => "FontDescriptor",
+            "FontName" => "Type1Embedded",
+            "FontFile" => Object::Reference(type1_file),
+        });
+        document.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "Type1Embedded",
+            "FontDescriptor" => Object::Reference(type1_descriptor),
+        });
+        document.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type3",
+            "BaseFont" => "Type3Embedded",
+        });
 
         let cid_file = document.add_object(Stream::new(dictionary! {}, vec![1u8; 8]));
         let cid_descriptor = document.add_object(dictionary! {
@@ -2002,10 +2135,16 @@ mod tests {
     #[test]
     fn audits_embedded_fonts_and_missing_files() {
         let audit = audit_pdf_fonts(&pdf_with_fonts()).unwrap();
-        assert_eq!(audit.fonts.len(), 3);
+        assert_eq!(audit.fonts.len(), 5);
         let embedded = audit.fonts.iter().find(|font| font.name == "Embedded").unwrap();
         assert!(embedded.embedded);
         assert_eq!(embedded.font_file.as_deref(), Some("FontFile2"));
+        let type1 = audit.fonts.iter().find(|font| font.name == "Type1Embedded").unwrap();
+        assert!(type1.embedded);
+        assert_eq!(type1.font_file.as_deref(), Some("FontFile"));
+        let type3 = audit.fonts.iter().find(|font| font.name == "Type3Embedded").unwrap();
+        assert!(type3.embedded);
+        assert_eq!(type3.font_file, None);
         let standard = audit.fonts.iter().find(|font| font.name == "Helvetica").unwrap();
         assert!(!standard.embedded);
         assert_eq!(standard.font_file, None);
@@ -2041,7 +2180,13 @@ mod tests {
         assert_eq!(parsed, metadata);
         let profile: PdfProfile = serde_json::from_str(r#"{"pdf_ua":true}"#).unwrap();
         assert!(profile.pdf_ua);
+        assert!(profile.pdf_a.is_none());
         assert!(profile.metadata.is_none());
+        assert_eq!(serde_json::to_string(&PdfAConformance::A2b).unwrap(), "\"2b\"");
+        assert_eq!(serde_json::to_string(&PdfAConformance::A3b).unwrap(), "\"3b\"");
+        let profile: PdfProfile = serde_json::from_str(r#"{"pdf_a":"3b"}"#).unwrap();
+        assert_eq!(profile.pdf_a, Some(PdfAConformance::A3b));
+        assert_eq!(PdfAConformance::A3b.conformance(), "B");
     }
 
     #[test]
@@ -2053,7 +2198,7 @@ mod tests {
             .with_keywords("finance, q4")
             .with_creator("isis-report-cli")
             .with_language("pt-BR");
-        let output = apply_pdf_metadata(minimal_pdf(), &metadata, true, true).unwrap();
+        let output = apply_pdf_metadata(minimal_pdf(), &metadata, true, true, None).unwrap();
         let document = Document::load_mem(&output).unwrap();
         let catalog = document.catalog().unwrap();
         assert_eq!(catalog.get(b"Lang").unwrap().as_str().unwrap(), b"pt-BR");
@@ -2105,17 +2250,17 @@ mod tests {
     #[test]
     fn pdf_ua_marker_and_marked_flag_are_optional() {
         let metadata = PdfMetadata::new().with_title("T");
-        let output = apply_pdf_metadata(minimal_pdf(), &metadata, false, false).unwrap();
+        let output = apply_pdf_metadata(minimal_pdf(), &metadata, false, false, None).unwrap();
         let document = Document::load_mem(&output).unwrap();
         let catalog = document.catalog().unwrap();
         assert!(!catalog.has(b"MarkInfo"));
         assert!(!xmp_stream(&document).contains("pdfuaid:part"));
 
         let source = minimal_pdf();
-        let output = apply_pdf_metadata(source.clone(), &PdfMetadata::default(), false, false).unwrap();
+        let output = apply_pdf_metadata(source.clone(), &PdfMetadata::default(), false, false, None).unwrap();
         assert_eq!(output, source);
 
-        let output = apply_pdf_metadata(source, &PdfMetadata::default(), true, true).unwrap();
+        let output = apply_pdf_metadata(source, &PdfMetadata::default(), true, true, None).unwrap();
         let document = Document::load_mem(&output).unwrap();
         let info_reference = document.trailer.get(b"Info").unwrap().as_reference().unwrap();
         let info = document.get_object(info_reference).unwrap().as_dict().unwrap();
@@ -2128,6 +2273,40 @@ mod tests {
         );
     }
 
+    #[test]
+    fn pdfa_profile_writes_output_intent_and_xmp() {
+        let metadata = PdfMetadata::new().with_title("Archive").with_language("en-US");
+        for (level, part) in [(PdfAConformance::A2b, "2"), (PdfAConformance::A3b, "3")] {
+            assert_eq!(level.part().to_string(), part);
+            let output = apply_pdf_metadata(minimal_pdf(), &metadata, false, false, Some(level)).unwrap();
+            let document = Document::load_mem(&output).unwrap();
+            assert_eq!(document.version, "1.7");
+            let catalog = document.catalog().unwrap();
+            assert!(!catalog.has(b"MarkInfo"));
+            let intents = catalog.get(b"OutputIntents").unwrap().as_array().unwrap();
+            assert_eq!(intents.len(), 1);
+            let intent = match &intents[0] {
+                Object::Reference(id) => document.get_object(*id).unwrap().as_dict().unwrap(),
+                object => object.as_dict().unwrap(),
+            };
+            assert_eq!(intent.get(b"S").unwrap().as_name().unwrap(), b"GTS_PDFA1");
+            let profile_id = intent.get(b"DestOutputProfile").unwrap().as_reference().unwrap();
+            let profile = document.get_object(profile_id).unwrap().as_stream().unwrap();
+            assert_eq!(profile.dict.get(b"N").unwrap().as_i64().unwrap(), 3);
+            assert_eq!(profile.content.len(), SRGB_ICC.len());
+            let xmp = xmp_stream(&document);
+            assert!(xmp.contains(&format!("<pdfaid:part>{part}</pdfaid:part>")));
+            assert!(xmp.contains("<pdfaid:conformance>B</pdfaid:conformance>"));
+            assert!(!xmp.contains("pdfuaid:part"));
+        }
+
+        let output = apply_pdf_metadata(minimal_pdf(), &metadata, true, true, Some(PdfAConformance::A2b)).unwrap();
+        let document = Document::load_mem(&output).unwrap();
+        let xmp = xmp_stream(&document);
+        assert!(xmp.contains("<pdfaid:part>2</pdfaid:part>"));
+        assert!(xmp.contains("<pdfuaid:part>1</pdfuaid:part>"));
+    }
+
     #[tokio::test]
     async fn pdf_ua_rejects_the_weasyprint_backend() {
         let options = PdfOptions {
@@ -2137,6 +2316,24 @@ mod tests {
         let error = render_html_to_pdf_with_metadata("<html></html>", &options, &PdfMetadata::new().with_title("T"), true)
             .await
             .unwrap_err();
+        assert!(error.to_string().contains("Chromium"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn pdfa_rejects_the_weasyprint_backend() {
+        let options = PdfOptions {
+            backend: PdfBackend::ExternalWeasyPrint,
+            ..PdfOptions::default()
+        };
+        let error = render_html_to_pdf_with_metadata_and_pdf_a(
+            "<html></html>",
+            &options,
+            &PdfMetadata::new().with_title("T"),
+            false,
+            Some(PdfAConformance::A2b),
+        )
+        .await
+        .unwrap_err();
         assert!(error.to_string().contains("Chromium"), "{error}");
     }
 
@@ -2158,7 +2355,7 @@ mod tests {
         let mut source = Vec::new();
         document.save_to(&mut source).unwrap();
 
-        let output = apply_pdf_metadata(source, &PdfMetadata::new().with_title("T"), true, true).unwrap();
+        let output = apply_pdf_metadata(source, &PdfMetadata::new().with_title("T"), true, true, None).unwrap();
         let document = Document::load_mem(&output).unwrap();
         let catalog = document.catalog().unwrap();
         let mark_info = catalog.get(b"MarkInfo").unwrap().as_dict().unwrap();
@@ -2200,6 +2397,51 @@ mod tests {
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success(), "veraPDF rejected the PDF:\n{stdout}\n{stderr}");
+    }
+
+    #[test]
+    #[ignore = "requires Chromium and VERAPDF pointing to the veraPDF executable"]
+    fn verapdf_accepts_pdfa_output() {
+        let Some(binary) = std::env::var_os("VERAPDF") else {
+            eprintln!("VERAPDF is not set; install veraPDF and set VERAPDF to its executable to run this test.");
+            eprintln!(
+                "Docker alternative: docker run --rm -v \"$PWD/target:/data\" verapdf/cli --flavour 2b --format text /data/report.pdf"
+            );
+            return;
+        };
+        let _cleanup = PoolCleanup;
+        let metadata = PdfMetadata::new().with_title("PDF/A validation").with_language("en-US");
+        let html = r#"<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>PDF/A validation</title></head>
+<body><h1>Report</h1>
+<table><caption>Totals</caption>
+<thead><tr><th scope="col">Item</th><th scope="col">Total</th></tr></thead>
+<tbody><tr><td>Pen</td><td>10</td></tr></tbody></table>
+</body></html>"#;
+        for (level, flavour) in [(PdfAConformance::A2b, "2b"), (PdfAConformance::A3b, "3b")] {
+            let pdf = futures::executor::block_on(render_html_to_pdf_with_metadata_and_pdf_a(
+                html,
+                &PdfOptions::default(),
+                &metadata,
+                false,
+                Some(level),
+            ))
+            .unwrap();
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("report.pdf");
+            std::fs::write(&path, &pdf).unwrap();
+            let output = std::process::Command::new(&binary)
+                .arg("--flavour")
+                .arg(flavour)
+                .arg("--format")
+                .arg("text")
+                .arg(&path)
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(output.status.success(), "veraPDF rejected PDF/A-{flavour}:\n{stdout}\n{stderr}");
+        }
     }
 
     #[test]

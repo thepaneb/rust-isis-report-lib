@@ -769,6 +769,7 @@ mod tests {
 
         let profile = crate::pdf_backend::PdfProfile::new()
             .with_pdf_ua(true)
+            .with_pdf_a(crate::pdf_backend::PdfAConformance::A2b)
             .with_metadata(crate::pdf_backend::PdfMetadata::new().with_author("Override"));
         let pdf = futures::executor::block_on(report.export_pdf_with_profile_async(&RenderOptions::default(), &options, &profile)).unwrap();
         assert!(pdf.starts_with(b"%PDF-"));
@@ -788,6 +789,17 @@ mod tests {
         let stream = document.get_object(metadata_reference).unwrap().as_stream().unwrap();
         let xmp = String::from_utf8(stream.content.clone()).unwrap();
         assert!(xmp.contains("<pdfuaid:part>1</pdfuaid:part>"));
+        assert!(xmp.contains("<pdfaid:part>2</pdfaid:part>"));
+        assert!(xmp.contains("<pdfaid:conformance>B</pdfaid:conformance>"));
+        assert_eq!(document.version, "1.7");
+        let intents = catalog.get(b"OutputIntents").unwrap().as_array().unwrap();
+        assert_eq!(intents.len(), 1);
+        let intent = match &intents[0] {
+            lopdf::Object::Reference(id) => document.get_object(*id).unwrap().as_dict().unwrap(),
+            object => object.as_dict().unwrap(),
+        };
+        assert_eq!(intent.get(b"S").unwrap().as_name().unwrap(), b"GTS_PDFA1");
+        assert!(intent.get(b"DestOutputProfile").unwrap().as_reference().is_ok());
         let info_reference = document.trailer.get(b"Info").unwrap().as_reference().unwrap();
         let info = document.get_object(info_reference).unwrap().as_dict().unwrap();
         assert_eq!(String::from_utf8_lossy(info.get(b"Author").unwrap().as_str().unwrap()), "Override");

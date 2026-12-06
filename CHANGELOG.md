@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- PDF/A-2b and PDF/A-3b profiles through `PdfAConformance` and
+  `PdfProfile::with_pdf_a`, including an embedded sRGB output intent, PDF 1.7
+  versioning, trailer file IDs and `pdfaid` XMP metadata.
+- CLI `--pdf-a <2b|3b>` for PDF output.
+- An ignored veraPDF test for PDF/A-2b/3b; PDF/A and PDF/UA can be combined.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added

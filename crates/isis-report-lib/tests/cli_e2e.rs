@@ -300,6 +300,8 @@ fn binary_generates_pdf_with_header_footer_allowed_hosts_and_debug() {
             "--debug-dir",
             debug.to_str().unwrap(),
             "--pdf-ua",
+            "--pdf-a",
+            "2b",
             "--author",
             "CLI Author",
             "--subject",
@@ -345,6 +347,15 @@ fn binary_generates_pdf_with_header_footer_allowed_hosts_and_debug() {
     let stream = document.get_object(metadata_reference).unwrap().as_stream().unwrap();
     let xmp = String::from_utf8(stream.content.clone()).unwrap();
     assert!(xmp.contains("<pdfuaid:part>1</pdfuaid:part>"));
+    assert!(xmp.contains("<pdfaid:part>2</pdfaid:part>"));
+    assert!(xmp.contains("<pdfaid:conformance>B</pdfaid:conformance>"));
+    let intents = catalog.get(b"OutputIntents").unwrap().as_array().unwrap();
+    assert_eq!(intents.len(), 1);
+    let intent = match &intents[0] {
+        lopdf::Object::Reference(id) => document.get_object(*id).unwrap().as_dict().unwrap(),
+        object => object.as_dict().unwrap(),
+    };
+    assert_eq!(intent.get(b"S").unwrap().as_name().unwrap(), b"GTS_PDFA1");
     let info_reference = document.trailer.get(b"Info").unwrap().as_reference().unwrap();
     let info = document.get_object(info_reference).unwrap().as_dict().unwrap();
     assert_eq!(

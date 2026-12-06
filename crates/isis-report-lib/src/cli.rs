@@ -17,7 +17,7 @@ use crate::signing::{generate_ed25519_keypair, generate_hmac_key, sign_pdf, veri
 use crate::value::Value;
 
 #[cfg(feature = "pdf")]
-use crate::{PageFormat, PdfMetadata, PdfProfile};
+use crate::{PageFormat, PdfAConformance, PdfMetadata, PdfProfile};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -227,6 +227,8 @@ pub struct GenerateArgs {
 pub struct PdfCliOptions {
     /// Emit a tagged PDF/UA profile.
     pub pdf_ua: bool,
+    /// PDF/A conformance target.
+    pub pdf_a: Option<PdfAConformance>,
     /// Override the PDF author.
     pub author: Option<String>,
     /// Override the PDF subject.
@@ -272,6 +274,13 @@ fn cli_command() -> clap::Command {
                     .help("Emit a tagged PDF/UA profile (PDF only)."),
             )
             .arg(
+                Arg::new("pdf-a")
+                    .long("pdf-a")
+                    .value_name("LEVEL")
+                    .value_parser(["2b", "3b"])
+                    .help("Emit PDF/A-2b or PDF/A-3b (PDF only)."),
+            )
+            .arg(
                 Arg::new("author")
                     .long("author")
                     .value_name("AUTHOR")
@@ -298,6 +307,11 @@ fn pdf_cli_options(matches: &clap::ArgMatches) -> PdfCliOptions {
     };
     PdfCliOptions {
         pdf_ua: generate.get_flag("pdf-ua"),
+        pdf_a: generate.get_one::<String>("pdf-a").map(|value| match value.as_str() {
+            "2b" => PdfAConformance::A2b,
+            "3b" => PdfAConformance::A3b,
+            _ => unreachable!("clap restricts --pdf-a to 2b|3b"),
+        }),
         author: generate.get_one::<String>("author").cloned(),
         subject: generate.get_one::<String>("subject").cloned(),
         keywords: generate.get_one::<String>("keywords").cloned(),
@@ -506,7 +520,9 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
     if args.debug_dir.is_some() && output_format != "pdf" {
         return Err(Error::option("--debug-dir only applies to PDF output"));
     }
-    if output_format != "pdf" && (pdf.pdf_ua || pdf.author.is_some() || pdf.subject.is_some() || pdf.keywords.is_some()) {
+    if output_format != "pdf"
+        && (pdf.pdf_ua || pdf.pdf_a.is_some() || pdf.author.is_some() || pdf.subject.is_some() || pdf.keywords.is_some())
+    {
         return Err(Error::option("--pdf-ua/--author/--subject/--keywords only apply to PDF output"));
     }
     let output = args.output.unwrap_or_else(|| {
@@ -560,6 +576,9 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
                 overrides = overrides.with_keywords(keywords.clone());
             }
             let mut profile = PdfProfile::new().with_pdf_ua(pdf.pdf_ua);
+            if let Some(pdf_a) = pdf.pdf_a {
+                profile = profile.with_pdf_a(pdf_a);
+            }
             if !overrides.is_empty() {
                 profile = profile.with_metadata(overrides);
             }
@@ -899,6 +918,8 @@ mod tests {
             "generate",
             "in.json",
             "--pdf-ua",
+            "--pdf-a",
+            "3b",
             "--author",
             "Author",
             "--subject",
@@ -909,6 +930,7 @@ mod tests {
         .unwrap();
         assert!(matches!(parsed.cli.command, Command::Generate(_)));
         assert!(parsed.pdf.pdf_ua);
+        assert_eq!(parsed.pdf.pdf_a, Some(PdfAConformance::A3b));
         assert_eq!(parsed.pdf.author.as_deref(), Some("Author"));
         assert_eq!(parsed.pdf.subject.as_deref(), Some("Subject"));
         assert_eq!(parsed.pdf.keywords.as_deref(), Some("one,two"));
@@ -920,10 +942,16 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let input = directory.path().join("payload.json");
         std::fs::write(&input, r#"{"meta":{"title":"CLI"},"data":[]}"#).unwrap();
-        for flag in ["--pdf-ua", "--author", "--subject", "--keywords"] {
+        for (flag, value) in [
+            ("--pdf-ua", None),
+            ("--pdf-a", Some("2b")),
+            ("--author", Some("value")),
+            ("--subject", Some("value")),
+            ("--keywords", Some("value")),
+        ] {
             let mut args = vec!["isis-report", "generate", input.to_str().unwrap(), "--format", "csv", flag];
-            if flag != "--pdf-ua" {
-                args.push("value");
+            if let Some(value) = value {
+                args.push(value);
             }
             assert_eq!(run_with_args(&args), 2, "{flag} was accepted for CSV output");
         }

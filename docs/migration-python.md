@@ -174,6 +174,40 @@ VERAPDF=/path/to/verapdf cargo test -p isis-report-lib --features pdf \
   verapdf_accepts_pdf_ua_output -- --ignored --test-threads=1
 ```
 
+### PDF/A
+
+PDF/A-2b and PDF/A-3b use the same profile:
+
+```rust
+use isis_report_lib::{PdfAConformance, PdfProfile};
+
+let profile = PdfProfile::new()
+    .with_pdf_a(PdfAConformance::A2b)
+    .with_pdf_ua(true);
+let pdf = report.export_pdf_with_profile(&render, &options, &profile)?;
+```
+
+The output carries a PDF 1.7 header, a trailer file ID, an sRGB output intent
+from the bundled `sRGB2014.icc` and `pdfaid` XMP metadata. PDF/A-3b is a
+conformance target; embedded-file APIs are not part of this release. PDF/A and
+PDF/UA can be combined.
+
+CLI:
+
+```console
+isis-report generate report.json -o report.pdf --pdf-a 2b
+```
+
+Validate PDF/A locally:
+
+```console
+VERAPDF=/path/to/verapdf cargo test -p isis-report-lib --features pdf \
+  verapdf_accepts_pdfa_output -- --ignored --test-threads=1
+
+docker run --rm -v "$PWD/target:/data" verapdf/cli \
+  --flavour 2b --format text /data/report.pdf
+```
+
 ## Inputs
 
 | Python | Rust |
@@ -233,8 +267,9 @@ cat report.json | isis-report render - --input-format json -o -
 an explicit `--input-format`; PDF/XLSX require a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
-`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--author`,
-`--subject`, `--keywords`. The metadata and PDF/UA flags require PDF output.
+`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-a <2b|3b>`,
+`--author`, `--subject`, `--keywords`. The profile and metadata flags require
+PDF output.
 
 Library code that parses CLI arguments can use `cli::parse_from` and inspect
 `ParsedCli { cli, pdf }`; `Cli::try_parse_from` only parses the shared fields.

@@ -90,11 +90,35 @@ headers; default HTML output keeps the Python-compatible markup.
 `FontFile`/`FontFile2`/`FontFile3` stream is present; the default templates
 embed their fonts.
 
-The optional veraPDF check runs when `VERAPDF` points to the executable:
+PDF/A-2b and PDF/A-3b are available through the same profile:
+
+```rust
+use isis_report_lib::{PdfAConformance, PdfOptions, PdfProfile, RenderOptions};
+
+let profile = PdfProfile::new()
+    .with_pdf_a(PdfAConformance::A2b)
+    .with_pdf_ua(true);
+let pdf = report.export_pdf_with_profile(&RenderOptions::default(), &PdfOptions::default(), &profile)?;
+```
+
+PDF/A output writes an sRGB ICC output intent from the bundled
+[`sRGB2014.icc`](https://github.com/thepaneb/rust-isis-report-lib/blob/main/crates/isis-report-lib/assets/README.md),
+PDF 1.7 metadata and `pdfaid` XMP. PDF/A-3b is a conformance target;
+embedded-file APIs remain out of scope. PDF/A and PDF/UA can be enabled
+together.
+
+The optional veraPDF checks run when `VERAPDF` points to the executable:
 
 ```console
 VERAPDF=/path/to/verapdf cargo test -p isis-report-lib --features pdf \
-  verapdf_accepts_pdf_ua_output -- --ignored --test-threads=1
+  verapdf_accepts_pdf -- --ignored --test-threads=1
+```
+
+The PDF/A checks can also run through Docker:
+
+```console
+docker run --rm -v "$PWD/target:/data" verapdf/cli \
+  --flavour 2b --format text /data/report.pdf
 ```
 
 The sync API starts a private Tokio runtime; async callers should use
@@ -189,8 +213,9 @@ isis-report verify report.signed.pdf --key-file key.bin --json
 explicit `--input-format`, and PDF/XLSX output requires a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
-`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--author`,
-`--subject`, `--keywords`. The metadata and PDF/UA flags require PDF output.
+`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-a <2b|3b>`,
+`--author`, `--subject`, `--keywords`. The profile and metadata flags require
+PDF output.
 
 ## Design
 
