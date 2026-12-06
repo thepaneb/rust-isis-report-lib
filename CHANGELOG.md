@@ -4,7 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.6.1] - 2026-12-06
+
+### Fixed
+
+- PDF/A + PDF/UA output now declares the `pdfuaid` XMP extension schema, so
+  veraPDF accepts the combined PDF/A-3b and PDF/UA profile.
+- PDF/UA disables Chromium's generated page header/footer and wraps any
+  remaining untagged content as artifacts, fixing
+  `Content is neither marked as Artifact nor tagged as real content`.
+- PDF/UA tags the fallback SVG logo as an image and gives chart SVGs an
+  accessible `<title>`; the table of contents renders as text instead of
+  link annotations that veraPDF rejects.
 
 ## [0.6.0] - 2026-12-06
 
@@ -196,7 +207,8 @@ Initial Rust port of the Python `isis-report-lib`.
 - Documentation: README, ADRs, Python-to-Rust migration guide and release
   checklist.
 
-[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.3.0...v0.4.0

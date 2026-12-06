@@ -12,10 +12,10 @@ Updated after the `0.6.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **336 Rust test entries**, including **11 doctests**; the Python suite has
+- **342 Rust test entries**, including **11 doctests**; the Python suite has
   **29 files / 452 tests** mapped in the [parity audit](parity.md).
-- Line coverage: **92.37%** with `--include-ignored` (`report.rs` 97.24%,
-  inputs 91.39%, `pdf_backend` 89.90%); the CI gate is 85%.
+- Line coverage: **92.25%** with `--include-ignored` (`report.rs` 97.25%,
+  inputs 91.39%, `pdf_backend` 89.43%); the CI gate is 85%.
 - Rustdoc: `#![warn(missing_docs)]` with **zero missing docs** under default and
   all features; doctests cover the builder, service and input adapters.
 - CI: 12 jobs covering fmt, clippy, semver, fuzz compilation, Linux/Windows/macOS
@@ -24,6 +24,10 @@ Updated after the `0.6.0` release.
 
 ## Now
 
+- `0.6.1` fixes the conformance issues found in `0.6.0`: the `pdfuaid` XMP
+  extension schema, Chromium header/footer suppression and artifact wrapping
+  for PDF/UA, accessible logo/chart markup and a text-only PDF/UA table of
+  contents.
 - `0.6.0` shipped PDF attachments: `PdfAttachment`, PDF/A-3b embedded files,
   regular PDF attachments, CLI `--attach` and veraPDF 3b validation.
 - `0.5.0` shipped PDF/A-2b/3b: ICC sRGB output intent, PDF 1.7 and trailer
@@ -33,11 +37,11 @@ Updated after the `0.6.0` release.
   optional veraPDF test.
 - `0.3.0` shipped incremental I/O: reader-based inputs with early limits,
   writer-based CSV/text/XLSX exports, CLI stdin/stdout and 100k-row benchmarks.
-- Keep CI green and monitor the `0.6.0` release on crates.io/docs.rs.
+- Keep CI green and release `0.6.1` after the final local checks.
 
 ## Next
 
-- Define the next release scope after `0.6.0` feedback.
+- Define the next release scope after `0.6.1` feedback.
 - Keep total coverage above 90%, `signing` above 90% and lift `pdf_backend`
   back above 90% while the APIs evolve.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
@@ -73,6 +77,7 @@ Updated after the `0.6.0` release.
 - [0.4.0 plan: corporate PDF (shipped)](roadmap-0.4.0.md)
 - [0.5.0 plan: PDF/A-2b/3b (shipped)](roadmap-0.5.0.md)
 - [0.6.0 plan: PDF attachments (shipped)](roadmap-0.6.0.md)
+- [0.6.1 plan: PDF/A + PDF/UA conformance fixes](roadmap-0.6.1.md)
 - [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)
