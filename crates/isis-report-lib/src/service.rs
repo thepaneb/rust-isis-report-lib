@@ -1,5 +1,6 @@
 //! Report pipeline: prepare -> HTML -> (PDF). CSV/XLSX reuse the prepared shape.
 
+#[cfg(feature = "pdf")]
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -536,6 +537,7 @@ impl ReportService {
         self.render_prepared_html_with_accessibility(prepared, false)
     }
 
+    #[cfg(feature = "pdf")]
     fn toc_titles(prepared: &PreparedReport) -> BTreeMap<String, String> {
         let mut titles = BTreeMap::new();
         let Some(sections) = prepared.dataset.get("sections").and_then(Value::as_array) else {
@@ -777,9 +779,12 @@ mod tests {
         assert_eq!(sections[1].get("anchor").and_then(Value::as_str), Some("section-1"));
         let toc_items = sections[0].get("items").and_then(Value::as_array).unwrap();
         assert_eq!(toc_items.len(), 2);
-        let titles = ReportService::toc_titles(&prepared);
-        assert_eq!(titles.get("section-1").map(String::as_str), Some("Intro"));
-        assert_eq!(titles.get("section-2").map(String::as_str), Some("Totals"));
+        #[cfg(feature = "pdf")]
+        {
+            let titles = ReportService::toc_titles(&prepared);
+            assert_eq!(titles.get("section-1").map(String::as_str), Some("Intro"));
+            assert_eq!(titles.get("section-2").map(String::as_str), Some("Totals"));
+        }
     }
 
     #[test]
