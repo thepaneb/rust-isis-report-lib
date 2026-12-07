@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.2] - 2026-12-06
+
+### Changed
+
+- Raised `pdf_backend` line coverage to 91.33% with unit tests for font
+  auditing, attachment relationships, print options and catalog fallbacks;
+  total line coverage is 92.59%.
+- Refreshed the parity audit to 348 Rust test entries and removed an
+  unreachable CSS length conversion branch. No public API changes.
+
 ## [0.6.1] - 2026-12-06
 
 ### Fixed
@@ -207,7 +217,8 @@ Initial Rust port of the Python `isis-report-lib`.
 - Documentation: README, ADRs, Python-to-Rust migration guide and release
   checklist.
 
-[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.4.0...v0.5.0
