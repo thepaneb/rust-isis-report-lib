@@ -17,6 +17,7 @@ use crate::value::Value;
 
 /// A column: `key` reads values, `label` is the header, `mask` formats.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Column {
     /// Field key read from each row.
     pub key: String,
@@ -45,6 +46,7 @@ impl Column {
 
 /// One flat table with shared `columns` and raw `rows`.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Table {
     /// Stable table key.
     pub key: String,
@@ -79,6 +81,7 @@ impl Table {
 
 /// `(label, value, mask)` grand-summary row.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct SummaryRow {
     /// Summary label.
     pub label: String,
@@ -86,6 +89,17 @@ pub struct SummaryRow {
     pub value: Value,
     /// Format mask.
     pub mask: String,
+}
+
+impl SummaryRow {
+    /// Create a summary row.
+    pub fn new(label: impl Into<String>, value: Value, mask: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            value,
+            mask: mask.into(),
+        }
+    }
 }
 
 fn column_from_field(field: &Value) -> Column {
@@ -1431,6 +1445,61 @@ mod xlsx_impl {
             .write_all(&bytes)
             .map_err(|error| Error::message(format!("XLSX write error: {error}")))
     }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn native_cells_cover_bool_and_dates() {
+            let column = Column {
+                key: "v".to_string(),
+                label: "V".to_string(),
+                mask: "str".to_string(),
+                rules: Vec::new(),
+                field: Value::Null,
+            };
+            assert!(matches!(
+                native_cell(&Value::Bool(true), &column, None).unwrap(),
+                NativeCell::Bool(true)
+            ));
+            assert!(matches!(
+                native_cell(&Value::UInt(3), &column, None).unwrap(),
+                NativeCell::Number(3.0)
+            ));
+            let date_column = Column {
+                mask: "date".to_string(),
+                ..column.clone()
+            };
+            let date = chrono::NaiveDate::from_ymd_opt(2024, 1, 2).unwrap();
+            assert!(matches!(
+                native_cell(&Value::Date(date), &date_column, None).unwrap(),
+                NativeCell::DateTime(_)
+            ));
+            let datetime = chrono::DateTime::parse_from_rfc3339("2024-01-02T03:04:05+00:00").unwrap();
+            assert!(matches!(
+                native_cell(&Value::DateTime(datetime), &date_column, None).unwrap(),
+                NativeCell::DateTime(_)
+            ));
+
+            let bool_column = Column {
+                mask: "bool".to_string(),
+                ..column.clone()
+            };
+            assert!(matches!(
+                native_cell(&Value::Bool(true), &bool_column, None).unwrap(),
+                NativeCell::Text(text) if text == "Yes"
+            ));
+            let text_column = Column {
+                mask: "str".to_string(),
+                ..column
+            };
+            assert!(matches!(
+                native_cell(&Value::String("x".into()), &text_column, None).unwrap(),
+                NativeCell::Text(text) if text == "x"
+            ));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1441,6 +1510,14 @@ mod tests {
 
     fn value(value: serde_json::Value) -> Value {
         Value::from_json(value)
+    }
+
+    #[test]
+    fn summary_row_constructor_sets_fields() {
+        let row = SummaryRow::new("Total", Value::Int(7), "int");
+        assert_eq!(row.label, "Total");
+        assert_eq!(row.value, Value::Int(7));
+        assert_eq!(row.mask, "int");
     }
 
     fn prepared(payload: serde_json::Value) -> (Value, Value, Value) {

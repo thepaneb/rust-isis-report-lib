@@ -518,5 +518,9 @@ mod tests {
         let decoded: Value = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded, value);
         assert_eq!(serde_json::Value::from(value.clone()), value.to_json());
+
+        let mut value = Value::Int(1);
+        assert!(value.as_object_mut().is_none());
+        assert!(value.as_array_mut().is_none());
     }
 }

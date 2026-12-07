@@ -4,7 +4,7 @@ Reference: Python `tests/test_*.py` in
 [`thepaneb/isis-report-lib`](https://github.com/thepaneb/isis-report-lib/tree/main/tests).
 
 The Python suite has **29 test files / 452 test functions**. The Rust workspace
-currently has **368 test entries** (including 11 doctests); the counts are not
+currently has **402 test entries** (including 11 doctests); the counts are not
 directly comparable
 because several Python tests are parametrized or cover Python-only integrations,
 while Rust groups related cases into larger tests.
@@ -74,6 +74,10 @@ returned and the failure is logged. The 13-locale formatting matrix now matches
 Babel, including the 4-digit grouping in `pt-PT`/`es-ES` that CLDR leaves
 ungrouped by default. The Chromium PDF e2e suite runs on Linux, Windows and
 macOS.
+
+`0.10.0` grew the Rust suite to **402 entries** without changing the matrix
+statuses: the new tests cover attachment limits, section validation, CLI error
+paths, formatting fallbacks, payload defaults and signing failures.
 
 ## How to maintain this matrix
 

@@ -35,6 +35,21 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc -p isis-report-lib --no-deps --features "cli,arrow,sqlite,weasyprint-cli"
 
+  features:
+    name: Feature matrix
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check -p isis-report-lib --no-default-features
+      - name: Check each feature in isolation
+        run: |
+          for feature in pdf xlsx email sign arrow polars duckdb sqlite schema weasyprint-cli cli; do
+            cargo check -p isis-report-lib --no-default-features --features "$feature" || exit 1
+          done
+      - run: cargo check -p isis-report-lib --all-features
+
   semver:
     name: Semver checks
     runs-on: ubuntu-latest
@@ -127,7 +142,7 @@ jobs:
       - run: "cargo test -p isis-report-lib --features cli --test cli_e2e -- --ignored --test-threads=1"
 
   coverage:
-    name: Coverage (≥85%, PDF included)
+    name: Coverage (≥90%, PDF included)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -149,7 +164,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-llvm-cov
-      - run: cargo llvm-cov --workspace --all-features --summary-only --fail-under-lines 85 -- --include-ignored --test-threads=1
+      - run: cargo llvm-cov --workspace --all-features --summary-only --fail-under-lines 90 -- --include-ignored --test-threads=1
 
   perf:
     name: Performance budgets

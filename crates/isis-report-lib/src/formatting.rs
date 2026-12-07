@@ -400,6 +400,7 @@ pub fn format_datetime(value: &chrono::DateTime<chrono::FixedOffset>, locale: &s
 
 /// Fully normalized footnote.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Footnote {
     /// Explicit or automatic mark.
     pub mark: Option<String>,
@@ -408,6 +409,20 @@ pub struct Footnote {
 }
 
 impl Footnote {
+    /// Create a footnote without an explicit mark.
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            mark: None,
+            text: text.into(),
+        }
+    }
+
+    /// Set an explicit footnote mark.
+    pub fn with_mark(mut self, mark: impl Into<String>) -> Self {
+        self.mark = Some(mark.into());
+        self
+    }
+
     /// Encode as a `mark`/`text` object.
     pub fn to_value(&self) -> Value {
         let mut object = IndexMap::new();
@@ -465,6 +480,7 @@ pub fn assign_footnote_mark(value: &mut Value, state: &mut FootnoteState) -> Res
 
 /// Footnote numbering state shared across a report/section.
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct FootnoteState {
     /// Marks already used.
     pub used: HashSet<String>,
@@ -525,6 +541,7 @@ pub fn assign_footnote_marks(fields: &mut [Value], state: &mut FootnoteState) ->
 
 /// Validated `color_scale` gradient endpoints.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ColorScale {
     /// Minimum endpoint color.
     pub min: String,
@@ -533,6 +550,14 @@ pub struct ColorScale {
 }
 
 impl ColorScale {
+    /// Create a validated color scale from its endpoints.
+    pub fn new(min: impl Into<String>, max: impl Into<String>) -> Self {
+        Self {
+            min: min.into(),
+            max: max.into(),
+        }
+    }
+
     /// Encode as a `min`/`max` object.
     pub fn to_value(&self) -> Value {
         let mut object = IndexMap::new();
@@ -684,6 +709,7 @@ pub fn match_rule(value: &Value, rule: &IndexMap<String, Value>) -> Result<bool>
 
 /// First matching `cell_rules` entry as a style.
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct CellStyle {
     /// Foreground color.
     pub color: Option<String>,
@@ -951,6 +977,109 @@ mod tests {
 
     fn value(value: serde_json::Value) -> Value {
         Value::from_json(value)
+    }
+
+    #[test]
+    fn footnote_constructors_set_fields() {
+        let footnote = Footnote::new("Source").with_mark("*");
+        assert_eq!(footnote.mark.as_deref(), Some("*"));
+        assert_eq!(footnote.text, "Source");
+        assert_eq!(footnote.to_value().get("mark"), Some(&Value::String("*".to_string())));
+    }
+
+    #[test]
+    fn huge_numbers_and_non_finite() {
+        let en = format_number(1e300, 2, "en-US").unwrap();
+        assert!(en.contains(','));
+        assert!(en.contains('.'));
+        let pt = format_number(-1e300, 0, "pt-BR").unwrap();
+        assert!(pt.starts_with('-'));
+        assert!(pt.contains('.'));
+        let ptpt = format_number(1e300, 0, "pt-PT").unwrap();
+        assert!(ptpt.contains('\u{a0}'));
+        assert_eq!(format_number(f64::NAN, 2, "en-US").unwrap(), "nan");
+        assert_eq!(format_number(f64::INFINITY, 2, "en-US").unwrap(), "inf");
+        assert_eq!(format_number(f64::NEG_INFINITY, 2, "en-US").unwrap(), "-inf");
+    }
+
+    #[test]
+    fn rare_currency_codes_have_symbols() {
+        let codes = [
+            "USD", "EUR", "GBP", "JPY", "CNY", "INR", "RUB", "EGP", "ILS", "CAD", "AUD", "CHF", "MXN", "ARS", "CLP", "COP", "KRW", "SAR",
+            "AED", "TRY", "ZAR", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "RON", "NZD", "SGD", "HKD", "TWD", "THB", "IDR", "MYR", "PHP",
+            "VND", "NGN", "KES", "BRL", "XYZ",
+        ];
+        for code in codes {
+            for locale in ["en-US", "pt-BR", "de-DE", "ja-JP", "ar-EG", "he-IL", "en-GB"] {
+                let rendered = format_currency(1234.5, code, locale).unwrap();
+                assert!(!rendered.is_empty(), "{code} {locale}");
+            }
+        }
+        assert_eq!(default_currency("en").unwrap(), "USD");
+        assert!(format_currency(1.0, "", "en").unwrap().contains('1'));
+        #[cfg(feature = "xlsx")]
+        {
+            assert_eq!(xlsx_currency_symbol("", "xx-YY"), "$");
+            assert_eq!(xlsx_currency_symbol("XYZ", "en-US"), "XYZ");
+        }
+    }
+
+    #[test]
+    fn footnote_conflicts_and_numeric_marks() {
+        let mut fields = vec![
+            value(json!({"name": "a", "footnote": {"mark": "*", "text": "One"}})),
+            value(json!({"name": "b", "footnote": {"mark": "*", "text": "Two"}})),
+        ];
+        let mut state = FootnoteState::default();
+        assert!(assign_footnote_marks(&mut fields, &mut state).is_err());
+
+        let mut fields = vec![
+            value(json!({"name": "a", "footnote": {"mark": "*", "text": "One"}})),
+            value(json!({"name": "b", "footnote": {"mark": "†", "text": "One"}})),
+        ];
+        let mut state = FootnoteState::default();
+        assert!(assign_footnote_marks(&mut fields, &mut state).is_err());
+
+        let mut fields: Vec<Value> = (0..8)
+            .map(|index| value(json!({"name": index.to_string(), "footnote": {"text": format!("Note {index}")}})))
+            .collect();
+        let mut state = FootnoteState::default();
+        assign_footnote_marks(&mut fields, &mut state).unwrap();
+        let marks: Vec<&str> = fields
+            .iter()
+            .filter_map(|field| field.get("footnote").and_then(|note| note.get("mark")).and_then(Value::as_str))
+            .collect();
+        assert_eq!(marks[6], "1");
+        assert_eq!(marks[7], "2");
+        assert_eq!(
+            normalize_footnote(&value(json!({"mark": null, "text": "Note"})), "f").unwrap().mark,
+            None
+        );
+    }
+
+    #[test]
+    fn cell_rule_errors_and_datetime() {
+        let bad_rules = [
+            json!({"cell_rules": ["x"]}),
+            json!({"cell_rules": [{"between": [1]}]}),
+            json!({"cell_rules": [{"contains": 1}]}),
+            json!({"cell_rules": [{"unknown": 1}]}),
+            json!({"cell_rules": [{"lt": 0, "bogus": 1}]}),
+        ];
+        for rule in bad_rules {
+            assert!(cell_style_dict(&Value::Int(0), &value(rule)).is_err());
+        }
+
+        let datetime = chrono::DateTime::parse_from_rfc3339("2024-01-02T03:04:05+00:00").unwrap();
+        let rendered = format_value(&Value::DateTime(datetime), "date", "en-US", None, None).unwrap();
+        assert!(rendered.contains("2024"));
+
+        let field = format_field(
+            "amount",
+            &value(json!({"footnote_mark": "*", "data_bar": true})).as_object().unwrap().clone(),
+        )
+        .unwrap();
+        assert_eq!(field.get("footnote_mark"), Some(&Value::String("*".to_string())));
     }
 
     #[test]

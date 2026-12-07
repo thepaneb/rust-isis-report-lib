@@ -10,6 +10,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// Messages are intentionally about the contract (field names, shapes,
 /// options), never about report values: payloads are untrusted input.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
     /// Invalid payload shape or values.
     #[error("{0}")]
@@ -143,5 +144,21 @@ mod tests {
         assert!(json.to_string().contains("JSON error"));
         let mut csv = csv::Reader::from_reader("a,b\n1\n".as_bytes());
         assert!(csv.records().any(|record| record.is_err()));
+
+        #[cfg(feature = "xlsx")]
+        {
+            let error = Error::from(rust_xlsxwriter::XlsxError::RowColumnLimitError);
+            assert!(error.to_string().contains("XLSX error"));
+        }
+        #[cfg(feature = "arrow")]
+        {
+            let error = Error::from(arrow::error::ArrowError::ComputeError("x".into()));
+            assert!(error.to_string().contains("Arrow error"));
+        }
+        #[cfg(feature = "polars")]
+        {
+            let error = Error::from(polars::prelude::PolarsError::ComputeError("x".into()));
+            assert!(error.to_string().contains("Polars error"));
+        }
     }
 }

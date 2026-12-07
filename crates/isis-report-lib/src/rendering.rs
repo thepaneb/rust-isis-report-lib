@@ -411,6 +411,30 @@ mod tests {
     }
 
     #[test]
+    fn text_align_and_template_read_errors() {
+        assert_eq!(text_align(None), "");
+        assert_eq!(text_align(Some("center")), "center");
+        assert!(safe_join(Path::new("."), "missing.jinja").is_none());
+        assert!(safe_join(Path::new("."), "").is_none());
+        assert!(safe_join(Path::new("."), "/abs.jinja").is_none());
+        assert!(safe_join(Path::new("."), "../escape.jinja").is_none());
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("custom.jinja"), "<html></html>").unwrap();
+        assert!(safe_join(dir.path(), "./custom.jinja").is_some());
+        std::fs::write(dir.path().join("bad.jinja"), [0xff, 0xfe, 0x00]).unwrap();
+        let dataset = value(json!({"groups": []}));
+        let layout = value(json!({"groups": {"header": []}}));
+        let meta = value(json!({"title": "T"}));
+        let error = render_report_html(&dataset, &layout, &meta, "bad.jinja", Some(dir.path()), false).unwrap_err();
+        assert!(error.to_string().contains("cannot read template"), "{error}");
+
+        std::fs::write(dir.path().join("cell.jinja"), "{{ cellstyle(1, none) }}").unwrap();
+        let html = render_report_html(&dataset, &layout, &meta, "cell.jinja", Some(dir.path()), false).unwrap();
+        assert_eq!(html, "");
+    }
+
+    #[test]
     fn template_injection_is_blocked() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(

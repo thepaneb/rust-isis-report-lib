@@ -8,7 +8,7 @@ the common entry points and calls out the differences.
 
 ```toml
 [dependencies]
-isis-report-lib = { version = "0.9.0", features = ["cli"] }
+isis-report-lib = { version = "0.10.0", features = ["cli"] }
 ```
 
 | Feature | Enables |
@@ -101,13 +101,11 @@ Python `meta.page`, `pdf_options` and Playwright arguments map to `PdfOptions`:
 ```rust
 use isis_report_lib::{generate_pdf_with, PdfOptions};
 
-let options = PdfOptions {
-    format: isis_report_lib::PageFormat::Letter,
-    landscape: true,
-    margin: isis_report_lib::Margins { top: "0.5in".into(), ..Default::default() },
-    display_header_footer: false,
-    ..PdfOptions::default()
-};
+let options = PdfOptions::default()
+    .with_format(isis_report_lib::PageFormat::Letter)
+    .with_landscape(true)
+    .with_margin(isis_report_lib::Margins::default().with_top("0.5in"))
+    .with_display_header_footer(false);
 let pdf = generate_pdf_with(&payload, &options, None, "tabular.jinja", None)?;
 ```
 
@@ -384,6 +382,10 @@ intentional differences listed below.
 - **Errors/logs:** returned as `Error` values; payload values are not echoed.
 - **Custom templates:** Jinja-compatible minijinja templates, but Python object
   introspection and unsafe constructs are blocked.
+- **Non-exhaustive options:** public option structs and enums are
+  `#[non_exhaustive]` since `0.10.0`. Use `Default` plus builders (or field
+  mutation) instead of struct literals, and add a wildcard arm when matching
+  public enums. See the [1.0 upgrade guide](upgrade-1.0.md).
 
 ## Migration checklist
 

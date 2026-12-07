@@ -1067,6 +1067,98 @@ mod tests {
     }
 
     #[test]
+    fn sort_filter_and_aggregate_edges() {
+        let rows = vec![
+            value(json!({"v": 2})),
+            value(json!({"v": null})),
+            value(json!({"v": 1})),
+            value(json!({"x": 1})),
+        ];
+        let sorted = sort_rows(&rows, Some(&value(json!({"field": "v", "direction": "asc"})))).unwrap();
+        assert_eq!(sorted[0].get("v"), Some(&Value::Int(1)));
+        assert_eq!(sorted[1].get("v"), Some(&Value::Int(2)));
+        assert!(sorted[2].get("v").is_none_or(Value::is_null));
+
+        let desc = sort_rows(&rows, Some(&value(json!("-v")))).unwrap();
+        assert_eq!(desc[0].get("v"), Some(&Value::Int(2)));
+        assert_eq!(desc[1].get("v"), Some(&Value::Int(1)));
+
+        let multi = value(json!([{"field": "v", "direction": "asc"}, {"field": "x", "direction": "desc"}]));
+        assert_eq!(sort_rows(&rows, Some(&multi)).unwrap().len(), 4);
+        assert!(sort_rows(&rows, Some(&value(json!(5)))).is_err());
+        assert!(sort_rows(&rows, Some(&value(json!({"direction": "asc"})))).is_err());
+        assert!(sort_rows(&rows, Some(&value(json!({"field": "v", "direction": "up"})))).is_err());
+        assert_eq!(sort_rows(&rows, None).unwrap().len(), 4);
+
+        assert!(filter_rows(&rows, Some(&value(json!(5)))).is_err());
+        assert!(filter_rows(&rows, Some(&value(json!({"gt": 1})))).is_err());
+        assert_eq!(filter_rows(&rows, None).unwrap().len(), 4);
+        assert_eq!(filter_rows(&rows, Some(&value(json!({"field": "v", "gt": 1})))).unwrap().len(), 1);
+
+        let numbers = vec![
+            value(json!({"v": 3})),
+            value(json!({"v": 1.5})),
+            value(json!({"v": 2})),
+            value(json!({"v": "x"})),
+        ];
+        assert_eq!(aggregate_values(&numbers, "v", "min").unwrap().as_f64(), Some(1.5));
+        assert_eq!(aggregate_values(&numbers, "v", "max").unwrap().as_f64(), Some(3.0));
+        assert_eq!(aggregate_values(&numbers, "v", "median").unwrap().as_f64(), Some(2.0));
+        assert!(aggregate_values(&numbers, "v", "nope").is_err());
+        assert_eq!(color_domain(&[Value::Int(1), Value::UInt(2), Value::Float(3.5)]), Some((1.0, 3.5)));
+        assert_eq!(color_domain(&[Value::Null, Value::String("x".into())]), None);
+
+        let scale = color_scale(&value(json!({"min": "#abc", "max": "#ffffff"})), "f").unwrap();
+        assert_eq!(scale.get("min"), Some(&Value::String("#abc".into())));
+        assert!(color_scale(&value(json!({"min": "#abc"})), "f").is_err());
+        assert!(footnote(&value(json!("Note")), "f").is_ok());
+    }
+
+    #[test]
+    fn nested_layout_and_invalid_data_paths() {
+        let layout = object(json!({
+            "company": {"label": "Company", "format_mask": "str", "alignment": "left"},
+            "orders": {
+                "order": {"label": "Order", "format_mask": "int", "alignment": "right"},
+                "items": {"qty": {"label": "Qty", "format_mask": "int", "alignment": "right"}}
+            }
+        }));
+        let converted = convert_layout(&layout).unwrap();
+        let group = converted
+            .get("groups")
+            .and_then(|groups| groups.get("groups"))
+            .and_then(|groups| groups.get("detail"))
+            .and_then(Value::as_array)
+            .unwrap();
+        assert_eq!(group.len(), 1);
+
+        assert!(build_report(&[value(json!(1))], &layout).is_err());
+        let layout = object(json!({"orders": {"order": {"label": "Order", "format_mask": "int", "alignment": "right"}}}));
+        assert!(build_report(&[value(json!({"orders": 1}))], &layout).is_err());
+    }
+
+    #[test]
+    fn color_domains_and_condition_errors() {
+        assert!(evaluate_condition(&value(json!({})), &object(json!({"gt": 1}))).is_err());
+        let layout = object(json!({
+            "amount": {
+                "label": "Amount",
+                "format_mask": "float",
+                "alignment": "right",
+                "color_scale": {"min": "#000000", "max": "#ffffff"}
+            }
+        }));
+        let (_, layout_value) = build_report(&[value(json!({"amount": 1})), value(json!({"amount": 3}))], &layout).unwrap();
+        let field = layout_value
+            .get("groups")
+            .and_then(|groups| groups.get("header"))
+            .and_then(Value::as_array)
+            .unwrap()[0]
+            .clone();
+        assert!(field.get("color_domain").is_some(), "{field:?}");
+    }
+
+    #[test]
     fn footnotes_assigned_in_render_order() {
         let mut layout = Value::Object(object(json!({
             "groups": {

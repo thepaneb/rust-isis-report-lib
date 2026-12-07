@@ -38,13 +38,7 @@ fn median_and_distinct_edge_cases() {
 #[test]
 fn color_scale_helpers() {
     let scale = normalize_color_scale(&value(json!({"min": "#000000", "max": "#ffffff"})), "f").unwrap();
-    assert_eq!(
-        scale,
-        ColorScale {
-            min: "#000000".into(),
-            max: "#ffffff".into()
-        }
-    );
+    assert_eq!(scale, ColorScale::new("#000000", "#ffffff"));
     assert_eq!(color_scale_fill(0.0, 0.0, 10.0, "#000000", "#FFFFFF"), "#000000");
     assert_eq!(color_scale_fill(10.0, 0.0, 10.0, "#000000", "#FFFFFF"), "#FFFFFF");
     assert_eq!(color_scale_fill(5.0, 0.0, 10.0, "#000000", "#FFFFFF"), "#808080");

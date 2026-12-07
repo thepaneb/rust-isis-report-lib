@@ -65,6 +65,7 @@ pub fn normalize_image_src(value: &Value, field: &str) -> Result<String> {
 
 /// Normalized `meta.watermark`.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Watermark {
     /// Watermark text.
     pub text: String,
@@ -208,6 +209,10 @@ mod tests {
         let watermark = normalize_watermark(&Value::from_json(value)).unwrap().unwrap();
         assert_eq!(watermark.angle, -45.0);
         assert_eq!(watermark.size, 120);
+
+        let value = serde_json::json!({"text": "X", "opacity": 1u64});
+        let watermark = normalize_watermark(&Value::from_json(value)).unwrap().unwrap();
+        assert_eq!(watermark.opacity, 1.0);
     }
 
     #[test]
@@ -236,6 +241,7 @@ mod extra_tests {
 
     #[test]
     fn image_magic_and_base64_edges() {
+        assert!(!magic_ok("image/bmp", b"x"));
         assert!(normalize_image_src(&Value::String(uri("image/jpeg", b"\xff\xd8\xff\xe0rest")), "image").is_ok());
         assert!(normalize_image_src(&Value::String(uri("image/gif", b"GIF89a...")), "image").is_ok());
         assert!(normalize_image_src(&Value::String(uri("image/webp", b"RIFF\x00\x00\x00\x00WEBP...")), "image").is_ok());

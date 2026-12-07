@@ -394,6 +394,7 @@ pub fn build_chart(spec: &IndexMap<String, Value>) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn labels(values: &[&str]) -> Vec<Value> {
         values.iter().map(|value| Value::String((*value).to_string())).collect()
@@ -449,6 +450,36 @@ mod tests {
         assert!(svg.contains("30%") && svg.contains("70%"));
         let donut = pie_chart(&labels(&["A", "B"]), &numbers(&[1.0, 1.0]), 600, 300, None, true).unwrap();
         assert!(donut.contains("<circle"));
+    }
+
+    #[test]
+    fn chart_value_formatting_covers_zero_and_scientific() {
+        let svg = bar_chart(
+            &labels(&["zero", "big", "tiny", "plain"]),
+            &numbers(&[0.0, 1e7, 1e-6, 123456.0]),
+            600,
+            300,
+            "#000",
+            "vertical",
+        )
+        .unwrap();
+        assert!(svg.contains('0'));
+        assert!(svg.contains("1e+07"), "{svg}");
+        assert!(svg.contains("1e-06"), "{svg}");
+        assert!(svg.contains("123456"), "{svg}");
+        let colors = vec!["#ff0000".to_string(), "#00ff00".to_string()];
+        let svg = pie_chart(&labels(&["A", "B"]), &numbers(&[1.0, 2.0]), 600, 300, Some(&colors), false).unwrap();
+        assert!(svg.contains("#ff0000"), "{svg}");
+        let spec = Value::from_json(json!({
+            "kind": "pie",
+            "labels": ["A", "B"],
+            "values": [1.0, 2.0],
+            "colors": ["#ff0000", "#00ff00"]
+        }));
+        let svg = build_chart(spec.as_object().unwrap()).unwrap();
+        assert!(svg.contains("#ff0000"), "{svg}");
+        let line = line_chart(&labels(&["zero"]), &numbers(&[0.0]), 600, 300, "#000").unwrap();
+        assert!(line.contains(">0<"), "{line}");
     }
 
     #[test]

@@ -506,6 +506,25 @@ mod tests {
     }
 
     #[test]
+    fn builder_direction_and_limit_merge() {
+        let report = Report::builder()
+            .title("T")
+            .direction("rtl")
+            .data(json!([{"a": 1}]))
+            .build()
+            .unwrap();
+        assert_eq!(report.meta().direction(), "rtl");
+
+        let report = Report::builder()
+            .limits(Limits::none().with_max_rows(2))
+            .data(json!([{"a": 1}]))
+            .build()
+            .unwrap();
+        let tight = CsvOptions::new().with_limits(Limits::none().with_max_rows(0));
+        assert!(report.export_csv(tight).is_err());
+    }
+
+    #[test]
     fn builder_rejects_invalid_payloads() {
         assert!(Report::builder().layout(json!("not-an-object")).build().is_err());
         assert!(Report::builder().data(json!({"not": "an array"})).build().is_err());

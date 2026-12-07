@@ -428,4 +428,191 @@ mod tests {
         let error = list_pdf_attachments(&encrypted).unwrap_err();
         assert!(error.to_string().contains("encrypted"), "{error}");
     }
+
+    #[test]
+    fn falls_back_to_stream_size_and_decodes_utf16_names() {
+        let mut document = base_document();
+        let stream_id = document.add_object(Stream::new(dictionary! { "Type" => "EmbeddedFile" }, b"no-params".to_vec()));
+        let mut be_name = vec![0xFE, 0xFF];
+        for unit in "café.txt".encode_utf16() {
+            be_name.extend_from_slice(&unit.to_be_bytes());
+        }
+        let filespec_id = document.add_object(dictionary! {
+            "Type" => "Filespec",
+            "UF" => Object::String(be_name, lopdf::StringFormat::Literal),
+            "EF" => Object::Dictionary(dictionary! { "F" => Object::Reference(stream_id) }),
+        });
+        let names = Object::Dictionary(dictionary! {
+            "EmbeddedFiles" => Object::Dictionary(dictionary! {
+                "Names" => vec![
+                    Object::string_literal("fallback"),
+                    Object::Reference(filespec_id),
+                ],
+            }),
+        });
+        let pdf = save(document, names);
+        let listed = list_pdf_attachments(&pdf).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].name, "café.txt");
+        assert_eq!(listed[0].size, 9);
+        assert_eq!(extract_pdf_attachment(&pdf, "café.txt").unwrap(), b"no-params");
+
+        let mut document = base_document();
+        let stream_id = document.add_object(Stream::new(dictionary! { "Type" => "EmbeddedFile" }, b"le".to_vec()));
+        let mut le_name = vec![0xFF, 0xFE];
+        for unit in "le.txt".encode_utf16() {
+            le_name.extend_from_slice(&unit.to_le_bytes());
+        }
+        let filespec_id = document.add_object(dictionary! {
+            "Type" => "Filespec",
+            "UF" => Object::String(le_name, lopdf::StringFormat::Literal),
+            "EF" => Object::Dictionary(dictionary! { "F" => Object::Reference(stream_id) }),
+        });
+        let names = Object::Dictionary(dictionary! {
+            "EmbeddedFiles" => Object::Dictionary(dictionary! {
+                "Names" => vec![
+                    Object::string_literal("le"),
+                    Object::Reference(filespec_id),
+                ],
+            }),
+        });
+        let pdf = save(document, names);
+        let listed = list_pdf_attachments(&pdf).unwrap();
+        assert_eq!(listed[0].name, "le.txt");
+    }
+
+    #[test]
+    fn rejects_ambiguous_names_and_oversized_declared_sizes() {
+        let mut document = base_document();
+        let first = embedded_file(&mut document, "dup.txt", b"one", false);
+        let second = embedded_file(&mut document, "dup.txt", b"two", false);
+        let names = Object::Dictionary(dictionary! {
+            "EmbeddedFiles" => Object::Dictionary(dictionary! {
+                "Names" => vec![
+                    Object::string_literal("a"),
+                    Object::Reference(first),
+                    Object::string_literal("b"),
+                    Object::Reference(second),
+                ],
+            }),
+        });
+        let pdf = save(document, names);
+        let error = extract_pdf_attachment(&pdf, "dup.txt").unwrap_err();
+        assert!(error.to_string().contains("ambiguous"), "{error}");
+
+        let mut document = base_document();
+        let stream_id = document.add_object(Stream::new(
+            dictionary! {
+                "Type" => "EmbeddedFile",
+                "Params" => Object::Dictionary(dictionary! {
+                    "Size" => (PDF_ATTACHMENT_MAX_BYTES + 1) as i64,
+                }),
+            },
+            b"tiny".to_vec(),
+        ));
+        let filespec_id = document.add_object(dictionary! {
+            "Type" => "Filespec",
+            "UF" => Object::string_literal("big.bin"),
+            "EF" => Object::Dictionary(dictionary! { "F" => Object::Reference(stream_id) }),
+        });
+        let names = Object::Dictionary(dictionary! {
+            "EmbeddedFiles" => Object::Dictionary(dictionary! {
+                "Names" => vec![
+                    Object::string_literal("big.bin"),
+                    Object::Reference(filespec_id),
+                ],
+            }),
+        });
+        let pdf = save(document, names);
+        let error = extract_pdf_attachment(&pdf, "big.bin").unwrap_err();
+        assert!(error.to_string().contains("exceeds"), "{error}");
+    }
+
+    #[test]
+    fn maps_every_relationship() {
+        let mut document = base_document();
+        let relationships = [
+            ("Data", PdfAttachmentRelationship::Data),
+            ("Source", PdfAttachmentRelationship::Source),
+            ("Alternative", PdfAttachmentRelationship::Alternative),
+            ("Supplement", PdfAttachmentRelationship::Supplement),
+            ("EncryptedPayload", PdfAttachmentRelationship::EncryptedPayload),
+            ("FormData", PdfAttachmentRelationship::FormData),
+            ("Schema", PdfAttachmentRelationship::Schema),
+            ("Unknown", PdfAttachmentRelationship::Unspecified),
+        ];
+        let mut names = Vec::new();
+        for (index, (name, _)) in relationships.iter().enumerate() {
+            let filespec = embedded_file(&mut document, &format!("{index}.txt"), b"x", false);
+            if let Ok(object) = document.get_object_mut(filespec) {
+                object
+                    .as_dict_mut()
+                    .unwrap()
+                    .set("AFRelationship", Object::Name(name.as_bytes().to_vec()));
+            }
+            names.push(Object::string_literal(format!("{index}.txt")));
+            names.push(Object::Reference(filespec));
+        }
+        let names = Object::Dictionary(dictionary! {
+            "EmbeddedFiles" => Object::Dictionary(dictionary! {
+                "Names" => names,
+            }),
+        });
+        let pdf = save(document, names);
+        let listed = list_pdf_attachments(&pdf).unwrap();
+        for (index, (_, expected)) in relationships.iter().enumerate() {
+            assert_eq!(listed[index].relationship, *expected);
+        }
+    }
+
+    #[test]
+    fn rejects_more_than_the_attachment_limit_in_a_name_tree() {
+        let mut document = base_document();
+        let file = embedded_file(&mut document, "many.txt", b"x", false);
+        let mut names = Vec::new();
+        for index in 0..=PDF_ATTACHMENT_MAX_COUNT {
+            names.push(Object::string_literal(format!("{index}.txt")));
+            names.push(Object::Reference(file));
+        }
+        let names = Object::Dictionary(dictionary! {
+            "EmbeddedFiles" => Object::Dictionary(dictionary! {
+                "Names" => names,
+            }),
+        });
+        let pdf = save(document, names);
+        let error = list_pdf_attachments(&pdf).unwrap_err();
+        assert!(error.to_string().contains("more than"), "{error}");
+    }
+
+    #[test]
+    fn rejects_too_many_af_entries_and_deep_name_trees() {
+        let mut document = base_document();
+        let file = embedded_file(&mut document, "af.txt", b"af", false);
+        document
+            .catalog_mut()
+            .unwrap()
+            .set("AF", Object::Array(vec![Object::Reference(file); PDF_ATTACHMENT_MAX_COUNT + 1]));
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+        let error = list_pdf_attachments(&bytes).unwrap_err();
+        assert!(error.to_string().contains("more than"), "{error}");
+
+        let mut document = base_document();
+        let file = embedded_file(&mut document, "deep.txt", b"deep", false);
+        let mut node = dictionary! {
+            "Names" => vec![
+                Object::string_literal("deep.txt"),
+                Object::Reference(file),
+            ],
+        };
+        for _ in 0..34 {
+            node = dictionary! { "Kids" => vec![Object::Dictionary(node)] };
+        }
+        let names = Object::Dictionary(dictionary! {
+            "EmbeddedFiles" => Object::Dictionary(node),
+        });
+        let pdf = save(document, names);
+        let error = list_pdf_attachments(&pdf).unwrap_err();
+        assert!(error.to_string().contains("too deep"), "{error}");
+    }
 }

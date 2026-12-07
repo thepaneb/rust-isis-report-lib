@@ -27,6 +27,7 @@ pub const HMAC_MIN_KEY_BYTES: usize = 32;
 
 /// Signature algorithm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SignatureAlg {
     /// HMAC-SHA256 with a shared secret.
     HmacSha256,
@@ -61,6 +62,7 @@ impl std::fmt::Display for SignatureAlg {
 
 /// Verification outcome (`valid` plus machine-readable details).
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct SignatureInfo {
     /// Whether the signature matched.
     pub valid: bool,
@@ -80,6 +82,7 @@ pub struct SignatureInfo {
 
 /// Verification key material.
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub enum KeyMaterial<'a> {
     /// One key.
     Single(&'a [u8]),
@@ -650,6 +653,24 @@ mod extra_tests {
         let info = verify_pdf(&signed, KeyMaterial::Single(&[2u8; 32]), SignatureAlg::HmacSha256);
         assert!(!info.valid);
         assert!(info.reason.contains("signature mismatch"), "{}", info.reason);
+    }
+
+    #[test]
+    fn malformed_signature_hex_fails_closed() {
+        let hash = sha256_hex(b"%PDF-1.4\n%%EOF\n");
+        let block = signed_block(&format!(r#"{{"v":1,"alg":"hmac-sha256","sha256":"{hash}","sig":"zz"}}"#));
+        let info = verify_pdf(&block, KeyMaterial::Single(&[1u8; 32]), SignatureAlg::HmacSha256);
+        assert!(!info.valid);
+        assert_eq!(canonical_value(&Value::Float(f64::INFINITY)), "null");
+    }
+
+    #[test]
+    fn verification_reports_multiple_failures() {
+        let signed = sign_pdf(b"%PDF-1.4\n%%EOF\n", &[1u8; 32], SignatureAlg::HmacSha256, None, None).unwrap();
+        let keys = vec![[2u8; 32].to_vec(), [3u8; 32].to_vec()];
+        let info = verify_pdf(&signed, KeyMaterial::List(&keys), SignatureAlg::HmacSha256);
+        assert!(!info.valid);
+        assert!(info.reason.contains("2 tried"), "{}", info.reason);
     }
 
     #[test]

@@ -183,6 +183,40 @@ fn native_charts_match_the_requested_kind() {
 }
 
 #[test]
+fn duplicate_section_keys_get_suffixes() {
+    let (dataset, layout) = prepared(json!({
+        "meta": {"title": "T"},
+        "sections": [
+            {"type": "table", "title": "Sales", "layout": {"a": {"label": "A", "format_mask": "str"}}, "data": [{"a": "x"}]},
+            {"type": "table", "title": "Sales", "layout": {"a": {"label": "A", "format_mask": "str"}}, "data": [{"a": "y"}]},
+            {"type": "image", "title": "Logo", "alt": "Logo", "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="},
+            {"type": "image", "title": "Logo", "alt": "Logo", "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="},
+            {"type": "toc", "title": "Contents", "items": [{"title": "A"}]},
+            {"type": "toc", "title": "Contents", "items": [{"title": "B"}]},
+            {"type": "crosstab", "title": "Pivot", "rows": "r", "columns": "c", "measure": "v", "function": "sum", "data": [{"r": "x", "c": "y", "v": 1}]},
+            {"type": "crosstab", "title": "Pivot", "rows": "r", "columns": "c", "measure": "v", "function": "sum", "data": [{"r": "x", "c": "y", "v": 2}]},
+            {"type": "chart", "title": "Trend", "chart": {"kind": "bar", "labels": ["A"], "values": [1]}},
+            {"type": "chart", "title": "Trend", "chart": {"kind": "bar", "labels": ["A"], "values": [2]}}
+        ]
+    }));
+    let (tables, _) = collect_tables(&dataset, &layout, None);
+    let keys: Vec<&str> = tables.iter().map(|table| table.key.as_str()).collect();
+    for expected in [
+        "Sales",
+        "Sales_2",
+        "Logo",
+        "Logo_2",
+        "Contents",
+        "Contents_2",
+        "Pivot",
+        "Pivot_2",
+        "Trend",
+    ] {
+        assert!(keys.contains(&expected), "{keys:?}");
+    }
+}
+
+#[test]
 fn crosstab_renders_html_csv_and_xlsx() {
     let payload = Value::from_json(json!({
         "meta": {"title": "T"},

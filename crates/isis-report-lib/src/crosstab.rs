@@ -22,6 +22,7 @@ pub const FUNCTIONS: [&str; 7] = AGGREGATIONS;
 
 /// Normalized pivot: headers, raw cell values, totals and display defs.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Crosstab {
     /// Row header values.
     pub row_headers: Vec<Value>,
@@ -533,6 +534,33 @@ mod extra_tests {
         assert!(!ct.has_data());
         assert!(ct.row_headers.is_empty());
         assert!(ct.col_headers.is_empty());
+    }
+
+    #[test]
+    fn field_def_metadata_and_invalid_data_bar() {
+        let ct = build_crosstab(
+            &data(),
+            &value(json!({
+                "rows": {"field": "r", "footnote": {"mark": "*", "text": "Rows"}},
+                "columns": {"field": "c", "data_bar": true},
+                "measure": {"field": "v", "data_bar": false},
+                "function": "sum"
+            })),
+        )
+        .unwrap();
+        assert!(ct.row_field.get("footnote").is_some());
+        assert_eq!(ct.col_field.get("data_bar"), Some(&Value::Bool(true)));
+        assert_eq!(ct.measure_field.get("data_bar"), Some(&Value::Bool(false)));
+        assert!(build_crosstab(
+            &data(),
+            &value(json!({
+                "rows": "r",
+                "columns": "c",
+                "measure": {"field": "v", "data_bar": "yes"},
+                "function": "sum"
+            }))
+        )
+        .is_err());
     }
 
     #[test]

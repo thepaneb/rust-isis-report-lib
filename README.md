@@ -29,6 +29,18 @@ generate the golden fixtures in `crates/isis-report-lib/tests/fixtures/golden/`.
 | `cli` | `isis-report` binary and all browser/export features |
 | `weasyprint-cli` | Optional external `weasyprint` PDF shim |
 
+## Stability and support
+
+`0.10.0` is the release candidate for `1.0.0`. Public option structs and enums
+are `#[non_exhaustive]`, so construction and exhaustive matching need a small
+migration; everything else is additive. See the
+[1.0 upgrade guide](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/upgrade-1.0.md),
+the [API stability contract](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/stability.md)
+and the [support policy](https://github.com/thepaneb/rust-isis-report-lib/blob/main/SUPPORT.md).
+
+The MSRV is Rust 1.89. The latest two minor releases receive fixes, and
+deprecated items keep working for at least one minor before removal.
+
 ## Usage
 
 ```rust
@@ -65,11 +77,9 @@ use isis_report_lib::{PdfMetadata, PdfOptions, PdfProfile, RenderOptions};
 
 let pdf = report.export_pdf(&PdfOptions::default())?;
 
-let options = PdfOptions {
-    landscape: true,
-    page_ranges: Some("1-3".to_string()),
-    ..PdfOptions::default()
-};
+let options = PdfOptions::default()
+    .with_landscape(true)
+    .with_page_ranges("1-3");
 let pdf = report.export_pdf_with(&RenderOptions::default(), &options)?;
 
 let profile = PdfProfile::new()
@@ -316,6 +326,9 @@ crates/isis-report-lib/tests/fixtures/golden  # generated golden fixtures
 ## Documentation
 
 - [Python-to-Rust migration guide](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/migration-python.md)
+- [Support policy](https://github.com/thepaneb/rust-isis-report-lib/blob/main/SUPPORT.md)
+- [API stability](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/stability.md)
+- [1.0 upgrade guide](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/upgrade-1.0.md)
 - [Feature-gated input adapters](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/feature-gated-inputs.md)
 - [Roadmap](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/roadmap.md)
 - [0.2.0 API plan](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/roadmap-0.2.md)

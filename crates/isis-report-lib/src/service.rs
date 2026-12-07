@@ -21,6 +21,7 @@ use crate::pdf_backend::{Margins, PageFormat, PdfBackend, PdfOptions, PdfProfile
 
 /// Prepared report: dataset, layout and normalized metadata.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct PreparedReport {
     /// Template-ready dataset.
     pub dataset: Value,
@@ -414,6 +415,7 @@ pub fn prepare_report(payload: &Value, operator_limits: Option<Limits>) -> Resul
 
 /// Default pipeline service.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ReportService {
     /// Custom template directory.
     pub template_dir: Option<PathBuf>,
@@ -787,6 +789,52 @@ mod tests {
             let titles = ReportService::toc_titles(&prepared);
             assert_eq!(titles.get("section-1").map(String::as_str), Some("Intro"));
             assert_eq!(titles.get("section-2").map(String::as_str), Some("Totals"));
+        }
+    }
+
+    #[test]
+    fn section_helpers_and_validation_edges() {
+        let crosstab = value(json!({
+            "row_field": {"footnote": {"mark": "*", "text": "Rows"}},
+            "col_field": {"footnote": {"mark": "*", "text": "Duplicate"}},
+            "measure_field": {"footnote": {"mark": "", "text": "Empty"}},
+        }));
+        assert_eq!(crosstab_footnotes(&crosstab), vec![("*".to_string(), "Rows".to_string())]);
+        assert!(crosstab_footnotes(&Value::Null).is_empty());
+
+        let items = vec![
+            value(json!({"label": "A", "footnote": {"mark": "*", "text": "One"}})),
+            value(json!({"label": "B", "footnote": {"mark": "*", "text": "Two"}})),
+            value(json!({"label": "C"})),
+        ];
+        assert_eq!(item_footnotes(&items).len(), 1);
+
+        assert_eq!(margin_value(None, "1in").unwrap(), "1in");
+        assert_eq!(margin_value(Some(&Value::Int(2)), "1in").unwrap(), "2in");
+        assert_eq!(margin_value(Some(&Value::UInt(3)), "1in").unwrap(), "3in");
+        assert_eq!(margin_value(Some(&Value::Float(0.5)), "1in").unwrap(), "0.5in");
+        assert!(margin_value(Some(&Value::Bool(true)), "1in").is_err());
+        assert!(margin_value(Some(&Value::Int(-1)), "1in").is_err());
+
+        let meta = Meta::new();
+        let body = value(json!({"type": "text", "title": "Body", "body": "Paragraph"}))
+            .as_object()
+            .unwrap()
+            .clone();
+        let (dataset, _) = prepare_sections(&[body], &meta).unwrap();
+        assert!(dataset.get("sections").is_some());
+
+        let invalid = [
+            json!({"type": "text", "paragraphs": [1]}),
+            json!({"type": "kpi", "items": [{"value": 1}]}),
+            json!({"type": "kpi", "items": [1]}),
+            json!({"type": "kpi", "items": [{"label": "A", "footnote": ""}]}),
+            json!({"type": "image", "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "alt": 1}),
+            json!({"type": "unknown"}),
+        ];
+        for section in invalid {
+            let section = value(section).as_object().unwrap().clone();
+            assert!(prepare_sections(&[section], &meta).is_err());
         }
     }
 

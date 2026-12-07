@@ -20,6 +20,7 @@ use crate::value::Value;
 
 /// Options shared by reader-based input adapters.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ReadOptions {
     /// Abort early when the input exceeds these caps.
     pub limits: Option<Limits>,
@@ -1424,6 +1425,48 @@ mod tests {
                 {"name": "B", "total": null, "ratio": null}
             ]})
         );
+    }
+
+    #[cfg(feature = "polars")]
+    #[test]
+    fn polars_any_value_conversion_covers_scalar_types() {
+        use polars::prelude::{AnyValue, TimeUnit};
+        assert_eq!(any_value_to_value(AnyValue::Null), Value::Null);
+        assert_eq!(any_value_to_value(AnyValue::Boolean(true)), Value::Bool(true));
+        assert_eq!(any_value_to_value(AnyValue::Int8(1)), Value::Int(1));
+        assert_eq!(any_value_to_value(AnyValue::Int16(2)), Value::Int(2));
+        assert_eq!(any_value_to_value(AnyValue::Int32(3)), Value::Int(3));
+        assert_eq!(any_value_to_value(AnyValue::Int64(4)), Value::Int(4));
+        assert_eq!(any_value_to_value(AnyValue::UInt8(5)), Value::UInt(5));
+        assert_eq!(any_value_to_value(AnyValue::UInt16(6)), Value::UInt(6));
+        assert_eq!(any_value_to_value(AnyValue::UInt32(7)), Value::UInt(7));
+        assert_eq!(any_value_to_value(AnyValue::UInt64(8)), Value::UInt(8));
+        assert_eq!(any_value_to_value(AnyValue::Float32(1.5)), Value::Float(1.5));
+        assert_eq!(any_value_to_value(AnyValue::Float64(2.5)), Value::Float(2.5));
+        assert_eq!(any_value_to_value(AnyValue::String("x")), Value::String("x".into()));
+        assert_eq!(any_value_to_value(AnyValue::Binary(&[1, 2])), Value::String("AQI=".into()));
+        assert!(matches!(any_value_to_value(AnyValue::Date(19724)), Value::Date(_)));
+        assert!(matches!(
+            any_value_to_value(AnyValue::Datetime(0, TimeUnit::Milliseconds, None)),
+            Value::DateTime(_)
+        ));
+        assert_eq!(
+            any_value_to_value(AnyValue::Duration(1500, TimeUnit::Milliseconds)),
+            Value::Int(1500)
+        );
+        assert_eq!(
+            any_value_to_value(AnyValue::Time(3_723_000_000_000)),
+            Value::String("01:02:03.000000000".into())
+        );
+        assert!(matches!(any_value_to_value(AnyValue::Decimal(12345, 10, 2)), Value::Decimal(_)));
+        assert!(matches!(
+            any_value_to_value(AnyValue::Int128(i128::from(i64::MAX) + 1)),
+            Value::String(_)
+        ));
+        assert!(matches!(
+            any_value_to_value(AnyValue::UInt128(u128::from(u64::MAX) + 1)),
+            Value::String(_)
+        ));
     }
 
     #[cfg(feature = "duckdb")]

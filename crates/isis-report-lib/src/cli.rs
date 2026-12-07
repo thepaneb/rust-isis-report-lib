@@ -32,6 +32,7 @@ use crate::{PageFormat, PdfAConformance, PdfAttachment, PdfEncryption, PdfMetada
 ///
 /// [`parse_from`] parses the full binary surface, including the PDF-only
 /// flags that are not fields of [`GenerateArgs`].
+#[non_exhaustive]
 pub struct Cli {
     /// Selected subcommand.
     #[command(subcommand)]
@@ -40,6 +41,7 @@ pub struct Cli {
 
 /// CLI subcommands.
 #[derive(Debug, Subcommand)]
+#[non_exhaustive]
 pub enum Command {
     /// Generate a report (PDF, XLSX, CSV, HTML or text).
     Generate(GenerateArgs),
@@ -104,6 +106,7 @@ pub enum Command {
 
 /// Input file format.
 #[derive(Debug, Clone, ValueEnum)]
+#[non_exhaustive]
 pub enum InputFormat {
     /// Detect from the file extension.
     Auto,
@@ -119,6 +122,7 @@ pub enum InputFormat {
 
 /// Report output format.
 #[derive(Debug, Clone, ValueEnum)]
+#[non_exhaustive]
 pub enum OutputFormat {
     /// Detect from the output path.
     Auto,
@@ -136,6 +140,7 @@ pub enum OutputFormat {
 
 /// Key type for `keygen`.
 #[derive(Debug, Clone, ValueEnum)]
+#[non_exhaustive]
 pub enum KeyKind {
     /// HMAC-SHA256 shared secret.
     Hmac,
@@ -145,6 +150,7 @@ pub enum KeyKind {
 
 /// Signature algorithm argument.
 #[derive(Debug, Clone, ValueEnum)]
+#[non_exhaustive]
 pub enum AlgArg {
     /// HMAC-SHA256.
     #[value(name = "hmac-sha256")]
@@ -165,6 +171,7 @@ impl From<AlgArg> for SignatureAlg {
 
 /// Arguments for `generate`.
 #[derive(Debug, clap::Args)]
+#[non_exhaustive]
 pub struct GenerateArgs {
     /// Input file (.json, .jsonl, .toon or .csv).
     pub input: PathBuf,
@@ -283,6 +290,7 @@ where
 #[cfg(feature = "pdf")]
 #[derive(Debug, Parser)]
 #[command(name = "isis-report attachments", about = "List or extract embedded files from a PDF.")]
+#[non_exhaustive]
 pub struct AttachmentsCli {
     /// Selected attachments subcommand.
     #[command(subcommand)]
@@ -292,6 +300,7 @@ pub struct AttachmentsCli {
 /// Attachments subcommands.
 #[cfg(feature = "pdf")]
 #[derive(Debug, Subcommand)]
+#[non_exhaustive]
 pub enum AttachmentsCommand {
     /// List embedded files.
     List(AttachmentsListArgs),
@@ -302,6 +311,7 @@ pub enum AttachmentsCommand {
 /// Arguments for `attachments list`.
 #[cfg(feature = "pdf")]
 #[derive(Debug, clap::Args)]
+#[non_exhaustive]
 pub struct AttachmentsListArgs {
     /// PDF file.
     pub input: PathBuf,
@@ -313,6 +323,7 @@ pub struct AttachmentsListArgs {
 /// Arguments for `attachments extract`.
 #[cfg(feature = "pdf")]
 #[derive(Debug, clap::Args)]
+#[non_exhaustive]
 pub struct AttachmentsExtractArgs {
     /// PDF file.
     pub input: PathBuf,
@@ -515,6 +526,7 @@ fn pdf_cli_options(matches: &clap::ArgMatches) -> PdfCliOptions {
 
 /// Arguments for `render`.
 #[derive(Debug, clap::Args)]
+#[non_exhaustive]
 pub struct RenderArgs {
     /// Input file (.json, .jsonl, .toon or .csv).
     pub input: PathBuf,
@@ -1265,6 +1277,78 @@ mod tests {
     fn unlimited_conflicts_with_caps() {
         assert!(limits_from_args(true, Some(1), None).is_err());
         assert!(limits_from_args(true, None, None).unwrap().unwrap().is_empty());
+    }
+
+    #[test]
+    fn generate_flag_conflicts_and_render_errors() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(&input, r#"{"meta":{"title":"T"},"data":[{"a":1}]}"#).unwrap();
+        let input = input.to_str().unwrap();
+
+        assert_eq!(run_with_args(&["isis-report", "generate", input, "--format", "csv", "--pdf-ua"]), 2);
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input,
+                "--format",
+                "csv",
+                "--debug-dir",
+                directory.path().to_str().unwrap(),
+            ]),
+            2
+        );
+        assert_eq!(run_with_args(&["isis-report", "render", input, "--format", "pdf"]), 2);
+
+        std::env::set_var("ISIS_REPORT_TEST_CONFLICT_PW", "secret");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input,
+                "--pdf-a",
+                "3b",
+                "--user-password-env",
+                "ISIS_REPORT_TEST_CONFLICT_PW",
+                "--output",
+                directory.path().join("out.pdf").to_str().unwrap(),
+            ]),
+            2
+        );
+        std::env::remove_var("ISIS_REPORT_TEST_CONFLICT_PW");
+    }
+
+    #[test]
+    fn keygen_ed25519_writes_both_keys() {
+        let directory = tempfile::tempdir().unwrap();
+        let private = directory.path().join("private.bin");
+        let public = directory.path().join("public.bin");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "keygen",
+                "--kind",
+                "ed25519",
+                "--output",
+                private.to_str().unwrap(),
+                "--public-out",
+                public.to_str().unwrap(),
+            ]),
+            0
+        );
+        assert!(private.metadata().unwrap().len() > 0);
+        assert!(public.metadata().unwrap().len() > 0);
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn attachments_errors_return_one() {
+        assert_eq!(run_attachments_from(["isis-report", "attachments", "list", "missing.pdf"]), 1);
+        assert_eq!(
+            run_attachments_from(["isis-report", "attachments", "extract", "missing.pdf", "--name", "x"]),
+            1
+        );
     }
 
     #[test]

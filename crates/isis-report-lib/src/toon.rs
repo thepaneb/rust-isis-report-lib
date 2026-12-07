@@ -323,6 +323,12 @@ mod tests {
     }
 
     #[test]
+    fn parser_new_and_row_validation() {
+        let parser = ToonParser::new();
+        assert!(parser.parse("meta:\n  title: T\ndata[1]{a,b}:\n  1").is_err());
+    }
+
+    #[test]
     fn full_example_file() {
         let text = std::fs::read_to_string(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

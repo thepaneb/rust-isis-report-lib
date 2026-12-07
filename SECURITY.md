@@ -2,7 +2,9 @@
 
 ## Supported versions
 
-Security fixes are applied to the latest published release.
+Security fixes are applied to the latest two minor releases. The full window,
+including the `0.x` policy, is documented in [SUPPORT.md](SUPPORT.md) and
+[docs/support.md](docs/support.md).
 
 ## Reporting a vulnerability
 

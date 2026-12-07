@@ -40,6 +40,7 @@ use tokio::sync::{mpsc, oneshot};
 
 /// PDF page format.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[non_exhaustive]
 pub enum PageFormat {
     /// ISO A0.
     A0,
@@ -118,6 +119,7 @@ impl std::str::FromStr for PageFormat {
 
 /// Page margins in CSS lengths (e.g. `.15in`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Margins {
     /// Top margin.
     pub top: String,
@@ -127,6 +129,43 @@ pub struct Margins {
     pub left: String,
     /// Right margin.
     pub right: String,
+}
+
+impl Margins {
+    /// Set the top margin.
+    pub fn with_top(mut self, top: impl Into<String>) -> Self {
+        self.top = top.into();
+        self
+    }
+
+    /// Set the bottom margin.
+    pub fn with_bottom(mut self, bottom: impl Into<String>) -> Self {
+        self.bottom = bottom.into();
+        self
+    }
+
+    /// Set the left margin.
+    pub fn with_left(mut self, left: impl Into<String>) -> Self {
+        self.left = left.into();
+        self
+    }
+
+    /// Set the right margin.
+    pub fn with_right(mut self, right: impl Into<String>) -> Self {
+        self.right = right.into();
+        self
+    }
+
+    /// Use the same value for all four margins.
+    pub fn all(margin: impl Into<String>) -> Self {
+        let margin = margin.into();
+        Self {
+            top: margin.clone(),
+            bottom: margin.clone(),
+            left: margin.clone(),
+            right: margin,
+        }
+    }
 }
 
 impl Default for Margins {
@@ -807,6 +846,7 @@ fn audit_type0_font(document: &Document, font: &lopdf::Dictionary) -> (String, O
 
 /// PDF backend selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[non_exhaustive]
 pub enum PdfBackend {
     /// Built-in Chromium/CDP backend (default).
     #[default]
@@ -818,6 +858,7 @@ pub enum PdfBackend {
 
 /// Portable PDF options.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct PdfOptions {
     /// Backend selection.
     pub backend: PdfBackend,
@@ -883,6 +924,109 @@ impl Default for PdfOptions {
 }
 
 impl PdfOptions {
+    /// Select the PDF backend.
+    pub fn with_backend(mut self, backend: PdfBackend) -> Self {
+        self.backend = backend;
+        self
+    }
+
+    /// Set the page size.
+    pub fn with_format(mut self, format: PageFormat) -> Self {
+        self.format = format;
+        self
+    }
+
+    /// Enable or disable landscape orientation.
+    pub fn with_landscape(mut self, landscape: bool) -> Self {
+        self.landscape = landscape;
+        self
+    }
+
+    /// Render or suppress the Chromium header/footer templates.
+    pub fn with_display_header_footer(mut self, display: bool) -> Self {
+        self.display_header_footer = display;
+        self
+    }
+
+    /// Set the Chromium header template.
+    pub fn with_header_template(mut self, template: impl Into<String>) -> Self {
+        self.header_template = Some(template.into());
+        self
+    }
+
+    /// Set the Chromium footer template.
+    pub fn with_footer_template(mut self, template: impl Into<String>) -> Self {
+        self.footer_template = Some(template.into());
+        self
+    }
+
+    /// Set all page margins.
+    pub fn with_margin(mut self, margin: Margins) -> Self {
+        self.margin = margin;
+        self
+    }
+
+    /// Print CSS backgrounds.
+    pub fn with_print_background(mut self, print_background: bool) -> Self {
+        self.print_background = print_background;
+        self
+    }
+
+    /// Set the page scale (0.1 to 2.0).
+    pub fn with_scale(mut self, scale: f64) -> Self {
+        self.scale = Some(scale);
+        self
+    }
+
+    /// Set the page ranges, such as `1-3,5`.
+    pub fn with_page_ranges(mut self, ranges: impl Into<String>) -> Self {
+        self.page_ranges = Some(ranges.into());
+        self
+    }
+
+    /// Set a custom page width and height.
+    pub fn with_size(mut self, width: impl Into<String>, height: impl Into<String>) -> Self {
+        self.width = Some(width.into());
+        self.height = Some(height.into());
+        self
+    }
+
+    /// Set the render timeout in milliseconds.
+    pub fn with_timeout_ms(mut self, timeout_ms: u64) -> Self {
+        self.timeout_ms = Some(timeout_ms);
+        self
+    }
+
+    /// Emit a PDF outline/bookmark tree.
+    pub fn with_outline(mut self, outline: bool) -> Self {
+        self.outline = outline;
+        self
+    }
+
+    /// Emit a tagged/accessible PDF.
+    pub fn with_tagged(mut self, tagged: bool) -> Self {
+        self.tagged = tagged;
+        self
+    }
+
+    /// Prefer the CSS `@page` size.
+    pub fn with_prefer_css_page_size(mut self, prefer: bool) -> Self {
+        self.prefer_css_page_size = prefer;
+        self
+    }
+
+    /// Set the hosts allowed to load external resources.
+    pub fn with_allowed_hosts(mut self, hosts: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.allowed_hosts = Some(hosts.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// Write `report.html`, `report.png` and `trace.json` to this directory.
+    pub fn with_debug_dir(mut self, directory: impl Into<PathBuf>) -> Self {
+        self.debug_dir = Some(directory.into());
+        self
+    }
+
     /// Validate option ranges before launching a browser.
     pub fn validate(&self) -> Result<(), PdfError> {
         if self.width.is_some() != self.height.is_some() {
@@ -1159,6 +1303,7 @@ struct PdfPool {
 
 /// Process-wide PDF pool metrics.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct PdfPoolStats {
     /// Number of live worker threads (0 when the pool is not started).
     pub workers: usize,
@@ -2478,6 +2623,7 @@ async fn render_weasyprint(html: &str, options: &PdfOptions) -> Result<Vec<u8>, 
 
 /// PDF backend error.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum PdfError {
     /// The backend is not implemented for this build.
     #[error("PDF backend is not implemented yet")]
@@ -2491,6 +2637,65 @@ pub enum PdfError {
 mod tests {
     use super::*;
     use crate::Value;
+
+    #[test]
+    fn option_builders_apply_values() {
+        let margins = Margins::default()
+            .with_top("1in")
+            .with_bottom("2in")
+            .with_left("3in")
+            .with_right("4in");
+        assert_eq!(margins.top, "1in");
+        assert_eq!(margins.bottom, "2in");
+        assert_eq!(margins.left, "3in");
+        assert_eq!(margins.right, "4in");
+
+        let all = Margins::all("5mm");
+        assert_eq!(all.top, "5mm");
+        assert_eq!(all.bottom, "5mm");
+        assert_eq!(all.left, "5mm");
+        assert_eq!(all.right, "5mm");
+
+        let options = PdfOptions::default()
+            .with_backend(PdfBackend::Chromium)
+            .with_format(PageFormat::Letter)
+            .with_landscape(true)
+            .with_display_header_footer(false)
+            .with_header_template("<header></header>")
+            .with_footer_template("<footer></footer>")
+            .with_margin(all)
+            .with_print_background(false)
+            .with_scale(0.8)
+            .with_page_ranges("1-3")
+            .with_size("8.5in", "11in")
+            .with_timeout_ms(1234)
+            .with_outline(true)
+            .with_tagged(true)
+            .with_prefer_css_page_size(true)
+            .with_allowed_hosts(["example.com", "cdn.example.com"])
+            .with_debug_dir("target/pdf-debug");
+        assert_eq!(options.backend, PdfBackend::Chromium);
+        assert_eq!(options.format, PageFormat::Letter);
+        assert!(options.landscape);
+        assert!(!options.display_header_footer);
+        assert_eq!(options.header_template.as_deref(), Some("<header></header>"));
+        assert_eq!(options.footer_template.as_deref(), Some("<footer></footer>"));
+        assert_eq!(options.margin.top, "5mm");
+        assert!(!options.print_background);
+        assert_eq!(options.scale, Some(0.8));
+        assert_eq!(options.page_ranges.as_deref(), Some("1-3"));
+        assert_eq!(options.width.as_deref(), Some("8.5in"));
+        assert_eq!(options.height.as_deref(), Some("11in"));
+        assert_eq!(options.timeout_ms, Some(1234));
+        assert!(options.outline);
+        assert!(options.tagged);
+        assert!(options.prefer_css_page_size);
+        assert_eq!(
+            options.allowed_hosts.as_deref(),
+            Some(["example.com".to_string(), "cdn.example.com".to_string()].as_slice())
+        );
+        assert_eq!(options.debug_dir.as_deref(), Some(std::path::Path::new("target/pdf-debug")));
+    }
 
     struct PoolCleanup;
 
@@ -3433,6 +3638,31 @@ mod tests {
         .await
         .unwrap_err();
         assert!(error.to_string().contains("PDF/UA-1"), "{error}");
+    }
+
+    #[test]
+    fn rejects_pdf_ua_with_encryption() {
+        let encryption = PdfEncryption::new("user", "owner");
+        let error = apply_pdf_metadata_with_toc(
+            minimal_pdf(),
+            &PdfMetadata::default(),
+            true,
+            false,
+            None,
+            &[],
+            &BTreeMap::new(),
+            Some(&encryption),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("PDF/UA"), "{error}");
+    }
+
+    #[test]
+    fn high_quality_print_permission_can_be_revoked() {
+        let bits = to_lopdf_permissions(PdfPermissions::all().with_high_quality_print(false));
+        assert!(!bits.contains(LopdfPermissions::PRINTABLE_IN_HIGH_QUALITY));
+        let bits = to_lopdf_permissions(PdfPermissions::all().with_print(false));
+        assert!(!bits.contains(LopdfPermissions::PRINTABLE));
     }
 
     #[test]

@@ -6,6 +6,7 @@ use crate::payload::Limits;
 
 /// Options for HTML rendering.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct RenderOptions {
     /// Directory with custom templates. `None` uses the bundled templates.
     pub template_dir: Option<PathBuf>,
@@ -62,6 +63,7 @@ impl RenderOptions {
 
 /// Options for CSV export.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct CsvOptions {
     /// Field delimiter.
     pub delimiter: char,
@@ -108,6 +110,7 @@ impl CsvOptions {
 
 /// Options for XLSX export.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct XlsxOptions {
     /// Optional operator quotas.
     pub limits: Option<Limits>,
@@ -128,6 +131,7 @@ impl XlsxOptions {
 
 /// Options for plain-text export.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TextOptions {
     /// Strip control characters and terminal escape sequences.
     pub sanitize: bool,

@@ -5,7 +5,8 @@
 - [ ] Working tree is clean and `main` is up to date with `origin`.
 - [ ] CI is green on all jobs: fmt, clippy, semver checks, fuzz target
       compilation, Linux/Windows/macOS tests (with full Chrome PDF e2e on all
-      three), MSRV, cargo-deny, performance budgets and the 85% coverage gate.
+      three), MSRV, cargo-deny, performance budgets, the feature matrix and the
+      90% coverage gate.
 - [ ] `cargo test --workspace --all-features` passes locally.
 - [ ] `cargo clippy --workspace --all-features --all-targets -- -D warnings`
       passes.
@@ -13,6 +14,11 @@
 - [ ] `cargo deny check` passes.
 - [ ] `cargo +1.89 check -p isis-report-lib --features cli` passes.
 - [ ] `cargo check --manifest-path fuzz/Cargo.toml --all-targets` passes.
+- [ ] The feature matrix passes:
+      `cargo check -p isis-report-lib --no-default-features` plus each feature
+      in isolation.
+- [ ] [SUPPORT.md](../SUPPORT.md), [stability.md](stability.md) and the
+      [upgrade guide](upgrade-1.0.md) are current.
 - [ ] `cargo run --release -p isis-report-lib --features cli --example perf_check`
       passes.
 - [ ] PDF e2e passes locally (or in CI):
@@ -42,13 +48,15 @@ the crate version (`vX.Y.Z` for crate version `X.Y.Z`).
 
 ```console
 cargo llvm-cov --workspace --all-features --summary-only
-cargo llvm-cov --workspace --all-features --fail-under-lines 85 -- --include-ignored --test-threads=1
+cargo llvm-cov --workspace --all-features --fail-under-lines 90 -- --include-ignored --test-threads=1
 ```
 
 The threshold is a release gate; if a new feature lowers coverage, add a
 regression test instead of lowering the gate. CI runs the same command with
 `--include-ignored --test-threads=1` and a Chrome installation, so PDF e2e
-coverage counts toward the 85% line gate.
+coverage counts toward the 90% line gate. The current target is 95% total; the
+gate is deliberately lower so a single untested error path does not block a
+release.
 
 ## SBOM
 

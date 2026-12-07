@@ -612,6 +612,57 @@ mod extra_tests {
     }
 
     #[test]
+    fn scalar_edges_cover_remaining_variants() {
+        assert!(!py_truthy(&Value::Bool(false)));
+        assert!(!py_truthy(&Value::UInt(0)));
+        assert!(!py_truthy(&Value::Decimal(Decimal::ZERO)));
+        assert!(py_truthy(&Value::Date(NaiveDate::from_ymd_opt(2024, 1, 1).unwrap())));
+        assert!(!py_truthy(&Value::Array(vec![])));
+        assert_eq!(py_str(&Value::Bool(false)), "False");
+        assert_eq!(py_str(&Value::UInt(7)), "7");
+        assert_eq!(py_str(&Value::Decimal(Decimal::new(15, 1))), "1.5");
+        let datetime = DateTime::parse_from_rfc3339("2024-01-02T03:04:05.123456+00:00").unwrap();
+        assert_eq!(py_str(&Value::DateTime(datetime)), "2024-01-02 03:04:05.123456+00:00");
+        let datetime = DateTime::parse_from_rfc3339("2024-01-02T03:04:05+00:00").unwrap();
+        assert_eq!(py_str(&Value::DateTime(datetime)), "2024-01-02 03:04:05+00:00");
+        assert_eq!(py_string_repr("a\\b\nc\td"), "'a\\\\b\\nc\\td'");
+        assert!(py_string_repr("\u{7}").contains("\\x07"));
+        assert!(py_string_repr("\u{200b}").contains("\\u200b"));
+        assert!(py_string_repr("\u{e0001}").contains("\\U000e0001"));
+
+        assert_eq!(py_int(&Value::UInt(u64::MAX)).unwrap_err(), PyOpError::Overflow);
+        assert_eq!(py_int(&Value::Float(f64::NAN)).unwrap_err(), PyOpError::ValueError);
+        assert_eq!(py_int(&Value::Float(1e300)).unwrap_err(), PyOpError::Overflow);
+        assert_eq!(py_int(&Value::Decimal(Decimal::new(15, 1))).unwrap(), 1);
+        assert_eq!(py_int(&Value::Bool(false)).unwrap(), 0);
+        assert_eq!(py_float(&Value::Bool(false)).unwrap(), 0.0);
+        assert_eq!(py_float(&Value::String("inf".into())).unwrap(), f64::INFINITY);
+        assert_eq!(py_float(&Value::String("-infinity".into())).unwrap(), f64::NEG_INFINITY);
+        assert!(py_float(&Value::String("nan".into())).unwrap().is_nan());
+
+        assert!(py_eq(&Value::Decimal(Decimal::new(10, 1)), &Value::Int(1)));
+        assert!(py_eq(&Value::Int(1), &Value::Decimal(Decimal::new(10, 1))));
+        assert!(py_eq(&Value::Decimal(Decimal::new(10, 1)), &Value::UInt(1)));
+        assert!(py_eq(&Value::UInt(1), &Value::Decimal(Decimal::new(10, 1))));
+        assert!(py_eq(&Value::Object(Value::object()), &Value::Object(Value::object())));
+        let date = Value::Date(NaiveDate::from_ymd_opt(2024, 1, 1).unwrap());
+        assert_eq!(py_cmp(&date, &date), Some(Ordering::Equal));
+        assert_eq!(
+            py_cmp(
+                &Value::DateTime(DateTime::parse_from_rfc3339("2024-01-02T03:04:05+00:00").unwrap()),
+                &Value::DateTime(DateTime::parse_from_rfc3339("2024-01-03T03:04:05+00:00").unwrap())
+            ),
+            Some(Ordering::Less)
+        );
+        assert!(matches!(
+            sort_key(&Value::DateTime(DateTime::parse_from_rfc3339("2024-01-02T03:04:05+00:00").unwrap())),
+            SortKey::Text(_)
+        ));
+        assert!(matches!(sort_key(&Value::UInt(1)), SortKey::Number(_)));
+        assert!(matches!(sort_key(&Value::Decimal(Decimal::new(15, 1))), SortKey::Number(_)));
+    }
+
+    #[test]
     fn numeric_parsing_rejects_garbage_and_overflow() {
         assert_eq!(py_int(&Value::Bool(true)).unwrap(), 1);
         assert_eq!(py_int(&Value::Float(2.9)).unwrap(), 2);

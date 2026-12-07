@@ -45,6 +45,7 @@ const META_KEYS: [&str; 19] = [
 
 /// Operator/payload quota caps.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Limits {
     /// Maximum number of data rows, when set.
     pub max_rows: Option<usize>,
@@ -64,6 +65,18 @@ impl Limits {
     /// Disable both caps.
     pub fn none() -> Self {
         Self::default()
+    }
+
+    /// Set the maximum number of data rows.
+    pub fn with_max_rows(mut self, max_rows: usize) -> Self {
+        self.max_rows = Some(max_rows);
+        self
+    }
+
+    /// Set the maximum serialized payload size in bytes.
+    pub fn with_max_bytes(mut self, max_bytes: usize) -> Self {
+        self.max_bytes = Some(max_bytes);
+        self
     }
 
     /// Return `true` when both caps are disabled.
@@ -310,6 +323,7 @@ impl Meta {
 
 /// A validated payload ready for shaping.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Payload {
     /// Original payload value.
     pub raw: Value,
@@ -693,6 +707,37 @@ mod tests {
 
     fn value(value: serde_json::Value) -> Value {
         Value::from_json(value)
+    }
+
+    #[test]
+    fn limit_builders_set_caps() {
+        let limits = Limits::none().with_max_rows(10).with_max_bytes(2048);
+        assert_eq!(limits.max_rows, Some(10));
+        assert_eq!(limits.max_bytes, Some(2048));
+        assert!(!limits.is_empty());
+        assert_eq!(Limits::defaults().max_rows, Some(DEFAULT_MAX_ROWS));
+        assert_eq!(Limits::defaults().max_bytes, Some(DEFAULT_MAX_BYTES));
+    }
+
+    #[test]
+    fn meta_and_section_validation_edges() {
+        assert!(normalize_payload(&value(json!({"meta": null, "data": []})), None).is_ok());
+        assert!(normalize_payload(&value(json!({"meta": 1, "data": []})), None).is_err());
+        assert!(normalize_payload(&value(json!({"meta": {"summary_side": "middle"}, "data": []})), None).is_err());
+        assert!(normalize_payload(&value(json!({"meta": {"source_note": 1}, "data": []})), None).is_err());
+        assert!(normalize_payload(&value(json!({"meta": {"source_note": ""}, "data": []})), None).is_err());
+        assert!(normalize_payload(&value(json!({"meta": {"logo": "not-a-data-uri"}, "data": []})), None).is_err());
+        assert!(normalize_payload(&value(json!({"meta": {"watermark": 1}, "data": []})), None).is_err());
+        assert!(normalize_payload(&value(json!({"meta": {"limits": {"max_rows": 0}}, "data": []})), None).is_err());
+        assert!(normalize_payload(&value(json!({"meta": {"limits": {"bogus": 1}}, "data": []})), None).is_err());
+        assert!(normalize_payload(&value(json!({"sections": 1})), None).is_err());
+        assert!(normalize_payload(&value(json!({"sections": [1]})), None).is_err());
+        assert_eq!(count_payload_records(&Value::Int(1)), 0);
+        assert_eq!(count_payload_records(&value(json!({"sections": 1}))), 0);
+        assert_eq!(
+            count_payload_records(&value(json!({"sections": [1, {"type": "table", "data": [{"a": 1}]}]}))),
+            1
+        );
     }
 
     #[test]

@@ -4,6 +4,37 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2026-12-07
+
+`0.10.0` is the release candidate for `1.0.0`: it freezes the public contract
+without changing behavior.
+
+### Added
+
+- `#[non_exhaustive]` on public option structs and enums, with new builders for
+  `PdfOptions`, `Margins`, `Limits`, `SummaryRow`, `Footnote` and `ColorScale`.
+- [SUPPORT.md](SUPPORT.md), [docs/support.md](docs/support.md),
+  [docs/stability.md](docs/stability.md) and
+  [docs/upgrade-1.0.md](docs/upgrade-1.0.md).
+- A `Feature matrix` CI job that checks `--no-default-features`, each feature in
+  isolation and `--all-features`.
+- Edge-case tests for attachment limits and name trees, section validation, CLI
+  errors, payload defaults, formatting fallbacks and signing failures.
+
+### Changed
+
+- Total line coverage is **95.10%** and the CI gate is **90%** (was 85%).
+- The test suite grew to **402 entries** (282 lib, 13 CLI e2e, 11 parity, 85
+  regressions, 11 doctests).
+- The release checklist, roadmap, parity matrix and Python migration guide were
+  refreshed for the 1.0 freeze.
+
+### Breaking (pre-1.0)
+
+- External struct literals for non-exhaustive option structs no longer compile;
+  use `Default` plus builders or field mutation. Exhaustive matches on public
+  enums need a wildcard arm. See the [upgrade guide](docs/upgrade-1.0.md).
+
 ## [0.9.0] - 2026-12-07
 
 ### Added
@@ -263,7 +294,8 @@ Initial Rust port of the Python `isis-report-lib`.
 - Documentation: README, ADRs, Python-to-Rust migration guide and release
   checklist.
 
-[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.2...v0.8.0
 [0.6.2]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.1...v0.6.2
