@@ -4,6 +4,28 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-12-07
+
+### Added
+
+- `PdfEncryption` and `PdfPermissions` with `PdfProfile::with_encryption` for
+  AES-256 (V5/R6) encrypted PDFs, user/owner passwords, permission bits and
+  optional metadata encryption.
+- CLI `--user-password-env`, `--owner-password-env`, `--permissions` and
+  `--no-encrypt-metadata`; passwords are read from environment variables, never
+  from command-line flags.
+- Encrypted output is written with a classic xref table so readers can decrypt
+  it without object streams.
+
+### Changed
+
+- PDF/A and PDF/UA output reject encryption; PDF/A forbids it and PDF/UA-1
+  encrypted output is not validated in this release.
+
+### Fixed
+
+- Updated `serde_json` to 1.0.157 for RUSTSEC-2026-0650.
+
 ## [0.8.0] - 2026-12-07
 
 ### Added
@@ -241,7 +263,8 @@ Initial Rust port of the Python `isis-report-lib`.
 - Documentation: README, ADRs, Python-to-Rust migration guide and release
   checklist.
 
-[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.2...v0.8.0
 [0.6.2]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.0...v0.6.1
