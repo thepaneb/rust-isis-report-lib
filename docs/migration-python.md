@@ -8,7 +8,7 @@ the common entry points and calls out the differences.
 
 ```toml
 [dependencies]
-isis-report-lib = { version = "0.7.0", features = ["cli"] }
+isis-report-lib = { version = "0.8.0", features = ["cli"] }
 ```
 
 | Feature | Enables |
@@ -179,7 +179,7 @@ VERAPDF=/path/to/verapdf cargo test -p isis-report-lib --features pdf \
 
 ### PDF/A
 
-PDF/A-2b and PDF/A-3b use the same profile:
+PDF/A-2b, PDF/A-3b and PDF/A-4f use the same profile:
 
 ```rust
 use isis_report_lib::{PdfAConformance, PdfProfile};
@@ -190,17 +190,20 @@ let profile = PdfProfile::new()
 let pdf = report.export_pdf_with_profile(&render, &options, &profile)?;
 ```
 
-The output carries a PDF 1.7 header, a trailer file ID, an sRGB output intent
-from the bundled `sRGB2014.icc` and `pdfaid` XMP metadata. PDF/A-3b supports
-embedded files through `PdfAttachment`; PDF/A-2b rejects them. PDF/A and PDF/UA
-can be combined; the XMP packet then also declares the `pdfuaid` extension
-schema. Run `verapdf_accepts_combined_pdfa_ua_output` with `VERAPDF` set to
-validate both flavours.
+The output carries an sRGB output intent from the bundled `sRGB2014.icc` and
+`pdfaid` XMP metadata. PDF/A-2b/3b use PDF 1.7; PDF/A-4f uses PDF 2.0, writes
+`pdfaid:rev=2020`, omits the legacy Info dictionary and requires at least one
+embedded file. PDF/A-3b and PDF/A-4f support embedded files through
+`PdfAttachment`; PDF/A-2b rejects them. PDF/A-2b/3b can be combined with PDF/UA;
+the XMP packet then also declares the `pdfuaid` extension schema. PDF/A-4f
+cannot be combined with PDF/UA-1 because PDF/UA-1 requires a PDF 1.7 header.
+Run `verapdf_accepts_pdfa_output` with `VERAPDF` set to validate the flavours.
 
 CLI:
 
 ```console
 isis-report generate report.json -o report.pdf --pdf-a 2b
+isis-report generate report.json -o report.pdf --pdf-a 4f --attach data.csv
 ```
 
 Validate PDF/A locally:
@@ -215,7 +218,7 @@ docker run --rm -v "$PWD/target:/data" verapdf/cli \
 
 ### Attachments
 
-`PdfAttachment` embeds files in PDF/A-3b or regular PDFs:
+`PdfAttachment` embeds files in PDF/A-3b, PDF/A-4f or regular PDFs:
 
 ```rust
 use isis_report_lib::{PdfAConformance, PdfAttachment, PdfProfile};
@@ -312,7 +315,7 @@ cat report.json | isis-report render - --input-format json -o -
 an explicit `--input-format`; PDF/XLSX require a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
-`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-a <2b|3b>`,
+`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-a <2b|3b|4f>`,
 `--author`, `--subject`, `--keywords`, `--attach <path>` (repeatable). The
 profile, metadata and attachment flags require PDF output.
 

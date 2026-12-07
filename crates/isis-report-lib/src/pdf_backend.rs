@@ -254,20 +254,27 @@ pub enum PdfAConformance {
     /// PDF/A-3b (ISO 19005-3, basic conformance; embedded files allowed).
     #[serde(rename = "3b")]
     A3b,
+    /// PDF/A-4f (ISO 19005-4, PDF 2.0; embedded files allowed).
+    #[serde(rename = "4f")]
+    A4f,
 }
 
 impl PdfAConformance {
-    /// PDF/A part number (`2` or `3`).
+    /// PDF/A part number (`2`, `3` or `4`).
     pub fn part(self) -> u8 {
         match self {
             Self::A2b => 2,
             Self::A3b => 3,
+            Self::A4f => 4,
         }
     }
 
     /// PDF/A conformance letter.
     pub fn conformance(self) -> &'static str {
-        "B"
+        match self {
+            Self::A2b | Self::A3b => "B",
+            Self::A4f => "F",
+        }
     }
 }
 
@@ -1387,6 +1394,11 @@ pub(crate) async fn render_html_to_pdf_with_metadata_attachments_and_toc(
             "PDF/A requires the Chromium backend; WeasyPrint output is not post-processed for PDF/A".to_string(),
         ));
     }
+    if pdf_ua && pdf_a == Some(PdfAConformance::A4f) {
+        return Err(PdfError::Message(
+            "PDF/A-4f uses PDF 2.0 and cannot be combined with PDF/UA-1".to_string(),
+        ));
+    }
     validate_attachments(attachments, pdf_a)?;
     let tagged = options.tagged || options.outline || pdf_ua;
     let effective = effective_pdf_options(options, pdf_ua);
@@ -1442,12 +1454,17 @@ fn pdf_file_id(metadata: &PdfMetadata, date: &str) -> Object {
 }
 
 fn validate_attachments(attachments: &[PdfAttachment], pdf_a: Option<PdfAConformance>) -> Result<(), PdfError> {
+    if pdf_a == Some(PdfAConformance::A4f) && attachments.is_empty() {
+        return Err(PdfError::Message(
+            "PDF/A-4f requires at least one embedded file; add an attachment".to_string(),
+        ));
+    }
     if attachments.is_empty() {
         return Ok(());
     }
     if pdf_a == Some(PdfAConformance::A2b) {
         return Err(PdfError::Message(
-            "PDF/A-2b does not allow embedded files; use PDF/A-3b or no PDF/A profile".to_string(),
+            "PDF/A-2b does not allow embedded files; use PDF/A-3b, PDF/A-4f or no PDF/A profile".to_string(),
         ));
     }
     let mut names = std::collections::HashSet::new();
@@ -1548,6 +1565,9 @@ fn xmp_metadata(metadata: &PdfMetadata, pdf_ua: bool, pdf_a: Option<PdfAConforma
             pdf_a.part(),
             pdf_a.conformance()
         ));
+        if pdf_a.part() == 4 {
+            description.push_str("<pdfaid:rev>2020</pdfaid:rev>");
+        }
     }
     let pdfa_ua_extension = if pdf_ua && pdf_a.is_some() {
         "<pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\">\
@@ -1739,8 +1759,12 @@ fn apply_pdf_metadata_with_toc(
         return Ok(pdf);
     }
     let mut document = Document::load_mem(&pdf).map_err(|error| PdfError::Message(format!("Cannot parse the generated PDF: {error}")))?;
-    if pdf_a.is_some() {
-        document.version = "1.7".to_string();
+    if let Some(pdf_a) = pdf_a {
+        document.version = if pdf_a == PdfAConformance::A4f {
+            "2.0".to_string()
+        } else {
+            "1.7".to_string()
+        };
     }
     if pdf_ua {
         mark_untagged_content_as_artifacts(&mut document)?;
@@ -1776,7 +1800,11 @@ fn apply_pdf_metadata_with_toc(
     );
     info.set("CreationDate", Object::string_literal(now.clone()));
     info.set("ModDate", Object::string_literal(now.clone()));
-    let info_id = document.add_object(info);
+    let info_id = if pdf_a == Some(PdfAConformance::A4f) {
+        None
+    } else {
+        Some(document.add_object(info))
+    };
 
     let output_intent_id = if pdf_a.is_some() {
         let icc_id = document.add_object(Stream::new(
@@ -1831,7 +1859,11 @@ fn apply_pdf_metadata_with_toc(
     }
     catalog.set("Metadata", Object::Reference(xmp_id));
 
-    document.trailer.set("Info", Object::Reference(info_id));
+    if let Some(info_id) = info_id {
+        document.trailer.set("Info", Object::Reference(info_id));
+    } else {
+        document.trailer.remove(b"Info");
+    }
     if pdf_a.is_some() {
         document.trailer.set("ID", pdf_file_id(metadata, &now));
     }
@@ -2563,9 +2595,14 @@ mod tests {
         assert!(profile.metadata.is_none());
         assert_eq!(serde_json::to_string(&PdfAConformance::A2b).unwrap(), "\"2b\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A3b).unwrap(), "\"3b\"");
+        assert_eq!(serde_json::to_string(&PdfAConformance::A4f).unwrap(), "\"4f\"");
         let profile: PdfProfile = serde_json::from_str(r#"{"pdf_a":"3b"}"#).unwrap();
         assert_eq!(profile.pdf_a, Some(PdfAConformance::A3b));
+        let profile: PdfProfile = serde_json::from_str(r#"{"pdf_a":"4f"}"#).unwrap();
+        assert_eq!(profile.pdf_a, Some(PdfAConformance::A4f));
         assert_eq!(PdfAConformance::A3b.conformance(), "B");
+        assert_eq!(PdfAConformance::A4f.part(), 4);
+        assert_eq!(PdfAConformance::A4f.conformance(), "F");
     }
 
     #[test]
@@ -3036,6 +3073,10 @@ mod tests {
     #[test]
     fn attachment_validation_rejects_bad_names() {
         assert!(validate_attachments(&[], Some(PdfAConformance::A2b)).is_ok());
+        assert!(validate_attachments(&[], Some(PdfAConformance::A4f)).is_err());
+        let attachment = PdfAttachment::new("a.txt", "text/plain", b"x".to_vec());
+        assert!(validate_attachments(&[attachment], Some(PdfAConformance::A4f)).is_ok());
+        assert!(validate_attachments(&[], None).is_ok());
         let empty = PdfAttachment::new(" ", "text/plain", Vec::new());
         assert!(validate_attachments(&[empty], Some(PdfAConformance::A3b)).is_err());
         let first = PdfAttachment::new("same.txt", "text/plain", Vec::new());
@@ -3081,6 +3122,39 @@ mod tests {
         assert!(xmp.contains("<pdfuaid:part>1</pdfuaid:part>"));
         assert!(xmp.contains("<pdfaExtension:schemas>"));
         assert!(xmp.contains("<pdfaSchema:prefix>pdfuaid</pdfaSchema:prefix>"));
+    }
+
+    #[test]
+    fn pdfa4f_writes_pdf2_metadata_and_requires_attachments() {
+        assert!(validate_attachments(&[], Some(PdfAConformance::A4f)).is_err());
+        let metadata = PdfMetadata::new().with_title("Archive").with_language("en-US");
+        let attachment = PdfAttachment::new("a.txt", "text/plain", b"x".to_vec());
+        let output = apply_pdf_metadata(minimal_pdf(), &metadata, false, false, Some(PdfAConformance::A4f), &[attachment]).unwrap();
+        let document = Document::load_mem(&output).unwrap();
+        assert_eq!(document.version, "2.0");
+        assert!(!document.trailer.has(b"Info"));
+        let catalog = document.catalog().unwrap();
+        assert!(catalog.get(b"Names").unwrap().as_dict().unwrap().has(b"EmbeddedFiles"));
+        let xmp = xmp_stream(&document);
+        assert!(xmp.contains("<pdfaid:part>4</pdfaid:part>"));
+        assert!(xmp.contains("<pdfaid:conformance>F</pdfaid:conformance>"));
+        assert!(xmp.contains("<pdfaid:rev>2020</pdfaid:rev>"));
+    }
+
+    #[tokio::test]
+    async fn pdfa4f_rejects_pdf_ua() {
+        let attachment = PdfAttachment::new("a.txt", "text/plain", b"x".to_vec());
+        let error = render_html_to_pdf_with_metadata_and_attachments(
+            "<html></html>",
+            &PdfOptions::default(),
+            &PdfMetadata::new().with_title("T"),
+            true,
+            Some(PdfAConformance::A4f),
+            &[attachment],
+        )
+        .await
+        .unwrap_err();
+        assert!(error.to_string().contains("PDF/UA-1"), "{error}");
     }
 
     #[tokio::test]
@@ -3194,8 +3268,12 @@ mod tests {
 <thead><tr><th scope="col">Item</th><th scope="col">Total</th></tr></thead>
 <tbody><tr><td>Pen</td><td>10</td></tr></tbody></table>
 </body></html>"#;
-        for (level, flavour) in [(PdfAConformance::A2b, "2b"), (PdfAConformance::A3b, "3b")] {
-            let attachments = if level == PdfAConformance::A3b {
+        for (level, flavour) in [
+            (PdfAConformance::A2b, "2b"),
+            (PdfAConformance::A3b, "3b"),
+            (PdfAConformance::A4f, "4f"),
+        ] {
+            let attachments = if matches!(level, PdfAConformance::A3b | PdfAConformance::A4f) {
                 vec![PdfAttachment::new("data.csv", "text/csv", b"a,b\n1,2\n".to_vec())]
             } else {
                 Vec::new()

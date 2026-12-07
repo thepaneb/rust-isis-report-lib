@@ -12,10 +12,10 @@ Updated after the `0.6.2` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **357 Rust test entries**, including **11 doctests**; the Python suite has
+- **361 Rust test entries**, including **11 doctests**; the Python suite has
   **29 files / 452 tests** mapped in the [parity audit](parity.md).
-- Line coverage: **92.35%** with `--include-ignored` (`report.rs` 94.60%,
-  inputs 91.39%, `pdf_backend` 91.76%, `pdf_attachments` 86.65%); the CI gate
+- Line coverage: **92.37%** with `--include-ignored` (`report.rs` 94.60%,
+  inputs 91.39%, `pdf_backend` 91.74%, `pdf_attachments` 86.65%); the CI gate
   is 85%.
 - Rustdoc: `#![warn(missing_docs)]` with **zero missing docs** under default and
   all features; doctests cover the builder, service and input adapters.
@@ -25,6 +25,8 @@ Updated after the `0.6.2` release.
 
 ## Now
 
+- `0.8.0` is implemented: PDF/A-4f (PDF 2.0 + embedded files), alongside the
+  unpublished `0.7.0` TOC and attachment-reading work.
 - `0.7.0` is implemented: clickable PDF/UA table-of-contents links plus
   attachment listing/extraction in the API and CLI; release pending.
 - `0.6.2` shipped the coverage and parity work: `pdf_backend` line coverage is
@@ -46,9 +48,8 @@ Updated after the `0.6.2` release.
 
 ## Next
 
-- `0.7.0`: restore clickable TOC links in PDF/UA and add attachment listing and
-  extraction. See the [0.7.0 plan](roadmap-0.7.0.md).
-- `0.8.0`: PDF/A-4f; `0.9.0`: AES-256 encryption and permission flags.
+- Release `0.8.0` with the `0.7.0` TOC/attachment work and PDF/A-4f.
+- `0.9.0`: AES-256 encryption and permission flags.
 - Keep total coverage above 90% and `pdf_backend` above 90% while the APIs
   evolve.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
@@ -86,6 +87,7 @@ Updated after the `0.6.2` release.
 - [0.6.0 plan: PDF attachments (shipped)](roadmap-0.6.0.md)
 - [0.6.1 plan: PDF/A + PDF/UA conformance fixes (shipped)](roadmap-0.6.1.md)
 - [0.7.0 plan: PDF/UA links and attachment reading](roadmap-0.7.0.md)
+- [0.8.0 plan: PDF/A-4f](roadmap-0.8.0.md)
 - [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)

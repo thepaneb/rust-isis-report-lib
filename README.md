@@ -94,7 +94,7 @@ output keeps the Python-compatible markup.
 `FontFile`/`FontFile2`/`FontFile3` stream is present; the default templates
 embed their fonts.
 
-PDF/A-2b and PDF/A-3b are available through the same profile:
+PDF/A-2b, PDF/A-3b and PDF/A-4f are available through the same profile:
 
 ```rust
 use isis_report_lib::{PdfAConformance, PdfOptions, PdfProfile, RenderOptions};
@@ -106,11 +106,14 @@ let pdf = report.export_pdf_with_profile(&RenderOptions::default(), &PdfOptions:
 ```
 
 PDF/A output writes an sRGB ICC output intent from the bundled
-[`sRGB2014.icc`](https://github.com/thepaneb/rust-isis-report-lib/blob/main/crates/isis-report-lib/assets/README.md),
-PDF 1.7 metadata and `pdfaid` XMP. PDF/A-3b supports embedded files through
-`PdfAttachment`; PDF/A-2b rejects attachments. PDF/A and PDF/UA can be enabled
-together: the XMP packet declares the `pdfuaid` extension schema, and combined
-output passes veraPDF PDF/A-3b and UA1 validation in local runs.
+[`sRGB2014.icc`](https://github.com/thepaneb/rust-isis-report-lib/blob/main/crates/isis-report-lib/assets/README.md)
+and `pdfaid` XMP. PDF/A-2b/3b use PDF 1.7; PDF/A-4f uses PDF 2.0 and requires
+at least one embedded file. PDF/A-3b and PDF/A-4f support attachments through
+`PdfAttachment`; PDF/A-2b rejects them. PDF/A-2b/3b can be combined with PDF/UA:
+the XMP packet declares the `pdfuaid` extension schema. PDF/A-4f cannot be
+combined with PDF/UA-1 because PDF/UA-1 requires a PDF 1.7 header. PDF/A-4f
+writes `pdfaid:rev=2020` and omits the legacy Info dictionary; metadata lives in
+XMP.
 
 ```rust
 use isis_report_lib::{PdfAConformance, PdfAttachment, PdfProfile};
@@ -121,6 +124,9 @@ let profile = PdfProfile::new()
     .with_pdf_a(PdfAConformance::A3b)
     .with_attachment(attachment);
 ```
+
+Use `PdfAConformance::A4f` for PDF 2.0 output; it requires at least one
+attachment.
 
 Attachments are also available for regular PDFs without a PDF/A profile.
 
@@ -136,7 +142,7 @@ for attachment in list_pdf_attachments(&pdf)? {
 let data = extract_pdf_attachment(&pdf, "data.csv")?;
 ```
 
-The reader accepts regular PDFs and PDF/A-3b files, prefers `/UF` names, and
+The reader accepts regular PDFs and PDF/A-3b/4f files, prefers `/UF` names, and
 fails closed on encrypted, malformed or oversized input.
 
 The optional veraPDF checks run when `VERAPDF` points to the executable:
@@ -247,7 +253,7 @@ isis-report attachments extract report.pdf --name data.csv -o data.csv
 explicit `--input-format`, and PDF/XLSX output requires a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
-`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-a <2b|3b>`,
+`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-a <2b|3b|4f>`,
 `--author`, `--subject`, `--keywords`, `--attach <path>` (repeatable). The
 profile, metadata and attachment flags require PDF output.
 

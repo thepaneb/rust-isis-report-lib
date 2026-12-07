@@ -422,8 +422,8 @@ fn cli_command() -> clap::Command {
                 Arg::new("pdf-a")
                     .long("pdf-a")
                     .value_name("LEVEL")
-                    .value_parser(["2b", "3b"])
-                    .help("Emit PDF/A-2b or PDF/A-3b (PDF only)."),
+                    .value_parser(["2b", "3b", "4f"])
+                    .help("Emit PDF/A-2b, PDF/A-3b or PDF/A-4f (PDF only)."),
             )
             .arg(
                 Arg::new("author")
@@ -462,7 +462,8 @@ fn pdf_cli_options(matches: &clap::ArgMatches) -> PdfCliOptions {
         pdf_a: generate.get_one::<String>("pdf-a").map(|value| match value.as_str() {
             "2b" => PdfAConformance::A2b,
             "3b" => PdfAConformance::A3b,
-            _ => unreachable!("clap restricts --pdf-a to 2b|3b"),
+            "4f" => PdfAConformance::A4f,
+            _ => unreachable!("clap restricts --pdf-a to 2b|3b|4f"),
         }),
         author: generate.get_one::<String>("author").cloned(),
         subject: generate.get_one::<String>("subject").cloned(),
@@ -774,7 +775,7 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
             if !pdf.attachments.is_empty() {
                 if pdf.pdf_a == Some(PdfAConformance::A2b) {
                     return Err(Error::option(
-                        "--attach requires PDF/A-3b or no PDF/A profile; PDF/A-2b does not allow embedded files",
+                        "--attach requires PDF/A-3b, PDF/A-4f or no PDF/A profile; PDF/A-2b does not allow embedded files",
                     ));
                 }
                 for path in &pdf.attachments {
@@ -1173,6 +1174,33 @@ mod tests {
     }
 
     #[cfg(feature = "pdf")]
+    #[test]
+    fn parses_pdfa4f() {
+        let parsed = parse_from(["isis-report", "generate", "in.json", "--pdf-a", "4f"]).unwrap();
+        assert_eq!(parsed.pdf.pdf_a, Some(PdfAConformance::A4f));
+    }
+
+    #[test]
+    fn pdfa4f_requires_an_attachment() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(&input, r#"{"meta":{"title":"CLI"},"data":[]}"#).unwrap();
+        let output = directory.path().join("report.pdf");
+        let status = run_with_args(&[
+            "isis-report",
+            "generate",
+            input.to_str().unwrap(),
+            "--format",
+            "pdf",
+            "--pdf-a",
+            "4f",
+            "--output",
+            output.to_str().unwrap(),
+        ]);
+        assert_eq!(status, 2);
+        assert!(!output.exists());
+    }
+
     #[test]
     fn attachments_require_a3b_or_plain_pdf() {
         let directory = tempfile::tempdir().unwrap();

@@ -11,7 +11,7 @@ features are additive and keep the current API signatures working.
 - [x] M1 clickable TOC with annotation `/Contents`.
 - [x] M2 attachment listing and extraction API.
 - [x] M3 CLI `attachments list|extract`.
-- [ ] M4 tests, docs and release `0.7.0`.
+- [x] M4 tests and docs; release folded into `0.8.0`.
 
 ## Decisions
 
@@ -111,7 +111,7 @@ lookup is case-sensitive and uses the `/F` or `/UF` name, preferring `/UF`.
 - [x] No breaking API changes; semver checks pass.
 - [x] Coverage stays above 90% and `pdf_backend` stays above 90%
       (92.35% total, `pdf_backend` 91.76%).
-- [ ] `0.7.0` is published via Trusted Publishing with the SBOM.
+- [ ] The 0.7.0 features ship with `0.8.0` (publication pending).
 
 ## Risks
 
