@@ -10,7 +10,7 @@ files, while keeping PDF/A-2b/3b and PDF/UA output unchanged.
 - [x] M1 conformance variant, PDF 2.0 header and XMP identification.
 - [x] M2 attachment requirement and PDF/A-4f metadata.
 - [x] M3 veraPDF 4f validation and CLI flag.
-- [ ] M4 docs and release `0.8.0`.
+- [x] M4 docs and release `0.8.0`.
 
 ## Decisions
 
@@ -78,4 +78,4 @@ CLI: `--pdf-a 4f` together with at least one `--attach`.
 - [x] PDF/A-4f + PDF/UA-1 fails with a clear error.
 - [x] Coverage stays above 90% and `pdf_backend` stays above 90%
       (92.37% total, `pdf_backend` 91.74%).
-- [ ] `0.8.0` is published via Trusted Publishing with the SBOM.
+- [x] `0.8.0` is published via Trusted Publishing with the SBOM.

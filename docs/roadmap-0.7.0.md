@@ -111,7 +111,7 @@ lookup is case-sensitive and uses the `/F` or `/UF` name, preferring `/UF`.
 - [x] No breaking API changes; semver checks pass.
 - [x] Coverage stays above 90% and `pdf_backend` stays above 90%
       (92.35% total, `pdf_backend` 91.76%).
-- [ ] The 0.7.0 features ship with `0.8.0` (publication pending).
+- [x] The 0.7.0 features ship with `0.8.0`.
 
 ## Risks
 
