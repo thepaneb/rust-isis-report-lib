@@ -12,10 +12,10 @@ Updated after the `0.6.1` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **342 Rust test entries**, including **11 doctests**; the Python suite has
+- **348 Rust test entries**, including **11 doctests**; the Python suite has
   **29 files / 452 tests** mapped in the [parity audit](parity.md).
-- Line coverage: **92.25%** with `--include-ignored` (`report.rs` 97.25%,
-  inputs 91.39%, `pdf_backend` 89.43%); the CI gate is 85%.
+- Line coverage: **92.59%** with `--include-ignored` (`report.rs` 97.25%,
+  inputs 91.39%, `pdf_backend` 91.33%); the CI gate is 85%.
 - Rustdoc: `#![warn(missing_docs)]` with **zero missing docs** under default and
   all features; doctests cover the builder, service and input adapters.
 - CI: 12 jobs covering fmt, clippy, semver, fuzz compilation, Linux/Windows/macOS
@@ -24,6 +24,8 @@ Updated after the `0.6.1` release.
 
 ## Now
 
+- `0.6.2` raised `pdf_backend` coverage above 90% and refreshed the parity
+  audit; no public API changes.
 - `0.6.1` shipped the conformance fixes found in `0.6.0`: the `pdfuaid` XMP
   extension schema, Chromium header/footer suppression and artifact wrapping
   for PDF/UA, accessible logo/chart markup and a text-only PDF/UA table of

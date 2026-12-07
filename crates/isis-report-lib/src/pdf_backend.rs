@@ -811,31 +811,23 @@ fn css_inches(value: &str) -> Option<f64> {
     if value.is_empty() {
         return None;
     }
-    let (number, unit) = if let Some(number) = value.strip_suffix("in") {
-        (number, "in")
+    let (number, factor) = if let Some(number) = value.strip_suffix("in") {
+        (number, 1.0)
     } else if let Some(number) = value.strip_suffix("cm") {
-        (number, "cm")
+        (number, 1.0 / 2.54)
     } else if let Some(number) = value.strip_suffix("mm") {
-        (number, "mm")
+        (number, 1.0 / 25.4)
     } else if let Some(number) = value.strip_suffix("pt") {
-        (number, "pt")
+        (number, 1.0 / 72.0)
     } else if let Some(number) = value.strip_suffix("pc") {
-        (number, "pc")
+        (number, 1.0 / 6.0)
     } else if let Some(number) = value.strip_suffix("px") {
-        (number, "px")
+        (number, 1.0 / 96.0)
     } else {
-        (value, "px")
+        (value, 1.0 / 96.0)
     };
     let number: f64 = number.trim().parse().ok()?;
-    Some(match unit {
-        "in" => number,
-        "cm" => number / 2.54,
-        "mm" => number / 25.4,
-        "pt" => number / 72.0,
-        "pc" => number / 6.0,
-        "px" => number / 96.0,
-        _ => number,
-    })
+    Some(number * factor)
 }
 
 fn margin_inches(margin: &str) -> Option<f64> {
@@ -2165,6 +2157,7 @@ mod tests {
         assert!((css_inches(".15in").unwrap() - 0.15).abs() < 1e-9);
         assert!((css_inches("1cm").unwrap() - 1.0 / 2.54).abs() < 1e-9);
         assert!((css_inches("96px").unwrap() - 1.0).abs() < 1e-9);
+        assert_eq!(css_inches("2em"), None);
         assert_eq!(css_inches(""), None);
     }
 
@@ -2588,6 +2581,125 @@ mod tests {
     }
 
     #[test]
+    fn attachment_relationships_and_batch_builder() {
+        let variants = [
+            (PdfAttachmentRelationship::Unspecified, "Unspecified"),
+            (PdfAttachmentRelationship::Data, "Data"),
+            (PdfAttachmentRelationship::Source, "Source"),
+            (PdfAttachmentRelationship::Alternative, "Alternative"),
+            (PdfAttachmentRelationship::Supplement, "Supplement"),
+            (PdfAttachmentRelationship::EncryptedPayload, "EncryptedPayload"),
+            (PdfAttachmentRelationship::FormData, "FormData"),
+            (PdfAttachmentRelationship::Schema, "Schema"),
+        ];
+        for (relationship, expected) in variants {
+            assert_eq!(relationship.pdf_name(), expected);
+        }
+        let profile = PdfProfile::new().with_attachments([
+            PdfAttachment::new("a.txt", "text/plain", b"a".to_vec()),
+            PdfAttachment::new("b.txt", "text/plain", b"b".to_vec()),
+        ]);
+        assert_eq!(profile.attachments.len(), 2);
+    }
+
+    #[test]
+    fn font_helpers_cover_variants() {
+        let mut document = Document::with_version("1.5");
+        let stream_id = document.add_object(Stream::new(dictionary! {}, b"font".to_vec()));
+        let descriptor_id = document.add_object(dictionary! {
+            "FontFile2" => Object::Reference(stream_id),
+        });
+        let descriptor = dictionary! {
+            "FontFile2" => Object::Reference(stream_id),
+        };
+        assert_eq!(font_file_key(&document, &descriptor).as_deref(), Some("FontFile2"));
+        assert_eq!(font_file_key(&document, &dictionary! {}), None);
+        assert!(resolves_to_stream(&document, &Object::Reference(stream_id)));
+        assert!(resolves_to_stream(
+            &document,
+            &Object::Stream(Stream::new(dictionary! {}, Vec::new()))
+        ));
+        assert!(!resolves_to_stream(&document, &Object::Integer(1)));
+        assert!(resolve_dictionary(&document, &Object::Dictionary(dictionary! { "A" => 1 })).is_some());
+        assert!(resolve_dictionary(&document, &Object::Reference(descriptor_id)).is_some());
+        assert!(resolve_dictionary(&document, &Object::Integer(1)).is_none());
+        assert_eq!(
+            font_name(&dictionary! { "BaseFont" => Object::string_literal("Name") }).as_deref(),
+            Some("Name")
+        );
+        assert_eq!(font_name(&dictionary! { "BaseFont" => 1 }), None);
+        assert_eq!(font_name(&dictionary! {}), None);
+    }
+
+    #[test]
+    fn audits_type0_descendant_fonts() {
+        let mut document = Document::with_version("1.5");
+        let stream_id = document.add_object(Stream::new(dictionary! {}, b"font".to_vec()));
+        let descriptor_id = document.add_object(dictionary! {
+            "FontFile3" => Object::Reference(stream_id),
+        });
+        let descendant_id = document.add_object(dictionary! {
+            "BaseFont" => Object::string_literal("Descendant"),
+            "FontDescriptor" => Object::Reference(descriptor_id),
+        });
+        let font = dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type0",
+            "DescendantFonts" => vec![Object::Reference(descendant_id)],
+        };
+        let (name, file) = audit_type0_font(&document, &font);
+        assert_eq!(name, "Descendant");
+        assert_eq!(file.as_deref(), Some("FontFile3"));
+
+        let parent_descriptor_id = document.add_object(dictionary! {
+            "FontFile" => Object::Reference(stream_id),
+        });
+        let font = dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type0",
+            "BaseFont" => Object::Name(b"Parent".to_vec()),
+            "FontDescriptor" => Object::Reference(parent_descriptor_id),
+            "DescendantFonts" => vec![Object::Integer(1)],
+        };
+        let (name, file) = audit_type0_font(&document, &font);
+        assert_eq!(name, "Parent");
+        assert_eq!(file.as_deref(), Some("FontFile"));
+    }
+
+    #[test]
+    fn print_params_cover_overrides_and_invalid_sizes() {
+        let options = PdfOptions {
+            page_ranges: Some("1-2".to_string()),
+            scale: Some(1.5),
+            header_template: Some("<span>H</span>".to_string()),
+            footer_template: Some("<span>F</span>".to_string()),
+            ..PdfOptions::default()
+        };
+        let _ = print_params(&options);
+        let options = PdfOptions {
+            width: Some("bad".to_string()),
+            height: Some("2in".to_string()),
+            ..PdfOptions::default()
+        };
+        let _ = print_params(&options);
+    }
+
+    #[test]
+    fn catalog_dictionary_fallbacks() {
+        let document = Document::load_mem(&minimal_pdf()).unwrap();
+        let mut catalog = document.catalog().unwrap().clone();
+        catalog.set("Bad", Object::Integer(1));
+        assert!(existing_dictionary(&document, &catalog, b"Bad").is_empty());
+        assert!(existing_dictionary(&document, &catalog, b"Missing").is_empty());
+    }
+
+    #[test]
+    fn pool_worker_count_falls_back_for_invalid_env() {
+        let _guard = EnvGuard::set("ISIS_REPORT_PDF_WORKERS", "0");
+        assert!(pool_worker_count() >= 1);
+    }
+
+    #[test]
     fn attachment_structure_for_pdfa3_and_plain_pdf() {
         let attachment = PdfAttachment::new("data.csv", "text/csv", b"a,b\n1,2\n".to_vec())
             .with_description("Source data")
@@ -2733,6 +2845,8 @@ mod tests {
         assert!(validate_attachments(&[first, second], Some(PdfAConformance::A3b)).is_err());
         let missing_mime = PdfAttachment::new("a.txt", "", Vec::new());
         assert!(validate_attachments(&[missing_mime], None).is_err());
+        let nul = PdfAttachment::new("a\0b.txt", "text/plain", Vec::new());
+        assert!(validate_attachments(&[nul], None).is_err());
     }
 
     #[test]
