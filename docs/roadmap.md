@@ -1,15 +1,15 @@
 # Roadmap
 
-Updated after the `0.8.0` release.
+Updated after the `0.9.0` release.
 
 ## Current state
 
-- `isis-report-lib 0.8.0` is published on crates.io and docs.rs.
-- GitHub release `v0.8.0` includes the CycloneDX SBOM.
+- `isis-report-lib 0.9.0` is published on crates.io and docs.rs.
+- GitHub release `v0.9.0` includes the CycloneDX SBOM.
 - `0.2.1` is **yanked**: its docs.rs build failed because DuckDB downloads a
   prebuilt library at build time; `0.2.2`, `0.3.0`, `0.4.0`, `0.5.0`, `0.6.0`,
-  `0.6.1`, `0.6.2` and `0.8.0` supersede it. The `0.7.0` work shipped as part
-  of `0.8.0` and was not published separately.
+  `0.6.1`, `0.6.2`, `0.8.0` and `0.9.0` supersede it. The `0.7.0` work shipped
+  as part of `0.8.0` and was not published separately.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
@@ -26,9 +26,9 @@ Updated after the `0.8.0` release.
 
 ## Now
 
-- `0.9.0` is implemented: AES-256 encryption with user/owner passwords and
+- `0.9.0` shipped AES-256 encryption with user/owner passwords and
   permissions, environment-based CLI passwords, and fail-closed PDF/A/PDF/UA
-  conflicts; release pending.
+  conflicts.
 - `0.8.0` shipped PDF/A-4f (PDF 2.0 + embedded files) and the `0.7.0` work:
   clickable PDF/UA table-of-contents links plus attachment listing/extraction
   in the API and CLI.
@@ -47,11 +47,10 @@ Updated after the `0.8.0` release.
   optional veraPDF test.
 - `0.3.0` shipped incremental I/O: reader-based inputs with early limits,
   writer-based CSV/text/XLSX exports, CLI stdin/stdout and 100k-row benchmarks.
-- Keep CI green and monitor the `0.8.0` release on crates.io/docs.rs.
+- Keep CI green and monitor the `0.9.0` release on crates.io/docs.rs.
 
 ## Next
 
-- Release `0.9.0` with AES-256 encryption and permission flags.
 - Define the `1.0` stabilization scope after `0.9.0` feedback.
 - Keep total coverage above 90% and `pdf_backend` above 90% while the APIs
   evolve.
@@ -91,7 +90,7 @@ Updated after the `0.8.0` release.
 - [0.6.1 plan: PDF/A + PDF/UA conformance fixes (shipped)](roadmap-0.6.1.md)
 - [0.7.0 plan: PDF/UA links and attachment reading (shipped with 0.8.0)](roadmap-0.7.0.md)
 - [0.8.0 plan: PDF/A-4f (shipped)](roadmap-0.8.0.md)
-- [0.9.0 plan: AES-256 encryption and permissions](roadmap-0.9.0.md)
+- [0.9.0 plan: AES-256 encryption and permissions (shipped)](roadmap-0.9.0.md)
 - [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)

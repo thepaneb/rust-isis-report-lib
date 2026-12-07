@@ -11,7 +11,7 @@ is not requested.
 - [x] M1 encryption and permission model with password redaction.
 - [x] M2 AES-256 V5/R6 post-processing and permission bits.
 - [x] M3 CLI environment-based passwords and permission lists.
-- [ ] M4 tests, docs and release `0.9.0`.
+- [x] M4 tests, docs and release `0.9.0`.
 
 ## Decisions
 
@@ -90,4 +90,4 @@ impl PdfProfile {
 - [x] `--permissions` accepts the documented list and rejects unknown names.
 - [x] Coverage stays above 90% and `pdf_backend` stays above 90%
       (92.47% total, `pdf_backend` 92.09%).
-- [ ] `0.9.0` is published via Trusted Publishing with the SBOM.
+- [x] `0.9.0` is published via Trusted Publishing with the SBOM.
