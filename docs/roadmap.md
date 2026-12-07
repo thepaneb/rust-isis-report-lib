@@ -1,14 +1,14 @@
 # Roadmap
 
-Updated after the `0.6.1` release.
+Updated after the `0.6.2` release.
 
 ## Current state
 
-- `isis-report-lib 0.6.1` is published on crates.io and docs.rs.
-- GitHub release `v0.6.1` includes the CycloneDX SBOM.
+- `isis-report-lib 0.6.2` is published on crates.io and docs.rs.
+- GitHub release `v0.6.2` includes the CycloneDX SBOM.
 - `0.2.1` is **yanked**: its docs.rs build failed because DuckDB downloads a
-  prebuilt library at build time; `0.2.2`, `0.3.0`, `0.4.0`, `0.5.0`, `0.6.0`
-  and `0.6.1` supersede it.
+  prebuilt library at build time; `0.2.2`, `0.3.0`, `0.4.0`, `0.5.0`, `0.6.0`,
+  `0.6.1` and `0.6.2` supersede it.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
@@ -24,8 +24,8 @@ Updated after the `0.6.1` release.
 
 ## Now
 
-- `0.6.2` raised `pdf_backend` coverage above 90% and refreshed the parity
-  audit; no public API changes.
+- `0.6.2` shipped the coverage and parity work: `pdf_backend` line coverage is
+  91.33%, the total is 92.59%, and the parity audit lists 348 Rust test entries.
 - `0.6.1` shipped the conformance fixes found in `0.6.0`: the `pdfuaid` XMP
   extension schema, Chromium header/footer suppression and artifact wrapping
   for PDF/UA, accessible logo/chart markup and a text-only PDF/UA table of
@@ -39,13 +39,15 @@ Updated after the `0.6.1` release.
   optional veraPDF test.
 - `0.3.0` shipped incremental I/O: reader-based inputs with early limits,
   writer-based CSV/text/XLSX exports, CLI stdin/stdout and 100k-row benchmarks.
-- Keep CI green and monitor the `0.6.1` release on crates.io/docs.rs.
+- Keep CI green and monitor the `0.6.2` release on crates.io/docs.rs.
 
 ## Next
 
-- Define the next release scope after `0.6.1` feedback.
-- Keep total coverage above 90%, `signing` above 90% and lift `pdf_backend`
-  back above 90% while the APIs evolve.
+- `0.7.0`: restore clickable TOC links in PDF/UA and add attachment listing and
+  extraction. See the [0.7.0 plan](roadmap-0.7.0.md).
+- `0.8.0`: PDF/A-4f; `0.9.0`: AES-256 encryption and permission flags.
+- Keep total coverage above 90% and `pdf_backend` above 90% while the APIs
+  evolve.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
 - Keep the [release checklist](release.md) current after each release.
 
@@ -80,6 +82,7 @@ Updated after the `0.6.1` release.
 - [0.5.0 plan: PDF/A-2b/3b (shipped)](roadmap-0.5.0.md)
 - [0.6.0 plan: PDF attachments (shipped)](roadmap-0.6.0.md)
 - [0.6.1 plan: PDF/A + PDF/UA conformance fixes (shipped)](roadmap-0.6.1.md)
+- [0.7.0 plan: PDF/UA links and attachment reading](roadmap-0.7.0.md)
 - [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)
