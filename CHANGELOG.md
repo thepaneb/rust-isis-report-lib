@@ -4,10 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [0.7.0] - 2026-12-07
+## [0.8.0] - 2026-12-07
 
 ### Added
 
+- PDF/A-4f through `PdfAConformance::A4f`: PDF 2.0 output with an embedded
+  file requirement, `pdfaid:part=4`, `pdfaid:conformance=F`,
+  `pdfaid:rev=2020` and no legacy Info dictionary. PDF/A-4f cannot be combined
+  with PDF/UA-1.
+- CLI `--pdf-a 4f`; attachment validation now accepts PDF/A-4f and rejects an
+  empty attachment list for it.
 - `list_pdf_attachments` and `extract_pdf_attachment` read embedded files from
   regular and PDF/A-3b PDFs, with nested name trees, `/AF`-only files and a
   fail-closed 64 MiB decompression limit.
@@ -235,8 +241,8 @@ Initial Rust port of the Python `isis-report-lib`.
 - Documentation: README, ADRs, Python-to-Rust migration guide and release
   checklist.
 
-[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.7.0...HEAD
-[0.7.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.2...v0.7.0
+[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.2...v0.8.0
 [0.6.2]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.5.0...v0.6.0
