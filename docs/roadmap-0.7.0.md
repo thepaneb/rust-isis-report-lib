@@ -8,9 +8,9 @@ features are additive and keep the current API signatures working.
 
 ## Status
 
-- [ ] M1 clickable TOC with annotation `/Contents`.
-- [ ] M2 attachment listing and extraction API.
-- [ ] M3 CLI `attachments list|extract`.
+- [x] M1 clickable TOC with annotation `/Contents`.
+- [x] M2 attachment listing and extraction API.
+- [x] M3 CLI `attachments list|extract`.
 - [ ] M4 tests, docs and release `0.7.0`.
 
 ## Decisions
@@ -20,8 +20,13 @@ features are additive and keep the current API signatures working.
 - The TOC title map is derived from the prepared report sections and passed to
   the PDF backend through a crate-private parameter. Public render functions
   keep their signatures.
+- Chromium does not emit `LBody` for `<ul><li>` content, so PDF/UA TOCs use a
+  `<nav>` with paragraph links. Non-PDF/UA markup keeps the list.
+- Non-ASCII annotation titles are written as UTF-16BE strings with a BOM.
 - Attachment reading is fail-closed: encrypted PDFs, missing streams, invalid
   name trees and oversized decompressed data return a clear error.
+- The reader supports nested name trees and `/AF`-only files, and caps each
+  extraction at 64 MiB (`PDF_ATTACHMENT_MAX_BYTES`).
 - The CLI exposes a dedicated `attachments` subcommand:
   `attachments list <pdf>` and `attachments extract <pdf> --name <name> [-o <path>]`.
 - Extraction writes raw bytes; `-o -` writes to stdout. Text output is never
@@ -97,14 +102,16 @@ lookup is case-sensitive and uses the `/F` or `/UF` name, preferring `/UF`.
 
 ## Acceptance criteria
 
-- [ ] PDF/UA with a TOC passes veraPDF UA1 and every link has real `/Contents`.
-- [ ] Non-PDF/UA TOC markup is unchanged.
-- [ ] `list_pdf_attachments` reads regular and PDF/A-3b files.
-- [ ] `extract_pdf_attachment` round-trips the embedded bytes.
-- [ ] Missing, duplicate, malformed and oversized attachments fail closed.
-- [ ] CLI list/extract are covered by e2e tests.
-- [ ] No breaking API changes; semver checks pass.
-- [ ] Coverage stays above 90% and `pdf_backend` stays above 90%.
+- [x] PDF/UA with a TOC passes veraPDF UA1 and every link has real `/Contents`.
+- [x] Non-PDF/UA TOC markup is unchanged.
+- [x] `list_pdf_attachments` reads regular and PDF/A-3b files.
+- [x] `extract_pdf_attachment` round-trips the embedded bytes.
+- [x] Missing, duplicate, malformed and oversized attachments fail closed.
+- [x] CLI list/extract are covered by e2e tests.
+- [x] No breaking API changes; semver checks pass.
+- [x] Coverage stays above 90% and `pdf_backend` stays above 90%
+      (92.35% total, `pdf_backend` 91.76%).
+- [ ] `0.7.0` is published via Trusted Publishing with the SBOM.
 
 ## Risks
 

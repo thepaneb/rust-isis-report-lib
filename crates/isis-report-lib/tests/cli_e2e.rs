@@ -19,6 +19,61 @@ fn payload_file(directory: &tempfile::TempDir) -> std::path::PathBuf {
     input
 }
 
+#[cfg(feature = "pdf")]
+fn pdf_with_attachment(path: &std::path::Path, name: &str, data: &[u8]) {
+    use lopdf::{dictionary, Document, Object, Stream};
+
+    let mut document = Document::with_version("1.7");
+    let pages_id = document.new_object_id();
+    let page_id = document.add_object(dictionary! {
+        "Type" => "Page",
+        "Parent" => pages_id,
+        "MediaBox" => vec![0.into(), 0.into(), 100.into(), 100.into()],
+    });
+    document.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Kids" => vec![page_id.into()],
+            "Count" => 1,
+        }),
+    );
+    let catalog_id = document.add_object(dictionary! {
+        "Type" => "Catalog",
+        "Pages" => pages_id,
+    });
+    document.trailer.set("Root", catalog_id);
+    let stream_id = document.add_object(Stream::new(
+        dictionary! {
+            "Type" => "EmbeddedFile",
+            "Subtype" => Object::Name(b"text/csv".to_vec()),
+            "Params" => Object::Dictionary(dictionary! { "Size" => data.len() as i64 }),
+        },
+        data.to_vec(),
+    ));
+    let filespec_id = document.add_object(dictionary! {
+        "Type" => "Filespec",
+        "F" => Object::string_literal(name),
+        "UF" => Object::string_literal(name),
+        "AFRelationship" => Object::Name(b"Data".to_vec()),
+        "EF" => Object::Dictionary(dictionary! { "F" => Object::Reference(stream_id) }),
+    });
+    document.catalog_mut().unwrap().set(
+        "Names",
+        Object::Dictionary(dictionary! {
+            "EmbeddedFiles" => Object::Dictionary(dictionary! {
+                "Names" => vec![
+                    Object::string_literal(name),
+                    Object::Reference(filespec_id),
+                ],
+            }),
+        }),
+    );
+    let mut bytes = Vec::new();
+    document.save_to(&mut bytes).unwrap();
+    std::fs::write(path, bytes).unwrap();
+}
+
 #[test]
 fn binary_generates_csv_and_renders_html() {
     let directory = tempfile::tempdir().unwrap();
@@ -58,6 +113,64 @@ fn binary_generates_csv_and_renders_html() {
     let text = std::fs::read_to_string(&html).unwrap();
     assert!(text.contains("CLI Report"), "{text}");
     assert!(text.contains("10.5"), "{text}");
+}
+
+#[cfg(feature = "pdf")]
+#[test]
+fn binary_lists_and_extracts_attachments() {
+    let directory = tempfile::tempdir().unwrap();
+    let pdf = directory.path().join("with-attachment.pdf");
+    let data = b"a,b\n1,2\n";
+    pdf_with_attachment(&pdf, "data.csv", data);
+
+    let output = Command::new(binary())
+        .args(["attachments", "list", pdf.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains("data.csv"), "{text}");
+    assert!(text.contains("text/csv"), "{text}");
+    assert!(text.contains(&data.len().to_string()), "{text}");
+
+    let output = Command::new(binary())
+        .args(["attachments", "list", pdf.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let listed: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(listed[0]["name"], "data.csv");
+    assert_eq!(listed[0]["mime_type"], "text/csv");
+    assert_eq!(listed[0]["size"], data.len());
+
+    let out = directory.path().join("extracted.csv");
+    let output = Command::new(binary())
+        .args([
+            "attachments",
+            "extract",
+            pdf.to_str().unwrap(),
+            "--name",
+            "data.csv",
+            "-o",
+            out.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(std::fs::read(&out).unwrap(), data);
+
+    let output = Command::new(binary())
+        .args(["attachments", "extract", pdf.to_str().unwrap(), "--name", "data.csv", "-o", "-"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(output.stdout, data);
+
+    let output = Command::new(binary())
+        .args(["attachments", "extract", pdf.to_str().unwrap(), "--name", "missing.txt"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
 }
 
 #[test]

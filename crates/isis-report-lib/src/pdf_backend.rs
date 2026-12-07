@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -1364,6 +1365,18 @@ pub async fn render_html_to_pdf_with_metadata_and_attachments(
     pdf_a: Option<PdfAConformance>,
     attachments: &[PdfAttachment],
 ) -> Result<Vec<u8>, PdfError> {
+    render_html_to_pdf_with_metadata_attachments_and_toc(html, options, metadata, pdf_ua, pdf_a, attachments, &BTreeMap::new()).await
+}
+
+pub(crate) async fn render_html_to_pdf_with_metadata_attachments_and_toc(
+    html: &str,
+    options: &PdfOptions,
+    metadata: &PdfMetadata,
+    pdf_ua: bool,
+    pdf_a: Option<PdfAConformance>,
+    attachments: &[PdfAttachment],
+    toc_titles: &BTreeMap<String, String>,
+) -> Result<Vec<u8>, PdfError> {
     if pdf_ua && options.backend == PdfBackend::ExternalWeasyPrint {
         return Err(PdfError::Message(
             "PDF/UA requires the Chromium backend; WeasyPrint does not emit tagged PDF".to_string(),
@@ -1378,7 +1391,7 @@ pub async fn render_html_to_pdf_with_metadata_and_attachments(
     let tagged = options.tagged || options.outline || pdf_ua;
     let effective = effective_pdf_options(options, pdf_ua);
     let pdf = render_html_to_pdf(html, &effective).await?;
-    apply_pdf_metadata(pdf, metadata, pdf_ua, tagged, pdf_a, attachments)
+    apply_pdf_metadata_with_toc(pdf, metadata, pdf_ua, tagged, pdf_a, attachments, toc_titles)
 }
 
 /// Adjust the caller options for the requested conformance profile.
@@ -1643,6 +1656,65 @@ fn mark_untagged_content_as_artifacts(document: &mut Document) -> Result<(), Pdf
     Ok(())
 }
 
+fn pdf_text_string(value: &str) -> Object {
+    if value.is_ascii() {
+        return Object::string_literal(value);
+    }
+    let mut bytes = vec![0xFE, 0xFF];
+    for unit in value.encode_utf16() {
+        bytes.extend_from_slice(&unit.to_be_bytes());
+    }
+    Object::String(bytes, lopdf::StringFormat::Literal)
+}
+
+fn apply_link_contents(document: &mut Document, toc_titles: &BTreeMap<String, String>) {
+    let pages: Vec<_> = document.get_pages().into_values().collect();
+    for page_id in pages {
+        let annots = document
+            .get_dictionary(page_id)
+            .ok()
+            .and_then(|page| page.get(b"Annots").ok())
+            .and_then(|object| object.as_array().ok())
+            .cloned()
+            .unwrap_or_default();
+        for annot_ref in annots {
+            let Ok(annot_id) = annot_ref.as_reference() else {
+                continue;
+            };
+            let Ok(annot) = document.get_dictionary_mut(annot_id) else {
+                continue;
+            };
+            if annot.get(b"Subtype").and_then(Object::as_name).ok() != Some(b"Link") {
+                continue;
+            }
+            if annot.get(b"Contents").is_ok() {
+                continue;
+            }
+            let destination = annot
+                .get(b"Dest")
+                .ok()
+                .and_then(|dest| dest.as_name().ok().or_else(|| dest.as_str().ok()));
+            let title = destination
+                .and_then(|destination| std::str::from_utf8(destination).ok())
+                .and_then(|destination| toc_titles.get(destination))
+                .cloned()
+                .or_else(|| {
+                    annot
+                        .get(b"A")
+                        .ok()
+                        .and_then(|action| action.as_dict().ok())
+                        .and_then(|action| action.get(b"URI").ok())
+                        .and_then(|uri| uri.as_str().ok())
+                        .map(|uri| String::from_utf8_lossy(uri).into_owned())
+                });
+            if let Some(title) = title {
+                annot.set("Contents", pdf_text_string(&title));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 fn apply_pdf_metadata(
     pdf: Vec<u8>,
     metadata: &PdfMetadata,
@@ -1650,6 +1722,18 @@ fn apply_pdf_metadata(
     tagged: bool,
     pdf_a: Option<PdfAConformance>,
     attachments: &[PdfAttachment],
+) -> Result<Vec<u8>, PdfError> {
+    apply_pdf_metadata_with_toc(pdf, metadata, pdf_ua, tagged, pdf_a, attachments, &BTreeMap::new())
+}
+
+fn apply_pdf_metadata_with_toc(
+    pdf: Vec<u8>,
+    metadata: &PdfMetadata,
+    pdf_ua: bool,
+    tagged: bool,
+    pdf_a: Option<PdfAConformance>,
+    attachments: &[PdfAttachment],
+    toc_titles: &BTreeMap<String, String>,
 ) -> Result<Vec<u8>, PdfError> {
     if metadata.is_empty() && !pdf_ua && !tagged && pdf_a.is_none() && attachments.is_empty() {
         return Ok(pdf);
@@ -1660,6 +1744,7 @@ fn apply_pdf_metadata(
     }
     if pdf_ua {
         mark_untagged_content_as_artifacts(&mut document)?;
+        apply_link_contents(&mut document, toc_titles);
     }
     let current_catalog = document
         .catalog()
@@ -2747,6 +2832,30 @@ mod tests {
         }
     }
 
+    #[test]
+    fn attachment_reader_round_trips_writer_output() {
+        let attachment = PdfAttachment::new("data.csv", "text/csv", b"a,b\n1,2\n".to_vec())
+            .with_description("Source data")
+            .with_relationship(PdfAttachmentRelationship::Data);
+        let output = apply_pdf_metadata(
+            minimal_pdf(),
+            &PdfMetadata::new().with_title("T"),
+            false,
+            false,
+            Some(PdfAConformance::A3b),
+            &[attachment],
+        )
+        .unwrap();
+        let listed = crate::list_pdf_attachments(&output).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].name, "data.csv");
+        assert_eq!(listed[0].mime_type, "text/csv");
+        assert_eq!(listed[0].size, 8);
+        assert_eq!(listed[0].description.as_deref(), Some("Source data"));
+        assert_eq!(listed[0].relationship, PdfAttachmentRelationship::Data);
+        assert_eq!(crate::extract_pdf_attachment(&output, "data.csv").unwrap(), b"a,b\n1,2\n");
+    }
+
     #[tokio::test]
     async fn pdfa2_rejects_attachments() {
         let attachment = PdfAttachment::new("a.txt", "text/plain", b"x".to_vec());
@@ -2809,6 +2918,95 @@ mod tests {
 
         mark_untagged_content_as_artifacts(&mut document).unwrap();
         assert_eq!(document.get_page_content(page_id), first);
+    }
+
+    #[test]
+    fn link_annotations_receive_real_contents() {
+        let mut document = Document::load_mem(&minimal_pdf()).unwrap();
+        let page_id = *document.get_pages().values().next().unwrap();
+        let rect = || vec![Object::Integer(0), Object::Integer(0), Object::Integer(10), Object::Integer(10)];
+        let named_id = document.add_object(dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Link",
+            "Rect" => rect(),
+            "Dest" => Object::Name(b"section-1".to_vec()),
+        });
+        let string_id = document.add_object(dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Link",
+            "Rect" => rect(),
+            "Dest" => Object::string_literal("section-2"),
+        });
+        let unicode_id = document.add_object(dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Link",
+            "Rect" => rect(),
+            "Dest" => Object::Name(b"section-3".to_vec()),
+        });
+        let uri_id = document.add_object(dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Link",
+            "Rect" => rect(),
+            "A" => Object::Dictionary(dictionary! {
+                "S" => "URI",
+                "URI" => Object::string_literal("https://example.com/report"),
+            }),
+        });
+        let unmatched_id = document.add_object(dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Link",
+            "Rect" => rect(),
+            "Dest" => Object::Name(b"missing".to_vec()),
+        });
+        let existing_id = document.add_object(dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Link",
+            "Rect" => rect(),
+            "Dest" => Object::Name(b"section-1".to_vec()),
+            "Contents" => Object::string_literal("Keep"),
+        });
+        let page = document.get_object_mut(page_id).unwrap().as_dict_mut().unwrap();
+        page.set(
+            "Annots",
+            Object::Array(vec![
+                Object::Reference(named_id),
+                Object::Reference(string_id),
+                Object::Reference(unicode_id),
+                Object::Reference(uri_id),
+                Object::Reference(unmatched_id),
+                Object::Reference(existing_id),
+            ]),
+        );
+
+        let titles = BTreeMap::from([
+            ("section-1".to_string(), "Intro".to_string()),
+            ("section-2".to_string(), "Methods".to_string()),
+            ("section-3".to_string(), "Introdução".to_string()),
+        ]);
+        apply_link_contents(&mut document, &titles);
+
+        let contents = |id| {
+            document
+                .get_dictionary(id)
+                .unwrap()
+                .get(b"Contents")
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_vec()
+        };
+        assert_eq!(contents(named_id), b"Intro");
+        assert_eq!(contents(string_id), b"Methods");
+        let unicode = contents(unicode_id);
+        assert_eq!(&unicode[..2], &[0xFE, 0xFF]);
+        let units: Vec<u16> = unicode[2..]
+            .chunks(2)
+            .map(|chunk| u16::from_be_bytes([chunk[0], chunk[1]]))
+            .collect();
+        assert_eq!(String::from_utf16(&units).unwrap(), "Introdução");
+        assert_eq!(contents(uri_id), b"https://example.com/report");
+        assert!(document.get_dictionary(unmatched_id).unwrap().get(b"Contents").is_err());
+        assert_eq!(contents(existing_id), b"Keep");
     }
 
     #[test]

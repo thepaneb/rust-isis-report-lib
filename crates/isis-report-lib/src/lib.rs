@@ -63,6 +63,8 @@ pub mod media;
 pub mod options;
 pub mod payload;
 #[cfg(feature = "pdf")]
+mod pdf_attachments;
+#[cfg(feature = "pdf")]
 pub mod pdf_backend;
 pub mod pyops;
 pub mod rendering;
@@ -111,6 +113,10 @@ pub use media::{normalize_image_src, normalize_watermark, Watermark};
 pub use options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions};
 pub use payload::{
     check_quotas, normalize_limits, normalize_payload, validate_payload_shape, Limits, Meta, Payload, DEFAULT_MAX_BYTES, DEFAULT_MAX_ROWS,
+};
+#[cfg(feature = "pdf")]
+pub use pdf_attachments::{
+    extract_pdf_attachment, list_pdf_attachments, PdfAttachmentInfo, PDF_ATTACHMENT_MAX_BYTES, PDF_ATTACHMENT_MAX_COUNT,
 };
 #[cfg(feature = "pdf")]
 pub use pdf_backend::{

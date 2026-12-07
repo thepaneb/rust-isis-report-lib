@@ -327,14 +327,13 @@ mod tests {
         let meta = value(json!({"title": "Report", "locale": "en-US"}));
         let html = render_report_html_with_accessibility(&dataset, &layout, &meta, "sections.jinja", None, false, true).unwrap();
         assert!(html.contains("role=\"img\" aria-label=\"Isis Report\""), "{html}");
-        assert!(html.contains("<p>Intro</p>"), "{html}");
-        assert!(!html.contains("href=\"#s1\""), "{html}");
+        assert!(html.contains("<p><a href=\"#s1\">Intro</a></p>"), "{html}");
         assert!(html.contains("<svg><title>Trend</title><rect/></svg>"), "{html}");
 
         let html = render_report_html(&dataset, &layout, &meta, "sections.jinja", None, false).unwrap();
         assert!(!html.contains("role=\"img\""), "{html}");
-        assert!(!html.contains("<p>Intro</p>"), "{html}");
-        assert!(html.contains("href=\"#s1\""), "{html}");
+        assert!(!html.contains("<p><a href=\"#s1\">Intro</a></p>"), "{html}");
+        assert!(html.contains("<li><a href=\"#s1\">Intro</a></li>"), "{html}");
         assert!(html.contains("<svg><rect/></svg>"), "{html}");
         assert!(!html.contains("<title>Trend</title>"), "{html}");
     }

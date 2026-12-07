@@ -814,4 +814,61 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(info.get(b"Author").unwrap().as_str().unwrap()), "Override");
         crate::pdf_backend::shutdown_pdf_pool();
     }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    #[ignore = "requires Chromium; veraPDF runs when VERAPDF is set"]
+    fn pdf_ua_toc_links_have_contents() {
+        let report = Report::builder()
+            .title("TOC")
+            .locale("en-US")
+            .sections(json!([
+                {"type": "toc", "title": "Contents"},
+                {"type": "text", "title": "Intro", "paragraphs": ["Hello."]},
+                {"type": "kpi", "title": "Totals", "items": [{"label": "Orders", "value": 42}]}
+            ]))
+            .build()
+            .unwrap();
+        let profile = crate::pdf_backend::PdfProfile::new().with_pdf_ua(true);
+        let pdf = report
+            .export_pdf_with_profile(&RenderOptions::default(), &crate::pdf_backend::PdfOptions::default(), &profile)
+            .unwrap();
+        let document = lopdf::Document::load_mem(&pdf).unwrap();
+        let mut links = 0;
+        for page_id in document.get_pages().values() {
+            let page = document.get_dictionary(*page_id).unwrap();
+            let Some(annots) = page.get(b"Annots").ok().and_then(|object| object.as_array().ok()) else {
+                continue;
+            };
+            for annot in annots {
+                let annot = document.get_dictionary(annot.as_reference().unwrap()).unwrap();
+                if annot.get(b"Subtype").and_then(lopdf::Object::as_name).ok() == Some(b"Link") {
+                    links += 1;
+                    let contents = annot.get(b"Contents").unwrap().as_str().unwrap();
+                    assert!(!contents.is_empty(), "link annotation has empty /Contents");
+                }
+            }
+        }
+        assert!(links >= 2, "expected TOC links, found {links}");
+        if let Some(binary) = std::env::var_os("VERAPDF") {
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("toc.pdf");
+            std::fs::write(&path, &pdf).unwrap();
+            let output = std::process::Command::new(binary)
+                .arg("--flavour")
+                .arg("ua1")
+                .arg("--format")
+                .arg("text")
+                .arg(&path)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "veraPDF rejected UA1:\n{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        crate::pdf_backend::shutdown_pdf_pool();
+    }
 }

@@ -8,7 +8,7 @@ the common entry points and calls out the differences.
 
 ```toml
 [dependencies]
-isis-report-lib = { version = "0.6.2", features = ["cli"] }
+isis-report-lib = { version = "0.7.0", features = ["cli"] }
 ```
 
 | Feature | Enables |
@@ -152,10 +152,11 @@ let pdf = report.export_pdf_with_profile(&render, &options, &profile)?;
 The profile writes `/Lang`, `/MarkInfo`, `/ViewerPreferences`
 (`DisplayDocTitle`), XMP metadata and the `pdfuaid:part` marker, and renders
 the HTML with accessible table captions, `scope="col"` headers, chart titles and
-an image-tagged logo. Chromium's generated page header/footer is disabled in
-PDF/UA mode, so page content is tagged or marked as an artifact. It does not
-claim PDF/UA certification; run veraPDF when the tool is available. Plain
-`render_html` keeps the Python-compatible markup.
+an image-tagged logo. Table-of-contents links stay clickable and receive real
+`/Contents` descriptions from the section titles. Chromium's generated page
+header/footer is disabled in PDF/UA mode, so page content is tagged or marked as
+an artifact. It does not claim PDF/UA certification; run veraPDF when the tool
+is available. Plain `render_html` keeps the Python-compatible markup.
 
 `audit_pdf_fonts(&pdf)?` reports each font and whether it embeds a
 `FontFile`/`FontFile2`/`FontFile3` stream. The default templates embed their
@@ -233,6 +234,24 @@ attachment name and infers the MIME type from the extension:
 isis-report generate report.json -o report.pdf --pdf-a 3b \
   --attach data.csv --attach notes.txt
 ```
+
+Existing PDFs can be inspected or extracted:
+
+```rust
+use isis_report_lib::{extract_pdf_attachment, list_pdf_attachments};
+
+let pdf = std::fs::read("report.pdf")?;
+let attachments = list_pdf_attachments(&pdf)?;
+let data = extract_pdf_attachment(&pdf, "data.csv")?;
+```
+
+```console
+isis-report attachments list report.pdf
+isis-report attachments extract report.pdf --name data.csv -o data.csv
+```
+
+The reader prefers `/UF` names, supports nested name trees and `/AF`-only
+files, and fails closed on encrypted, malformed or oversized input.
 
 ## Inputs
 

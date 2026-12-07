@@ -1,5 +1,6 @@
 //! Report pipeline: prepare -> HTML -> (PDF). CSV/XLSX reuse the prepared shape.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
@@ -535,6 +536,32 @@ impl ReportService {
         self.render_prepared_html_with_accessibility(prepared, false)
     }
 
+    fn toc_titles(prepared: &PreparedReport) -> BTreeMap<String, String> {
+        let mut titles = BTreeMap::new();
+        let Some(sections) = prepared.dataset.get("sections").and_then(Value::as_array) else {
+            return titles;
+        };
+        for section in sections {
+            if section.get("type").and_then(Value::as_str) != Some("toc") {
+                continue;
+            }
+            let Some(items) = section.get("items").and_then(Value::as_array) else {
+                continue;
+            };
+            for item in items {
+                if let (Some(anchor), Some(title)) = (
+                    item.get("anchor").and_then(Value::as_str),
+                    item.get("title").and_then(Value::as_str),
+                ) {
+                    if !anchor.is_empty() && !title.is_empty() {
+                        titles.insert(anchor.to_string(), title.to_string());
+                    }
+                }
+            }
+        }
+        titles
+    }
+
     fn render_prepared_html_with_accessibility(&self, prepared: &PreparedReport, accessible: bool) -> Result<String> {
         let mut template_name = self.template_name.clone();
         if prepared.dataset.get("sections").is_some() && template_name == "tabular.jinja" {
@@ -587,19 +614,21 @@ impl ReportService {
         let pdf_a = profile.pdf_a;
         let attachments = profile.attachments.clone();
         let options = options.clone();
+        let toc_titles = Self::toc_titles(prepared);
         let outcome = std::thread::spawn(move || -> std::result::Result<Vec<u8>, String> {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .map_err(|error| format!("Cannot start the PDF runtime: {error}"))?;
             runtime
-                .block_on(crate::pdf_backend::render_html_to_pdf_with_metadata_and_attachments(
+                .block_on(crate::pdf_backend::render_html_to_pdf_with_metadata_attachments_and_toc(
                     &html,
                     &options,
                     &metadata,
                     pdf_ua,
                     pdf_a,
                     &attachments,
+                    &toc_titles,
                 ))
                 .map_err(|error| error.to_string())
         })
@@ -641,13 +670,15 @@ impl ReportService {
     ) -> Result<Vec<u8>> {
         let html = self.render_prepared_html_with_accessibility(prepared, profile.pdf_ua)?;
         let metadata = profile.resolved_metadata(&prepared.meta);
-        crate::pdf_backend::render_html_to_pdf_with_metadata_and_attachments(
+        let toc_titles = Self::toc_titles(prepared);
+        crate::pdf_backend::render_html_to_pdf_with_metadata_attachments_and_toc(
             &html,
             options,
             &metadata,
             profile.pdf_ua,
             profile.pdf_a,
             &profile.attachments,
+            &toc_titles,
         )
         .await
         .map_err(|error| Error::pdf(error.to_string()))
@@ -746,6 +777,9 @@ mod tests {
         assert_eq!(sections[1].get("anchor").and_then(Value::as_str), Some("section-1"));
         let toc_items = sections[0].get("items").and_then(Value::as_array).unwrap();
         assert_eq!(toc_items.len(), 2);
+        let titles = ReportService::toc_titles(&prepared);
+        assert_eq!(titles.get("section-1").map(String::as_str), Some("Intro"));
+        assert_eq!(titles.get("section-2").map(String::as_str), Some("Totals"));
     }
 
     #[test]

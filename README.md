@@ -87,8 +87,9 @@ tagged structure; it is not a certification. In PDF/UA mode the HTML fed to
 Chromium also uses the report `<title>`, table captions and `scope="col"`
 headers, chart SVGs get an accessible `<title>`, the fallback logo is tagged as
 an image, and Chromium's generated page header/footer is disabled because it is
-not part of the tagged structure. Default HTML output keeps the
-Python-compatible markup.
+not part of the tagged structure. Table-of-contents links remain clickable and
+receive real `/Contents` descriptions from the section titles. Default HTML
+output keeps the Python-compatible markup.
 `audit_pdf_fonts(&pdf)?` reports every font and whether a
 `FontFile`/`FontFile2`/`FontFile3` stream is present; the default templates
 embed their fonts.
@@ -122,6 +123,21 @@ let profile = PdfProfile::new()
 ```
 
 Attachments are also available for regular PDFs without a PDF/A profile.
+
+Embedded files can be listed and extracted from existing PDFs:
+
+```rust
+use isis_report_lib::{extract_pdf_attachment, list_pdf_attachments};
+
+let pdf = std::fs::read("report.pdf")?;
+for attachment in list_pdf_attachments(&pdf)? {
+    println!("{} ({} bytes)", attachment.name, attachment.size);
+}
+let data = extract_pdf_attachment(&pdf, "data.csv")?;
+```
+
+The reader accepts regular PDFs and PDF/A-3b files, prefers `/UF` names, and
+fails closed on encrypted, malformed or oversized input.
 
 The optional veraPDF checks run when `VERAPDF` points to the executable:
 
@@ -223,6 +239,8 @@ isis-report schema
 isis-report keygen --kind hmac -o key.bin
 isis-report sign report.pdf --key-file key.bin -o report.signed.pdf
 isis-report verify report.signed.pdf --key-file key.bin --json
+isis-report attachments list report.pdf
+isis-report attachments extract report.pdf --name data.csv -o data.csv
 ```
 
 `-` reads stdin; `-o -` writes stdout for CSV, text and HTML. Stdin requires an
@@ -232,6 +250,10 @@ PDF flags: `--page-format`, `--header-template`, `--footer-template`,
 `--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-a <2b|3b>`,
 `--author`, `--subject`, `--keywords`, `--attach <path>` (repeatable). The
 profile, metadata and attachment flags require PDF output.
+
+`attachments list` prints `name<TAB>mime<TAB>size<TAB>description`; `--json`
+emits the same metadata as JSON. `attachments extract` writes the attachment to
+`--output` or to the attachment basename; `-o -` writes raw bytes to stdout.
 
 ## Design
 

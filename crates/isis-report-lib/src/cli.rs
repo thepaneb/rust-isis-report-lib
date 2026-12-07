@@ -1,5 +1,7 @@
-//! Command-line interface: `isis-report generate|render|schema|keygen|sign|verify`.
+//! Command-line interface: `isis-report generate|render|schema|keygen|sign|verify`
+//! and `isis-report attachments list|extract`.
 
+use std::ffi::{OsStr, OsString};
 use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -23,7 +25,8 @@ use crate::{PageFormat, PdfAConformance, PdfAttachment, PdfMetadata, PdfProfile}
 #[command(
     name = "isis-report",
     version,
-    about = "Generate tabular reports from JSON, JSONL, TOON or CSV files."
+    about = "Generate tabular reports from JSON, JSONL, TOON or CSV files.",
+    after_help = "Run `isis-report attachments --help` to list or extract embedded files from a PDF."
 )]
 /// Parsed CLI arguments.
 ///
@@ -252,7 +255,9 @@ pub struct ParsedCli {
 /// Parse the full CLI, including the PDF-only `generate` flags.
 ///
 /// Unlike [`Cli::try_parse_from`], this accepts `--pdf-ua`, `--author`,
-/// `--subject` and `--keywords`.
+/// `--subject` and `--keywords`. The `attachments` subcommand is parsed by
+/// `AttachmentsCli`/`run_attachments_from` so the public [`Command`] enum
+/// stays source-compatible.
 pub fn parse_from<I, T>(args: I) -> std::result::Result<ParsedCli, clap::Error>
 where
     I: IntoIterator<Item = T>,
@@ -264,6 +269,144 @@ where
         cli,
         pdf: pdf_cli_options(&matches),
     })
+}
+
+/// Parsed `isis-report attachments` arguments.
+#[cfg(feature = "pdf")]
+#[derive(Debug, Parser)]
+#[command(name = "isis-report attachments", about = "List or extract embedded files from a PDF.")]
+pub struct AttachmentsCli {
+    /// Selected attachments subcommand.
+    #[command(subcommand)]
+    pub command: AttachmentsCommand,
+}
+
+/// Attachments subcommands.
+#[cfg(feature = "pdf")]
+#[derive(Debug, Subcommand)]
+pub enum AttachmentsCommand {
+    /// List embedded files.
+    List(AttachmentsListArgs),
+    /// Extract one embedded file.
+    Extract(AttachmentsExtractArgs),
+}
+
+/// Arguments for `attachments list`.
+#[cfg(feature = "pdf")]
+#[derive(Debug, clap::Args)]
+pub struct AttachmentsListArgs {
+    /// PDF file.
+    pub input: PathBuf,
+    /// Print JSON instead of a tab-separated table.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments for `attachments extract`.
+#[cfg(feature = "pdf")]
+#[derive(Debug, clap::Args)]
+pub struct AttachmentsExtractArgs {
+    /// PDF file.
+    pub input: PathBuf,
+    /// Attachment name.
+    #[arg(long)]
+    pub name: String,
+    /// Output path; `-` writes to stdout (default: the attachment name).
+    #[arg(short, long)]
+    pub output: Option<PathBuf>,
+}
+
+/// True when the arguments select the `attachments` subcommand.
+#[cfg(feature = "pdf")]
+pub fn is_attachments_invocation<I, T>(args: I) -> bool
+where
+    I: IntoIterator<Item = T>,
+    T: AsRef<OsStr>,
+{
+    args.into_iter()
+        .skip(1)
+        .find(|arg| !arg.as_ref().to_string_lossy().starts_with('-'))
+        .is_some_and(|arg| arg.as_ref() == "attachments")
+}
+
+/// Run `isis-report attachments` from raw arguments and return an exit code.
+#[cfg(feature = "pdf")]
+pub fn run_attachments_from<I, T>(args: I) -> i32
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    let mut args: Vec<OsString> = args.into_iter().map(Into::into).collect();
+    if args.get(1).is_some_and(|arg| arg == "attachments") {
+        args.remove(1);
+    }
+    let cli = match AttachmentsCli::try_parse_from(args) {
+        Ok(cli) => cli,
+        Err(error) => {
+            let display = matches!(
+                error.kind(),
+                clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
+            );
+            let _ = error.print();
+            return if display { 0 } else { 2 };
+        }
+    };
+    match run_attachments(cli) {
+        Ok(()) => 0,
+        Err(error) => {
+            eprintln!("{error}");
+            1
+        }
+    }
+}
+
+#[cfg(feature = "pdf")]
+fn run_attachments(cli: AttachmentsCli) -> Result<()> {
+    match cli.command {
+        AttachmentsCommand::List(args) => {
+            let pdf = std::fs::read(&args.input).map_err(|error| Error::option(format!("Cannot read PDF {:?}: {error}", args.input)))?;
+            let attachments = crate::list_pdf_attachments(&pdf).map_err(|error| Error::pdf(error.to_string()))?;
+            if args.json {
+                let text = serde_json::to_string_pretty(&attachments)
+                    .map_err(|error| Error::option(format!("Cannot encode attachments as JSON: {error}")))?;
+                println!("{text}");
+            } else {
+                for attachment in attachments {
+                    println!(
+                        "{}\t{}\t{}\t{}",
+                        attachment.name,
+                        attachment.mime_type,
+                        attachment.size,
+                        attachment.description.unwrap_or_default()
+                    );
+                }
+            }
+        }
+        AttachmentsCommand::Extract(args) => {
+            let pdf = std::fs::read(&args.input).map_err(|error| Error::option(format!("Cannot read PDF {:?}: {error}", args.input)))?;
+            let bytes = crate::extract_pdf_attachment(&pdf, &args.name).map_err(|error| Error::pdf(error.to_string()))?;
+            match args.output.as_deref() {
+                Some(path) if is_stdio(path) => write_stdout(&bytes)?,
+                Some(path) => std::fs::write(path, &bytes)?,
+                None => {
+                    let name = Path::new(&args.name)
+                        .file_name()
+                        .ok_or_else(|| Error::option("Cannot derive an output file name; pass --output"))?;
+                    std::fs::write(name, &bytes)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "pdf")]
+fn write_stdout(bytes: &[u8]) -> Result<()> {
+    let stdout = std::io::stdout();
+    let mut output = stdout.lock();
+    output.write_all(bytes)?;
+    output.flush()?;
+    Ok(())
 }
 
 fn cli_command() -> clap::Command {
@@ -781,7 +924,12 @@ fn run_verify(input: &Path, key_files: &[PathBuf], alg: AlgArg, json: bool, requ
 
 /// CLI entry point.
 pub fn main() -> std::process::ExitCode {
-    let ParsedCli { cli, pdf } = match parse_from(std::env::args_os()) {
+    let args: Vec<OsString> = std::env::args_os().collect();
+    #[cfg(feature = "pdf")]
+    if is_attachments_invocation(args.iter().map(OsString::as_os_str)) {
+        return std::process::ExitCode::from(run_attachments_from(args) as u8);
+    }
+    let ParsedCli { cli, pdf } = match parse_from(args) {
         Ok(parsed) => parsed,
         Err(error) => error.exit(),
     };
@@ -844,6 +992,10 @@ fn shutdown_browser_pool() {}
 
 /// Testable command dispatcher.
 pub fn run_with_args(args: &[&str]) -> i32 {
+    #[cfg(feature = "pdf")]
+    if is_attachments_invocation(args.iter().copied()) {
+        return run_attachments_from(args.iter().copied());
+    }
     let ParsedCli { cli, pdf } = match parse_from(args.iter().copied()) {
         Ok(parsed) => parsed,
         Err(error) => {
@@ -907,6 +1059,15 @@ mod tests {
     #[test]
     fn schema_command_works() {
         assert_eq!(run_with_args(&["isis-report", "schema"]), 0);
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn detects_attachments_invocation() {
+        assert!(is_attachments_invocation(["isis-report", "attachments", "list"]));
+        assert!(is_attachments_invocation(["isis-report", "attachments", "extract"]));
+        assert!(!is_attachments_invocation(["isis-report", "generate", "in.json"]));
+        assert!(!is_attachments_invocation(["isis-report", "--help"]));
     }
 
     #[test]

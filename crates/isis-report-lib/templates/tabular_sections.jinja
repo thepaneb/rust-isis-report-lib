@@ -153,7 +153,7 @@
     <nav class="toc">
         {% if accessible %}
             {% for item in items %}
-                <p>{{ item.title }}</p>
+                <p><a href="#{{ item.anchor }}">{{ item.title }}</a></p>
             {% endfor %}
         {% else %}
         <ul>
