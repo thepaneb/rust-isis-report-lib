@@ -8,7 +8,7 @@ the common entry points and calls out the differences.
 
 ```toml
 [dependencies]
-isis-report-lib = { version = "0.8.0", features = ["cli"] }
+isis-report-lib = { version = "0.9.0", features = ["cli"] }
 ```
 
 | Feature | Enables |
@@ -256,6 +256,34 @@ isis-report attachments extract report.pdf --name data.csv -o data.csv
 The reader prefers `/UF` names, supports nested name trees and `/AF`-only
 files, and fails closed on encrypted, malformed or oversized input.
 
+### Encryption
+
+Regular PDFs can use AES-256 encryption with user/owner passwords and
+permissions:
+
+```rust
+use isis_report_lib::{PdfEncryption, PdfPermissions, PdfProfile};
+
+let encryption = PdfEncryption::new("user-password", "owner-password")
+    .with_permissions(PdfPermissions::all().with_copy(false));
+let profile = PdfProfile::new().with_encryption(encryption);
+```
+
+The default permissions allow everything; `PdfPermissions::none()` plus the
+`with_*` builders creates a restricted set. XMP metadata is encrypted by
+default; use `with_encrypt_metadata(false)` to leave it readable. PDF/A and
+PDF/UA output reject encryption.
+
+The CLI reads passwords from environment variables:
+
+```console
+export USER_PW="user-password"
+export OWNER_PW="owner-password"
+isis-report generate report.json -o report.pdf \
+  --user-password-env USER_PW --owner-password-env OWNER_PW \
+  --permissions print,copy --no-encrypt-metadata
+```
+
 ## Inputs
 
 | Python | Rust |
@@ -316,6 +344,8 @@ an explicit `--input-format`; PDF/XLSX require a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
 `--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-a <2b|3b|4f>`,
+`--user-password-env`, `--owner-password-env`, `--permissions <list>`,
+`--no-encrypt-metadata`,
 `--author`, `--subject`, `--keywords`, `--attach <path>` (repeatable). The
 profile, metadata and attachment flags require PDF output.
 

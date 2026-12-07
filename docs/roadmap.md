@@ -13,10 +13,10 @@ Updated after the `0.8.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **361 Rust test entries**, including **11 doctests**; the Python suite has
+- **368 Rust test entries**, including **11 doctests**; the Python suite has
   **29 files / 452 tests** mapped in the [parity audit](parity.md).
-- Line coverage: **92.37%** with `--include-ignored` (`report.rs` 94.60%,
-  inputs 91.39%, `pdf_backend` 91.74%, `pdf_attachments` 86.65%); the CI gate
+- Line coverage: **92.47%** with `--include-ignored` (`report.rs` 95.43%,
+  inputs 91.39%, `pdf_backend` 92.09%, `pdf_attachments` 86.65%); the CI gate
   is 85%.
 - Rustdoc: `#![warn(missing_docs)]` with **zero missing docs** under default and
   all features; doctests cover the builder, service and input adapters.
@@ -26,6 +26,9 @@ Updated after the `0.8.0` release.
 
 ## Now
 
+- `0.9.0` is implemented: AES-256 encryption with user/owner passwords and
+  permissions, environment-based CLI passwords, and fail-closed PDF/A/PDF/UA
+  conflicts; release pending.
 - `0.8.0` shipped PDF/A-4f (PDF 2.0 + embedded files) and the `0.7.0` work:
   clickable PDF/UA table-of-contents links plus attachment listing/extraction
   in the API and CLI.
@@ -48,7 +51,8 @@ Updated after the `0.8.0` release.
 
 ## Next
 
-- `0.9.0`: AES-256 encryption and permission flags.
+- Release `0.9.0` with AES-256 encryption and permission flags.
+- Define the `1.0` stabilization scope after `0.9.0` feedback.
 - Keep total coverage above 90% and `pdf_backend` above 90% while the APIs
   evolve.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
@@ -87,6 +91,7 @@ Updated after the `0.8.0` release.
 - [0.6.1 plan: PDF/A + PDF/UA conformance fixes (shipped)](roadmap-0.6.1.md)
 - [0.7.0 plan: PDF/UA links and attachment reading (shipped with 0.8.0)](roadmap-0.7.0.md)
 - [0.8.0 plan: PDF/A-4f (shipped)](roadmap-0.8.0.md)
+- [0.9.0 plan: AES-256 encryption and permissions](roadmap-0.9.0.md)
 - [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)

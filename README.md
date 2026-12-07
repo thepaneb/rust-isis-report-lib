@@ -145,6 +145,32 @@ let data = extract_pdf_attachment(&pdf, "data.csv")?;
 The reader accepts regular PDFs and PDF/A-3b/4f files, prefers `/UF` names, and
 fails closed on encrypted, malformed or oversized input.
 
+Regular PDFs can be encrypted with AES-256:
+
+```rust
+use isis_report_lib::{PdfEncryption, PdfPermissions, PdfProfile};
+
+let encryption = PdfEncryption::new("user-password", "owner-password")
+    .with_permissions(PdfPermissions::all().with_copy(false));
+let profile = PdfProfile::new().with_encryption(encryption);
+```
+
+Passwords are redacted from `Debug` output. PDF/A and PDF/UA output cannot be
+encrypted. The CLI reads passwords from environment variables to avoid shell
+history and process listings:
+
+```console
+export USER_PW="user-password"
+export OWNER_PW="owner-password"
+isis-report generate report.json -o report.pdf \
+  --user-password-env USER_PW --owner-password-env OWNER_PW \
+  --permissions print,copy
+```
+
+`--permissions` accepts `all`, `none`, `print`, `high-quality-print`, `modify`,
+`copy`, `annotate`, `fill-forms` and `assemble`; `--no-encrypt-metadata` leaves
+XMP readable.
+
 The optional veraPDF checks run when `VERAPDF` points to the executable:
 
 ```console
@@ -254,8 +280,10 @@ explicit `--input-format`, and PDF/XLSX output requires a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
 `--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-a <2b|3b|4f>`,
-`--author`, `--subject`, `--keywords`, `--attach <path>` (repeatable). The
-profile, metadata and attachment flags require PDF output.
+`--author`, `--subject`, `--keywords`, `--attach <path>` (repeatable),
+`--user-password-env`, `--owner-password-env`, `--permissions <list>` and
+`--no-encrypt-metadata`. The profile, metadata, attachment and encryption flags
+require PDF output.
 
 `attachments list` prints `name<TAB>mime<TAB>size<TAB>description`; `--json`
 emits the same metadata as JSON. `attachments extract` writes the attachment to

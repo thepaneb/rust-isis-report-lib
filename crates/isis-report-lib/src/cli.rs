@@ -19,7 +19,7 @@ use crate::signing::{generate_ed25519_keypair, generate_hmac_key, sign_pdf, veri
 use crate::value::Value;
 
 #[cfg(feature = "pdf")]
-use crate::{PageFormat, PdfAConformance, PdfAttachment, PdfMetadata, PdfProfile};
+use crate::{PageFormat, PdfAConformance, PdfAttachment, PdfEncryption, PdfMetadata, PdfPermissions, PdfProfile};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -240,6 +240,14 @@ pub struct PdfCliOptions {
     pub keywords: Option<String>,
     /// Attachment paths.
     pub attachments: Vec<PathBuf>,
+    /// Environment variable holding the user password.
+    pub user_password_env: Option<String>,
+    /// Environment variable holding the owner password.
+    pub owner_password_env: Option<String>,
+    /// Comma-separated permission list for encrypted PDFs.
+    pub permissions: Option<String>,
+    /// Leave XMP metadata unencrypted.
+    pub no_encrypt_metadata: bool,
 }
 
 /// A fully parsed CLI invocation.
@@ -426,6 +434,32 @@ fn cli_command() -> clap::Command {
                     .help("Emit PDF/A-2b, PDF/A-3b or PDF/A-4f (PDF only)."),
             )
             .arg(
+                Arg::new("user-password-env")
+                    .long("user-password-env")
+                    .value_name("VAR")
+                    .help("Read the AES-256 user password from this environment variable (PDF only)."),
+            )
+            .arg(
+                Arg::new("owner-password-env")
+                    .long("owner-password-env")
+                    .value_name("VAR")
+                    .help("Read the AES-256 owner password from this environment variable (PDF only)."),
+            )
+            .arg(
+                Arg::new("permissions")
+                    .long("permissions")
+                    .value_name("LIST")
+                    .help(
+                        "Allowed operations for encrypted PDFs: all, none, print, high-quality-print, modify, copy, annotate, fill-forms, assemble.",
+                    ),
+            )
+            .arg(
+                Arg::new("no-encrypt-metadata")
+                    .long("no-encrypt-metadata")
+                    .action(ArgAction::SetTrue)
+                    .help("Leave XMP metadata unencrypted."),
+            )
+            .arg(
                 Arg::new("author")
                     .long("author")
                     .value_name("AUTHOR")
@@ -472,6 +506,10 @@ fn pdf_cli_options(matches: &clap::ArgMatches) -> PdfCliOptions {
             .get_many::<String>("attach")
             .map(|values| values.map(PathBuf::from).collect())
             .unwrap_or_default(),
+        user_password_env: generate.get_one::<String>("user-password-env").cloned(),
+        owner_password_env: generate.get_one::<String>("owner-password-env").cloned(),
+        permissions: generate.get_one::<String>("permissions").cloned(),
+        no_encrypt_metadata: generate.get_flag("no-encrypt-metadata"),
     }
 }
 
@@ -552,6 +590,83 @@ fn read_attachment(path: &Path) -> Result<PdfAttachment> {
     let data = std::fs::read(path).map_err(|error| Error::option(format!("Cannot read attachment {path:?}: {error}")))?;
     let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("attachment").to_string();
     Ok(PdfAttachment::new(name, mime_type_for_path(path), data))
+}
+
+fn encryption_from_options(options: &PdfCliOptions) -> Result<Option<PdfEncryption>> {
+    let requested = options.user_password_env.is_some()
+        || options.owner_password_env.is_some()
+        || options.permissions.is_some()
+        || options.no_encrypt_metadata;
+    if !requested {
+        return Ok(None);
+    }
+    let user = match options.user_password_env.as_deref() {
+        Some(variable) => read_env_password(variable, "user")?,
+        None => String::new(),
+    };
+    let owner = match options.owner_password_env.as_deref() {
+        Some(variable) => read_env_password(variable, "owner")?,
+        None => String::new(),
+    };
+    if user.is_empty() && owner.is_empty() {
+        return Err(Error::option("encryption requires --user-password-env or --owner-password-env"));
+    }
+    let permissions = match options.permissions.as_deref() {
+        Some(value) => parse_permissions(value)?,
+        None => PdfPermissions::all(),
+    };
+    Ok(Some(
+        PdfEncryption::new(user, owner)
+            .with_permissions(permissions)
+            .with_encrypt_metadata(!options.no_encrypt_metadata),
+    ))
+}
+
+fn read_env_password(variable: &str, label: &str) -> Result<String> {
+    match std::env::var(variable) {
+        Ok(value) if !value.is_empty() => Ok(value),
+        Ok(_) => Err(Error::option(format!(
+            "{label} password environment variable {variable:?} is empty"
+        ))),
+        Err(std::env::VarError::NotPresent) => Err(Error::option(format!(
+            "{label} password environment variable {variable:?} is not set"
+        ))),
+        Err(std::env::VarError::NotUnicode(_)) => Err(Error::option(format!(
+            "{label} password environment variable {variable:?} is not valid Unicode"
+        ))),
+    }
+}
+
+fn parse_permissions(value: &str) -> Result<PdfPermissions> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(Error::option("--permissions cannot be empty"));
+    }
+    if value.eq_ignore_ascii_case("all") {
+        return Ok(PdfPermissions::all());
+    }
+    if value.eq_ignore_ascii_case("none") {
+        return Ok(PdfPermissions::none());
+    }
+    let mut permissions = PdfPermissions::none();
+    for token in value.split(',') {
+        match token.trim().to_ascii_lowercase().as_str() {
+            "" => continue,
+            "print" | "printable" => permissions = permissions.with_print(true),
+            "high-quality-print" | "print-high-quality" => permissions = permissions.with_high_quality_print(true),
+            "modify" => permissions = permissions.with_modify(true),
+            "copy" => permissions = permissions.with_copy(true),
+            "annotate" => permissions = permissions.with_annotate(true),
+            "fill-forms" | "fill" => permissions = permissions.with_fill_forms(true),
+            "assemble" => permissions = permissions.with_assemble(true),
+            other => {
+                return Err(Error::option(format!(
+                    "unknown permission {other:?} (expected all, none, print, high-quality-print, modify, copy, annotate, fill-forms or assemble)"
+                )));
+            }
+        }
+    }
+    Ok(permissions)
 }
 
 fn mime_type_for_path(path: &Path) -> &'static str {
@@ -781,6 +896,12 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
                 for path in &pdf.attachments {
                     profile = profile.with_attachment(read_attachment(path)?);
                 }
+            }
+            if let Some(encryption) = encryption_from_options(&pdf)? {
+                if pdf.pdf_a.is_some() {
+                    return Err(Error::option("PDF/A does not allow encryption"));
+                }
+                profile = profile.with_encryption(encryption);
             }
             let bytes = service.generate_pdf_prepared_with_profile(&prepared, &options, &profile)?;
             write_output(&output, &bytes, "pdf")?;
@@ -1069,6 +1190,65 @@ mod tests {
         assert!(is_attachments_invocation(["isis-report", "attachments", "extract"]));
         assert!(!is_attachments_invocation(["isis-report", "generate", "in.json"]));
         assert!(!is_attachments_invocation(["isis-report", "--help"]));
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn parses_encryption_flags_and_permissions() {
+        let parsed = parse_from([
+            "isis-report",
+            "generate",
+            "in.json",
+            "--user-password-env",
+            "USER_PW",
+            "--owner-password-env",
+            "OWNER_PW",
+            "--permissions",
+            "print,copy",
+            "--no-encrypt-metadata",
+        ])
+        .unwrap();
+        assert_eq!(parsed.pdf.user_password_env.as_deref(), Some("USER_PW"));
+        assert_eq!(parsed.pdf.owner_password_env.as_deref(), Some("OWNER_PW"));
+        assert_eq!(parsed.pdf.permissions.as_deref(), Some("print,copy"));
+        assert!(parsed.pdf.no_encrypt_metadata);
+
+        let all = parse_permissions("all").unwrap();
+        assert!(all.print && all.copy && all.modify);
+        let none = parse_permissions("none").unwrap();
+        assert!(!none.print && !none.copy && !none.modify);
+        let limited = parse_permissions("print,copy").unwrap();
+        assert!(limited.print && limited.copy);
+        assert!(!limited.modify && !limited.annotate);
+        assert!(parse_permissions("bogus").is_err());
+        assert!(parse_permissions(" ").is_err());
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn reads_passwords_from_environment_only() {
+        let variable = "ISIS_REPORT_TEST_USER_PASSWORD";
+        std::env::set_var(variable, "user-secret");
+        let options = PdfCliOptions {
+            user_password_env: Some(variable.to_string()),
+            ..PdfCliOptions::default()
+        };
+        let encryption = encryption_from_options(&options).unwrap().unwrap();
+        assert_eq!(encryption.user_password, "user-secret");
+        assert!(encryption.owner_password.is_empty());
+        assert!(encryption.encrypt_metadata);
+        std::env::remove_var(variable);
+
+        let options = PdfCliOptions {
+            user_password_env: Some("ISIS_REPORT_TEST_MISSING_PASSWORD".to_string()),
+            ..PdfCliOptions::default()
+        };
+        assert!(encryption_from_options(&options).is_err());
+        let options = PdfCliOptions {
+            permissions: Some("copy".to_string()),
+            ..PdfCliOptions::default()
+        };
+        assert!(encryption_from_options(&options).is_err());
     }
 
     #[test]

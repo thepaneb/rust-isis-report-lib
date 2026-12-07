@@ -117,6 +117,44 @@ fn binary_generates_csv_and_renders_html() {
 
 #[cfg(feature = "pdf")]
 #[test]
+#[ignore = "requires a local Chromium/Chrome installation"]
+fn binary_encrypts_pdf_with_env_passwords() {
+    let directory = tempfile::tempdir().unwrap();
+    let input = payload_file(&directory);
+    let output = directory.path().join("encrypted.pdf");
+    let result = Command::new(binary())
+        .env("ISIS_REPORT_TEST_USER_PW", "user")
+        .env("ISIS_REPORT_TEST_OWNER_PW", "owner")
+        .args([
+            "generate",
+            input.to_str().unwrap(),
+            "--format",
+            "pdf",
+            "--user-password-env",
+            "ISIS_REPORT_TEST_USER_PW",
+            "--owner-password-env",
+            "ISIS_REPORT_TEST_OWNER_PW",
+            "--permissions",
+            "print,copy",
+            "--output",
+            output.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "stderr: {}", String::from_utf8_lossy(&result.stderr));
+    let bytes = std::fs::read(&output).unwrap();
+    let document = lopdf::Document::load_mem(&bytes).unwrap();
+    assert!(document.is_encrypted());
+    for password in ["user", "owner"] {
+        let decrypted = lopdf::Document::load_mem_with_options(&bytes, lopdf::LoadOptions::with_password(password)).unwrap();
+        assert!(decrypted.catalog().is_ok());
+        assert!(!decrypted.get_pages().is_empty());
+    }
+    assert!(lopdf::Document::load_mem_with_options(&bytes, lopdf::LoadOptions::with_password("wrong")).is_err());
+}
+
+#[cfg(feature = "pdf")]
+#[test]
 fn binary_lists_and_extracts_attachments() {
     let directory = tempfile::tempdir().unwrap();
     let pdf = directory.path().join("with-attachment.pdf");

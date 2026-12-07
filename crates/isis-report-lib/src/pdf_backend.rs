@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -30,6 +31,8 @@ use chromiumoxide::page::ScreenshotParams;
 use chromiumoxide::Page;
 use futures::StreamExt;
 use lopdf::content::{Content, Operation};
+use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
+use lopdf::encryption::{EncryptionState, EncryptionVersion, Permissions as LopdfPermissions};
 use lopdf::{dictionary, Document, Object, Stream};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -383,6 +386,165 @@ impl PdfAttachment {
     }
 }
 
+/// Permissions for encrypted PDF output.
+///
+/// Defaults to allowing every operation. Use [`PdfPermissions::none`] and the
+/// `with_*` methods to build a restricted set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PdfPermissions {
+    /// Allow printing.
+    pub print: bool,
+    /// Allow high-quality printing.
+    pub print_high_quality: bool,
+    /// Allow general content modification.
+    pub modify: bool,
+    /// Allow text and graphics extraction.
+    pub copy: bool,
+    /// Allow annotations.
+    pub annotate: bool,
+    /// Allow filling existing form fields.
+    pub fill_forms: bool,
+    /// Allow page/document assembly.
+    pub assemble: bool,
+}
+
+impl PdfPermissions {
+    /// Allow every operation.
+    pub fn all() -> Self {
+        Self {
+            print: true,
+            print_high_quality: true,
+            modify: true,
+            copy: true,
+            annotate: true,
+            fill_forms: true,
+            assemble: true,
+        }
+    }
+
+    /// Deny every operation.
+    pub fn none() -> Self {
+        Self {
+            print: false,
+            print_high_quality: false,
+            modify: false,
+            copy: false,
+            annotate: false,
+            fill_forms: false,
+            assemble: false,
+        }
+    }
+
+    /// Allow or deny printing.
+    pub fn with_print(mut self, allow: bool) -> Self {
+        self.print = allow;
+        if !allow {
+            self.print_high_quality = false;
+        }
+        self
+    }
+
+    /// Allow or deny high-quality printing. Allowing it also allows printing.
+    pub fn with_high_quality_print(mut self, allow: bool) -> Self {
+        self.print_high_quality = allow;
+        if allow {
+            self.print = true;
+        }
+        self
+    }
+
+    /// Allow or deny general content modification.
+    pub fn with_modify(mut self, allow: bool) -> Self {
+        self.modify = allow;
+        self
+    }
+
+    /// Allow or deny text and graphics extraction.
+    pub fn with_copy(mut self, allow: bool) -> Self {
+        self.copy = allow;
+        self
+    }
+
+    /// Allow or deny annotations.
+    pub fn with_annotate(mut self, allow: bool) -> Self {
+        self.annotate = allow;
+        self
+    }
+
+    /// Allow or deny filling existing form fields.
+    pub fn with_fill_forms(mut self, allow: bool) -> Self {
+        self.fill_forms = allow;
+        self
+    }
+
+    /// Allow or deny page/document assembly.
+    pub fn with_assemble(mut self, allow: bool) -> Self {
+        self.assemble = allow;
+        self
+    }
+}
+
+impl Default for PdfPermissions {
+    fn default() -> Self {
+        Self::all()
+    }
+}
+
+/// AES-256 encryption settings for the generated PDF.
+///
+/// Passwords are redacted from [`Debug`] output. PDF/A and encryption are
+/// mutually exclusive and rejected before rendering.
+#[derive(Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PdfEncryption {
+    /// Password required to open the document; may be empty for owner-only
+    /// permissions.
+    pub user_password: String,
+    /// Password that unlocks full permissions.
+    pub owner_password: String,
+    /// Operations allowed for the user password.
+    pub permissions: PdfPermissions,
+    /// Encrypt the XMP metadata stream (default `true`).
+    pub encrypt_metadata: bool,
+}
+
+impl fmt::Debug for PdfEncryption {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("PdfEncryption")
+            .field("user_password", &"***")
+            .field("owner_password", &"***")
+            .field("permissions", &self.permissions)
+            .field("encrypt_metadata", &self.encrypt_metadata)
+            .finish()
+    }
+}
+
+impl PdfEncryption {
+    /// Create AES-256 encryption with all permissions allowed.
+    pub fn new(user_password: impl Into<String>, owner_password: impl Into<String>) -> Self {
+        Self {
+            user_password: user_password.into(),
+            owner_password: owner_password.into(),
+            permissions: PdfPermissions::all(),
+            encrypt_metadata: true,
+        }
+    }
+
+    /// Replace the permission set.
+    pub fn with_permissions(mut self, permissions: PdfPermissions) -> Self {
+        self.permissions = permissions;
+        self
+    }
+
+    /// Encrypt or leave the XMP metadata stream in clear text.
+    pub fn with_encrypt_metadata(mut self, encrypt: bool) -> Self {
+        self.encrypt_metadata = encrypt;
+        self
+    }
+}
+
 /// PDF metadata/accessibility options kept separate from [`PdfOptions`].
 ///
 /// New fields can be added here without changing the exhaustively
@@ -400,6 +562,9 @@ pub struct PdfProfile {
     pub metadata: Option<PdfMetadata>,
     /// Files embedded in the PDF.
     pub attachments: Vec<PdfAttachment>,
+    /// Optional AES-256 encryption. Not serialized to avoid storing passwords.
+    #[serde(skip)]
+    pub encryption: Option<PdfEncryption>,
 }
 
 impl PdfProfile {
@@ -435,6 +600,18 @@ impl PdfProfile {
     /// Add several embedded files.
     pub fn with_attachments(mut self, attachments: impl IntoIterator<Item = PdfAttachment>) -> Self {
         self.attachments.extend(attachments);
+        self
+    }
+
+    /// Encrypt the generated PDF with AES-256.
+    pub fn with_encryption(mut self, encryption: PdfEncryption) -> Self {
+        self.encryption = Some(encryption);
+        self
+    }
+
+    /// Disable encryption.
+    pub fn without_encryption(mut self) -> Self {
+        self.encryption = None;
         self
     }
 
@@ -1372,9 +1549,10 @@ pub async fn render_html_to_pdf_with_metadata_and_attachments(
     pdf_a: Option<PdfAConformance>,
     attachments: &[PdfAttachment],
 ) -> Result<Vec<u8>, PdfError> {
-    render_html_to_pdf_with_metadata_attachments_and_toc(html, options, metadata, pdf_ua, pdf_a, attachments, &BTreeMap::new()).await
+    render_html_to_pdf_with_metadata_attachments_and_toc(html, options, metadata, pdf_ua, pdf_a, attachments, &BTreeMap::new(), None).await
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn render_html_to_pdf_with_metadata_attachments_and_toc(
     html: &str,
     options: &PdfOptions,
@@ -1383,6 +1561,7 @@ pub(crate) async fn render_html_to_pdf_with_metadata_attachments_and_toc(
     pdf_a: Option<PdfAConformance>,
     attachments: &[PdfAttachment],
     toc_titles: &BTreeMap<String, String>,
+    encryption: Option<&PdfEncryption>,
 ) -> Result<Vec<u8>, PdfError> {
     if pdf_ua && options.backend == PdfBackend::ExternalWeasyPrint {
         return Err(PdfError::Message(
@@ -1399,11 +1578,17 @@ pub(crate) async fn render_html_to_pdf_with_metadata_attachments_and_toc(
             "PDF/A-4f uses PDF 2.0 and cannot be combined with PDF/UA-1".to_string(),
         ));
     }
+    if pdf_ua && encryption.is_some() {
+        return Err(PdfError::Message("PDF/UA-1 output cannot be encrypted in this release".to_string()));
+    }
+    if let Some(encryption) = encryption {
+        validate_encryption(encryption, pdf_a)?;
+    }
     validate_attachments(attachments, pdf_a)?;
     let tagged = options.tagged || options.outline || pdf_ua;
     let effective = effective_pdf_options(options, pdf_ua);
     let pdf = render_html_to_pdf(html, &effective).await?;
-    apply_pdf_metadata_with_toc(pdf, metadata, pdf_ua, tagged, pdf_a, attachments, toc_titles)
+    apply_pdf_metadata_with_toc(pdf, metadata, pdf_ua, tagged, pdf_a, attachments, toc_titles, encryption)
 }
 
 /// Adjust the caller options for the requested conformance profile.
@@ -1484,6 +1669,72 @@ fn validate_attachments(attachments: &[PdfAttachment], pdf_a: Option<PdfAConform
         }
     }
     Ok(())
+}
+
+fn validate_encryption(encryption: &PdfEncryption, pdf_a: Option<PdfAConformance>) -> Result<(), PdfError> {
+    if pdf_a.is_some() {
+        return Err(PdfError::Message("PDF/A does not allow encryption".to_string()));
+    }
+    if encryption.user_password.is_empty() && encryption.owner_password.is_empty() {
+        return Err(PdfError::Message("encryption requires a user or owner password".to_string()));
+    }
+    for (label, password) in [("user", &encryption.user_password), ("owner", &encryption.owner_password)] {
+        if password.len() > 127 {
+            return Err(PdfError::Message(format!(
+                "the {label} password exceeds the 127-byte AES-256 limit"
+            )));
+        }
+        if password.contains('\0') {
+            return Err(PdfError::Message(format!("the {label} password contains NUL")));
+        }
+    }
+    Ok(())
+}
+
+fn to_lopdf_permissions(permissions: PdfPermissions) -> LopdfPermissions {
+    let mut bits = LopdfPermissions::all();
+    if !permissions.print {
+        bits.remove(LopdfPermissions::PRINTABLE | LopdfPermissions::PRINTABLE_IN_HIGH_QUALITY);
+    } else if !permissions.print_high_quality {
+        bits.remove(LopdfPermissions::PRINTABLE_IN_HIGH_QUALITY);
+    }
+    if !permissions.modify {
+        bits.remove(LopdfPermissions::MODIFIABLE);
+    }
+    if !permissions.copy {
+        bits.remove(LopdfPermissions::COPYABLE);
+    }
+    if !permissions.annotate {
+        bits.remove(LopdfPermissions::ANNOTABLE);
+    }
+    if !permissions.fill_forms {
+        bits.remove(LopdfPermissions::FILLABLE);
+    }
+    if !permissions.assemble {
+        bits.remove(LopdfPermissions::ASSEMBLABLE);
+    }
+    bits
+}
+
+fn apply_encryption(document: &mut Document, encryption: &PdfEncryption) -> Result<(), PdfError> {
+    let mut file_key = [0u8; 32];
+    getrandom::fill(&mut file_key).map_err(|error| PdfError::Message(format!("Cannot generate the PDF encryption key: {error}")))?;
+    let crypt_filters: BTreeMap<Vec<u8>, Arc<dyn CryptFilter>> =
+        BTreeMap::from([(b"StdCF".to_vec(), Arc::new(Aes256CryptFilter) as Arc<dyn CryptFilter>)]);
+    let state = EncryptionState::try_from(EncryptionVersion::V5 {
+        encrypt_metadata: encryption.encrypt_metadata,
+        crypt_filters,
+        file_encryption_key: &file_key,
+        stream_filter: b"StdCF".to_vec(),
+        string_filter: b"StdCF".to_vec(),
+        owner_password: &encryption.owner_password,
+        user_password: &encryption.user_password,
+        permissions: to_lopdf_permissions(encryption.permissions),
+    })
+    .map_err(|error| PdfError::Message(format!("Cannot initialize PDF encryption: {error}")))?;
+    document
+        .encrypt(&state)
+        .map_err(|error| PdfError::Message(format!("Cannot encrypt the PDF: {error}")))
 }
 
 fn build_attachment_objects(document: &mut Document, attachments: &[PdfAttachment]) -> (Vec<Object>, Vec<Object>) {
@@ -1743,9 +1994,10 @@ fn apply_pdf_metadata(
     pdf_a: Option<PdfAConformance>,
     attachments: &[PdfAttachment],
 ) -> Result<Vec<u8>, PdfError> {
-    apply_pdf_metadata_with_toc(pdf, metadata, pdf_ua, tagged, pdf_a, attachments, &BTreeMap::new())
+    apply_pdf_metadata_with_toc(pdf, metadata, pdf_ua, tagged, pdf_a, attachments, &BTreeMap::new(), None)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_pdf_metadata_with_toc(
     pdf: Vec<u8>,
     metadata: &PdfMetadata,
@@ -1754,8 +2006,12 @@ fn apply_pdf_metadata_with_toc(
     pdf_a: Option<PdfAConformance>,
     attachments: &[PdfAttachment],
     toc_titles: &BTreeMap<String, String>,
+    encryption: Option<&PdfEncryption>,
 ) -> Result<Vec<u8>, PdfError> {
-    if metadata.is_empty() && !pdf_ua && !tagged && pdf_a.is_none() && attachments.is_empty() {
+    if pdf_ua && encryption.is_some() {
+        return Err(PdfError::Message("PDF/UA-1 output cannot be encrypted in this release".to_string()));
+    }
+    if metadata.is_empty() && !pdf_ua && !tagged && pdf_a.is_none() && attachments.is_empty() && encryption.is_none() {
         return Ok(pdf);
     }
     let mut document = Document::load_mem(&pdf).map_err(|error| PdfError::Message(format!("Cannot parse the generated PDF: {error}")))?;
@@ -1867,7 +2123,28 @@ fn apply_pdf_metadata_with_toc(
     if pdf_a.is_some() {
         document.trailer.set("ID", pdf_file_id(metadata, &now));
     }
+    if let Some(encryption) = encryption {
+        validate_encryption(encryption, pdf_a)?;
+        apply_encryption(&mut document, encryption)?;
+    }
     let mut output = Vec::with_capacity(pdf.len() + 1024);
+    if encryption.is_some() {
+        // Encrypted documents must be written with a classic xref table and
+        // top-level objects so readers can decrypt them without object streams.
+        document.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceTable;
+        for key in [
+            b"Type".as_slice(),
+            b"W",
+            b"Index",
+            b"Length",
+            b"Filter",
+            b"DecodeParms",
+            b"Prev",
+            b"XRefStm",
+        ] {
+            document.trailer.remove(key);
+        }
+    }
     document
         .save_to(&mut output)
         .map_err(|error| PdfError::Message(format!("Cannot save the PDF metadata: {error}")))?;
@@ -2419,6 +2696,7 @@ mod tests {
             pdf_ua: true,
             pdf_a: None,
             attachments: Vec::new(),
+            encryption: None,
             metadata: Some(PdfMetadata {
                 title: Some("Override".to_string()),
                 creator: Some("Custom".to_string()),
@@ -3155,6 +3433,118 @@ mod tests {
         .await
         .unwrap_err();
         assert!(error.to_string().contains("PDF/UA-1"), "{error}");
+    }
+
+    #[test]
+    fn encryption_builders_and_validation() {
+        let permissions = PdfPermissions::none()
+            .with_print(true)
+            .with_high_quality_print(true)
+            .with_copy(false)
+            .with_modify(false)
+            .with_annotate(false)
+            .with_fill_forms(false)
+            .with_assemble(false);
+        assert!(permissions.print);
+        assert!(permissions.print_high_quality);
+        assert!(!permissions.copy);
+        assert!(!permissions.modify);
+
+        let encryption = PdfEncryption::new("user-secret", "owner-secret").with_permissions(permissions);
+        let debug = format!("{encryption:?}");
+        assert!(!debug.contains("user-secret"), "{debug}");
+        assert!(!debug.contains("owner-secret"), "{debug}");
+        assert!(debug.contains("***"));
+
+        let profile = PdfProfile::new().with_encryption(encryption.clone());
+        assert_eq!(profile.encryption.as_ref(), Some(&encryption));
+        assert!(profile.without_encryption().encryption.is_none());
+
+        assert!(validate_encryption(&PdfEncryption::new("", ""), None).is_err());
+        assert!(validate_encryption(&PdfEncryption::new("user", ""), None).is_ok());
+        assert!(validate_encryption(&PdfEncryption::new("", "owner"), None).is_ok());
+        assert!(validate_encryption(&PdfEncryption::new("x".repeat(128), "owner"), None).is_err());
+        assert!(validate_encryption(&PdfEncryption::new("user\0name", "owner"), None).is_err());
+        assert!(validate_encryption(&PdfEncryption::new("user", "owner"), Some(PdfAConformance::A3b)).is_err());
+    }
+
+    #[test]
+    fn applies_aes256_encryption_and_permissions() {
+        let permissions = PdfPermissions::all().with_copy(false).with_modify(false);
+        let encryption = PdfEncryption::new("user", "owner").with_permissions(permissions);
+        let output = apply_pdf_metadata_with_toc(
+            minimal_pdf(),
+            &PdfMetadata::new().with_title("Secret"),
+            false,
+            false,
+            None,
+            &[],
+            &BTreeMap::new(),
+            Some(&encryption),
+        )
+        .unwrap();
+        let document = Document::load_mem(&output).unwrap();
+        assert!(document.is_encrypted());
+        let state = EncryptionState::decode(&document, "user").unwrap();
+        assert_eq!(state.version(), 5);
+        assert_eq!(state.revision(), 6);
+        assert!(!state.permissions().contains(LopdfPermissions::COPYABLE));
+        assert!(!state.permissions().contains(LopdfPermissions::MODIFIABLE));
+        assert!(state.permissions().contains(LopdfPermissions::PRINTABLE));
+        assert!(state.permissions().contains(LopdfPermissions::COPYABLE_FOR_ACCESSIBILITY));
+        let decrypted = Document::load_mem_with_options(&output, lopdf::LoadOptions::with_password("user")).unwrap();
+        assert!(decrypted.catalog().is_ok());
+        let owner = Document::load_mem_with_options(&output, lopdf::LoadOptions::with_password("owner")).unwrap();
+        assert!(owner.catalog().is_ok());
+        assert!(Document::load_mem_with_options(&output, lopdf::LoadOptions::with_password("wrong")).is_err());
+
+        let output = apply_pdf_metadata_with_toc(
+            minimal_pdf(),
+            &PdfMetadata::new().with_title("Secret"),
+            false,
+            false,
+            None,
+            &[],
+            &BTreeMap::new(),
+            Some(&PdfEncryption::new("user", "owner")),
+        )
+        .unwrap();
+        assert!(Document::load_mem_with_options(&output, lopdf::LoadOptions::with_password("owner")).is_ok());
+    }
+
+    #[test]
+    fn encryption_is_rejected_for_pdfa() {
+        let encryption = PdfEncryption::new("user", "owner");
+        let error = apply_pdf_metadata_with_toc(
+            minimal_pdf(),
+            &PdfMetadata::new().with_title("Archive"),
+            false,
+            false,
+            Some(PdfAConformance::A3b),
+            &[],
+            &BTreeMap::new(),
+            Some(&encryption),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("PDF/A"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn pdf_ua_rejects_encryption() {
+        let encryption = PdfEncryption::new("user", "owner");
+        let error = render_html_to_pdf_with_metadata_attachments_and_toc(
+            "<html></html>",
+            &PdfOptions::default(),
+            &PdfMetadata::new().with_title("T"),
+            true,
+            None,
+            &[],
+            &BTreeMap::new(),
+            Some(&encryption),
+        )
+        .await
+        .unwrap_err();
+        assert!(error.to_string().contains("encrypted"), "{error}");
     }
 
     #[tokio::test]

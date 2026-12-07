@@ -615,6 +615,7 @@ impl ReportService {
         let pdf_ua = profile.pdf_ua;
         let pdf_a = profile.pdf_a;
         let attachments = profile.attachments.clone();
+        let encryption = profile.encryption.clone();
         let options = options.clone();
         let toc_titles = Self::toc_titles(prepared);
         let outcome = std::thread::spawn(move || -> std::result::Result<Vec<u8>, String> {
@@ -631,6 +632,7 @@ impl ReportService {
                     pdf_a,
                     &attachments,
                     &toc_titles,
+                    encryption.as_ref(),
                 ))
                 .map_err(|error| error.to_string())
         })
@@ -681,6 +683,7 @@ impl ReportService {
             profile.pdf_a,
             &profile.attachments,
             &toc_titles,
+            profile.encryption.as_ref(),
         )
         .await
         .map_err(|error| Error::pdf(error.to_string()))
