@@ -1,17 +1,18 @@
 # Roadmap
 
-Updated for the `0.10.0` release candidate.
+Updated after the `0.10.0` release.
 
 ## Current state
 
-- `isis-report-lib 0.9.0` is published on crates.io and docs.rs.
+- `isis-report-lib 0.10.0` is published on crates.io and docs.rs.
+- GitHub release `v0.10.0` includes the CycloneDX SBOM.
 - `0.10.0` is the release candidate for `1.0.0`; the public API is frozen and
-  the only planned break is the `#[non_exhaustive]` sweep.
-- GitHub release `v0.9.0` includes the CycloneDX SBOM.
-- `0.2.1` is **yanked**: its docs.rs build failed because DuckDB downloads a
-  prebuilt library at build time; `0.2.2`, `0.3.0`, `0.4.0`, `0.5.0`, `0.6.0`,
-  `0.6.1`, `0.6.2`, `0.8.0` and `0.9.0` supersede it. The `0.7.0` work shipped
-  as part of `0.8.0` and was not published separately.
+  the only break was the `#[non_exhaustive]` sweep.
+- `isis-report-lib 0.9.0` remains available; `0.2.1` is **yanked**: its docs.rs
+  build failed because DuckDB downloads a prebuilt library at build time;
+  `0.2.2`, `0.3.0`, `0.4.0`, `0.5.0`, `0.6.0`, `0.6.1`, `0.6.2`, `0.8.0`,
+  `0.9.0` and `0.10.0` supersede it. The `0.7.0` work shipped as part of
+  `0.8.0` and was not published separately.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
@@ -27,9 +28,9 @@ Updated for the `0.10.0` release candidate.
 
 ## Now
 
-- `0.10.0` freezes the public contract: `#[non_exhaustive]` on options and
-  enums, support/stability/upgrade documentation, a 95% coverage target and a
-  90% CI gate. It is the release candidate, not a feature release.
+- `0.10.0` shipped the public-contract freeze: `#[non_exhaustive]` on options
+  and enums, support/stability/upgrade documentation, a 95.10% coverage target
+  and a 90% CI gate. It is the release candidate, not a feature release.
 - `0.9.0` shipped AES-256 encryption with user/owner passwords and
   permissions, environment-based CLI passwords, and fail-closed PDF/A/PDF/UA
   conflicts.
@@ -55,7 +56,7 @@ Updated for the `0.10.0` release candidate.
 
 ## Next
 
-- Publish `0.10.0` and collect feedback from the release candidate.
+- Collect feedback from the `0.10.0` release candidate.
 - Publish `1.0.0` as a version bump with no code changes once the candidate is
   stable.
 - Keep total coverage above 95% and the gate at 90% while the APIs settle.
@@ -104,7 +105,7 @@ Updated for the `0.10.0` release candidate.
 - [0.7.0 plan: PDF/UA links and attachment reading (shipped with 0.8.0)](roadmap-0.7.0.md)
 - [0.8.0 plan: PDF/A-4f (shipped)](roadmap-0.8.0.md)
 - [0.9.0 plan: AES-256 encryption and permissions (shipped)](roadmap-0.9.0.md)
-- [0.10.0 plan: 1.0 release candidate](roadmap-0.10.0.md)
+- [0.10.0 plan: 1.0 release candidate (shipped)](roadmap-0.10.0.md)
 - [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)

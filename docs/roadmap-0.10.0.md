@@ -4,6 +4,16 @@
 contract without changing behavior, close the coverage gap against the Python
 reference and make the release process boring.
 
+## Status
+
+- [x] Public-contract freeze with `#[non_exhaustive]` and builders.
+- [x] Support, stability and upgrade documentation.
+- [x] 95.10% total line coverage and a 90% CI gate.
+- [x] Feature-matrix CI job.
+- [x] `0.10.0` published via Trusted Publishing with the SBOM; the GitHub
+      release is titled `v0.10.0` and docs.rs builds the crate.
+- [ ] `1.0.0` after the feedback window.
+
 ## Scope
 
 1. **API contract**
@@ -38,21 +48,21 @@ These remain candidates for `1.1` or later.
 
 ## Acceptance criteria
 
-- [ ] `cargo test --workspace --all-features` passes.
-- [ ] `cargo clippy --workspace --all-features --all-targets -- -D warnings`
+- [x] `cargo test --workspace --all-features` passes.
+- [x] `cargo clippy --workspace --all-features --all-targets -- -D warnings`
       passes.
-- [ ] `cargo fmt --all -- --check` passes.
-- [ ] `cargo semver-checks check-release -p isis-report-lib` passes against the
-      published baseline (the `0.x` minor may report the intentional
-      `#[non_exhaustive]` break; record it in the release notes).
-- [ ] `cargo doc -p isis-report-lib --no-deps --features "cli,arrow,sqlite,weasyprint-cli"`
+- [x] `cargo fmt --all -- --check` passes.
+- [x] `cargo semver-checks check-release -p isis-report-lib` passes against the
+      published baseline (the `0.x` minor reports the intentional
+      `#[non_exhaustive]` break; it is recorded in the release notes).
+- [x] `cargo doc -p isis-report-lib --no-deps --features "cli,arrow,sqlite,weasyprint-cli"`
       passes with `RUSTDOCFLAGS=-D warnings`.
-- [ ] Total line coverage is at least 95%; the CI gate is 90%.
-- [ ] veraPDF still accepts `2b`, `3b`, `4f` and `ua1` in the local checks.
-- [ ] The release workflow publishes `0.10.0`, the GitHub release is titled
+- [x] Total line coverage is 95.10%; the CI gate is 90%.
+- [x] veraPDF still accepts `2b`, `3b`, `4f` and `ua1` in the local checks.
+- [x] The release workflow published `0.10.0`, the GitHub release is titled
       `v0.10.0`, and the SBOM asset is attached.
-- [ ] `cargo install isis-report-lib --version 0.10.0 --features cli` succeeds
-      in a fresh directory.
+- [x] `cargo install isis-report-lib --version 0.10.0 --features cli` succeeds
+      in a fresh directory and generates a PDF/UA file.
 
 ## Release sequence
 
