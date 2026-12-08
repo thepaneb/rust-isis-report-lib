@@ -24,10 +24,15 @@ without changing behavior.
 ### Changed
 
 - Total line coverage is **95.10%** and the CI gate is **90%** (was 85%).
-- The test suite grew to **402 entries** (282 lib, 13 CLI e2e, 11 parity, 85
+- The test suite grew to **403 entries** (283 lib, 13 CLI e2e, 11 parity, 85
   regressions, 11 doctests).
 - The release checklist, roadmap, parity matrix and Python migration guide were
   refreshed for the 1.0 freeze.
+
+### Fixed
+
+- Signing a PDF whose `%%EOF` marker has no trailing newline now produces a
+  signature that verifies; the signer normalizes the byte stream before hashing.
 
 ### Breaking (pre-1.0)
 

@@ -15,7 +15,7 @@ Updated for the `0.10.0` release candidate.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **402 Rust test entries**, including **11 doctests**; the Python suite has
+- **403 Rust test entries**, including **11 doctests**; the Python suite has
   **29 files / 452 tests** mapped in the [parity audit](parity.md).
 - Line coverage: **95.10%** with `--include-ignored` (`pdf_backend` above 92%,
   `pdf_attachments` above 95%); the CI gate is 90%.

@@ -310,7 +310,10 @@ pub fn sign_pdf(pdf: &[u8], key: &[u8], alg: SignatureAlg, key_id: Option<&str>,
             key.len()
         )));
     }
-    let (original, _) = split_blocks(pdf)?;
+    let (mut original, _) = split_blocks(pdf)?;
+    if !original.ends_with(b"\n") {
+        original.push(b'\n');
+    }
     let issued_at = issued_at
         .map(str::to_string)
         .unwrap_or_else(|| Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false));
@@ -653,6 +656,14 @@ mod extra_tests {
         let info = verify_pdf(&signed, KeyMaterial::Single(&[2u8; 32]), SignatureAlg::HmacSha256);
         assert!(!info.valid);
         assert!(info.reason.contains("signature mismatch"), "{}", info.reason);
+    }
+
+    #[test]
+    fn signs_pdfs_without_a_trailing_newline() {
+        let key = [1u8; 32];
+        let signed = sign_pdf(b"%PDF-1.4\n%%EOF", &key, SignatureAlg::HmacSha256, None, None).unwrap();
+        let info = verify_pdf(&signed, KeyMaterial::Single(&key), SignatureAlg::HmacSha256);
+        assert!(info.valid, "{}", info.reason);
     }
 
     #[test]
