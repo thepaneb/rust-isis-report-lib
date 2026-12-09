@@ -33,6 +33,10 @@ Updated after the `1.0.0` release.
 
 ## Now
 
+- `1.1.0` (in progress) implements PDF/UA-2 behind `--pdf-ua-2`, with the
+  PDF 2.0 namespace, structure-tree repairs and structure destinations; veraPDF
+  `ua2` accepts the simple report and the board pack, and PDF/A-4e + UA-2 passes
+  both profiles. PDF/UA-1 stays the default.
 - `1.0.0` shipped the first stable release: no code changes since `0.11.0`, with the semver, support, MSRV, feature and deprecation policies now in effect.
 - `0.11.0` shipped encrypted-PDF reading (`*_with_password`, `decrypt_pdf`,
   CLI `--password-env`), PDF/A-4 base/4e, the PDF/UA-2 spike, a PT-BR
@@ -66,8 +70,6 @@ Updated after the `1.0.0` release.
 ## Next
 
 - Collect feedback on `1.0` and plan the next minor.
-- Implement PDF/UA-2 from the [spike](spike-pdf-ua-2.md): the current UA-1
-  output fails only 6 veraPDF `ua2` rules. Opt-in, with UA-1 as the default.
 - Inspect permissions of encrypted PDFs and sign/verify encrypted documents
   end to end.
 - Keep total coverage above 95% and the gate at 90%.

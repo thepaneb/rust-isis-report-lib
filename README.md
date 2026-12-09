@@ -92,8 +92,10 @@ let pdf = report.export_pdf_with_profile(&RenderOptions::default(), &options, &p
 Plain PDF exports apply the report metadata automatically: `title`,
 `author` (falling back to `company`), `subject` (falling back to
 `sub_title`), `keywords` and `language`. `PdfProfile` adds PDF/UA tagging and
-can override any field. `pdf_ua = true` writes the PDF/UA XMP marker and
-tagged structure; it is not a certification. In PDF/UA mode the HTML fed to
+can override any field. `pdf_ua = true` writes the PDF/UA-1 XMP marker and
+tagged structure; `pdf_ua2 = true` writes PDF/UA-2 (`pdfuaid:part=2`,
+`rev=2024`, PDF 2.0) and takes precedence. Neither is a certification. In
+PDF/UA mode the HTML fed to
 Chromium also uses the report `<title>`, table captions and `scope="col"`
 headers, chart SVGs get an accessible `<title>`, the fallback logo is tagged as
 an image, and Chromium's generated page header/footer is disabled because it is
@@ -121,10 +123,10 @@ PDF/A output writes an sRGB ICC output intent from the bundled
 and `pdfaid` XMP. PDF/A-2b/3b use PDF 1.7; PDF/A-4, 4e and 4f use PDF 2.0
 and write `pdfaid:rev=2020`. PDF/A-4f requires at least one embedded file.
 PDF/A-3b, PDF/A-4e and PDF/A-4f support attachments through `PdfAttachment`;
-PDF/A-2b and PDF/A-4 base reject them. PDF/A-2b/3b can be combined with PDF/UA:
-the XMP packet declares the `pdfuaid` extension schema. PDF/A-4 cannot be
-combined with PDF/UA-1 because PDF/UA-1 requires a PDF 1.7 header. PDF/A-4
-writes no legacy Info dictionary; metadata lives in XMP.
+PDF/A-2b and PDF/A-4 base reject them. PDF/A-2b/3b can be combined with PDF/UA-1:
+the XMP packet declares the `pdfuaid` extension schema. PDF/A-4 can be combined
+with PDF/UA-2 (both are PDF 2.0) but not with PDF/UA-1, which requires a PDF 1.7
+header. PDF/A-4 writes no legacy Info dictionary; metadata lives in XMP.
 
 ```rust
 use isis_report_lib::{PdfAConformance, PdfAttachment, PdfProfile};
@@ -307,7 +309,7 @@ isis-report attachments extract report.pdf --name data.csv -o data.csv
 explicit `--input-format`, and PDF/XLSX output requires a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
-`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-a <2b|3b|4|4e|4f>`,
+`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-ua-2`, `--pdf-a <2b|3b|4|4e|4f>`,
 `--author`, `--subject`, `--keywords`, `--attach <path>` (repeatable),
 `--user-password-env`, `--owner-password-env`, `--permissions <list>` and
 `--no-encrypt-metadata`. The profile, metadata, attachment and encryption flags

@@ -612,9 +612,10 @@ impl ReportService {
         options: &PdfOptions,
         profile: &PdfProfile,
     ) -> Result<Vec<u8>> {
-        let html = self.render_prepared_html_with_accessibility(prepared, profile.pdf_ua)?;
+        let html = self.render_prepared_html_with_accessibility(prepared, profile.is_pdf_ua())?;
         let metadata = profile.resolved_metadata(&prepared.meta);
         let pdf_ua = profile.pdf_ua;
+        let pdf_ua2 = profile.pdf_ua2;
         let pdf_a = profile.pdf_a;
         let attachments = profile.attachments.clone();
         let encryption = profile.encryption.clone();
@@ -626,11 +627,12 @@ impl ReportService {
                 .build()
                 .map_err(|error| format!("Cannot start the PDF runtime: {error}"))?;
             runtime
-                .block_on(crate::pdf_backend::render_html_to_pdf_with_metadata_attachments_and_toc(
+                .block_on(crate::pdf_backend::render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
                     &html,
                     &options,
                     &metadata,
                     pdf_ua,
+                    pdf_ua2,
                     pdf_a,
                     &attachments,
                     &toc_titles,
@@ -674,14 +676,15 @@ impl ReportService {
         options: &PdfOptions,
         profile: &PdfProfile,
     ) -> Result<Vec<u8>> {
-        let html = self.render_prepared_html_with_accessibility(prepared, profile.pdf_ua)?;
+        let html = self.render_prepared_html_with_accessibility(prepared, profile.is_pdf_ua())?;
         let metadata = profile.resolved_metadata(&prepared.meta);
         let toc_titles = Self::toc_titles(prepared);
-        crate::pdf_backend::render_html_to_pdf_with_metadata_attachments_and_toc(
+        crate::pdf_backend::render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
             &html,
             options,
             &metadata,
             profile.pdf_ua,
+            profile.pdf_ua2,
             profile.pdf_a,
             &profile.attachments,
             &toc_titles,

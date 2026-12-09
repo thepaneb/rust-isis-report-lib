@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- PDF/UA-2 output through `PdfProfile::with_pdf_ua2(true)` and the CLI
+  `--pdf-ua-2` flag: PDF 2.0, `pdfuaid:part=2`, `pdfuaid:rev=2024`, the PDF 2.0
+  structure namespace, flattened `NonStruct` wrappers, repaired table content,
+  padded table rows and structure destinations for outlines and links.
+  PDF/UA-2 can be combined with PDF/A-4; PDF/UA-1 remains the default and
+  cannot.
+- `PdfProfile::is_pdf_ua()`.
+
+### Changed
+
+- Attachment file specifications always carry a `/Desc` entry (the explicit
+  description or the file name), which PDF/UA-2 requires.
+
 ## [1.0.0] - 2026-12-09
 
 First stable release. There are no code changes since `0.11.0`.

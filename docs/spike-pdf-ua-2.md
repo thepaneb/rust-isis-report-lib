@@ -77,10 +77,16 @@ re-parenting for tables and lists.
 
 ## Recommendation
 
-Do not block `0.11.0`/`1.0`. Implement PDF/UA-2 in a later minor as an opt-in
-`--pdf-ua-2` (or a `PdfUaConformance` enum with UA-1 as the default), behind an
-ignored veraPDF test and a documented checklist. Keep PDF/UA-1 as the default
-until the complex-report corpus passes.
+Implemented after the spike (`PdfProfile::with_pdf_ua2`, CLI `--pdf-ua-2`). The
+six gaps were fixed by upgrading the header to 2.0, writing `pdfuaid:part=2`
+and `rev=2024`, declaring the PDF 2.0 structure namespace, flattening the
+`NonStruct` wrappers, repairing table content and padding rows, and converting
+outline/link destinations to structure destinations. veraPDF `ua2` accepts both
+the simple report and the board pack, and PDF/A-4e + PDF/UA-2 passes both
+profiles.
+
+Keep PDF/UA-1 as the default until the corpus of complex customer documents is
+validated.
 
 ## Acceptance criteria for a future implementation
 

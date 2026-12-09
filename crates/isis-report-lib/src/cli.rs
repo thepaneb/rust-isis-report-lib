@@ -235,8 +235,10 @@ pub struct GenerateArgs {
 #[derive(Debug, Default)]
 #[non_exhaustive]
 pub struct PdfCliOptions {
-    /// Emit a tagged PDF/UA profile.
+    /// Emit a tagged PDF/UA-1 profile.
     pub pdf_ua: bool,
+    /// Emit a tagged PDF/UA-2 profile (PDF 2.0).
+    pub pdf_ua2: bool,
     /// PDF/A conformance target.
     pub pdf_a: Option<PdfAConformance>,
     /// Override the PDF author.
@@ -451,7 +453,14 @@ fn cli_command() -> clap::Command {
                 Arg::new("pdf-ua")
                     .long("pdf-ua")
                     .action(ArgAction::SetTrue)
-                    .help("Emit a tagged PDF/UA profile (PDF only)."),
+                    .conflicts_with("pdf-ua-2")
+                    .help("Emit a tagged PDF/UA-1 profile (PDF only)."),
+            )
+            .arg(
+                Arg::new("pdf-ua-2")
+                    .long("pdf-ua-2")
+                    .action(ArgAction::SetTrue)
+                    .help("Emit a tagged PDF/UA-2 profile for PDF 2.0 (PDF only)."),
             )
             .arg(
                 Arg::new("pdf-a")
@@ -520,6 +529,7 @@ fn pdf_cli_options(matches: &clap::ArgMatches) -> PdfCliOptions {
     };
     PdfCliOptions {
         pdf_ua: generate.get_flag("pdf-ua"),
+        pdf_ua2: generate.get_flag("pdf-ua-2"),
         pdf_a: generate.get_one::<String>("pdf-a").map(|value| match value.as_str() {
             "2b" => PdfAConformance::A2b,
             "3b" => PdfAConformance::A3b,
@@ -852,6 +862,7 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
     }
     if output_format != "pdf"
         && (pdf.pdf_ua
+            || pdf.pdf_ua2
             || pdf.pdf_a.is_some()
             || pdf.author.is_some()
             || pdf.subject.is_some()
@@ -910,7 +921,7 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
             if let Some(keywords) = &pdf.keywords {
                 overrides = overrides.with_keywords(keywords.clone());
             }
-            let mut profile = PdfProfile::new().with_pdf_ua(pdf.pdf_ua);
+            let mut profile = PdfProfile::new().with_pdf_ua(pdf.pdf_ua).with_pdf_ua2(pdf.pdf_ua2);
             if let Some(pdf_a) = pdf.pdf_a {
                 profile = profile.with_pdf_a(pdf_a);
             }
@@ -1425,6 +1436,15 @@ mod tests {
     }
 
     #[cfg(feature = "pdf")]
+    #[test]
+    fn parses_pdf_ua2_and_rejects_the_ua1_conflict() {
+        let parsed = parse_from(["isis-report", "generate", "in.json", "--pdf-ua-2", "--pdf-a", "4e"]).unwrap();
+        assert!(parsed.pdf.pdf_ua2);
+        assert!(!parsed.pdf.pdf_ua);
+        assert_eq!(parsed.pdf.pdf_a, Some(PdfAConformance::A4e));
+        assert!(parse_from(["isis-report", "generate", "in.json", "--pdf-ua", "--pdf-ua-2"]).is_err());
+    }
+
     #[test]
     fn parses_pdf_metadata_flags() {
         let parsed = parse_from([

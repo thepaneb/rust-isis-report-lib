@@ -7,7 +7,7 @@
 
 #![forbid(unsafe_code)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -33,7 +33,7 @@ use futures::StreamExt;
 use lopdf::content::{Content, Operation};
 use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
 use lopdf::encryption::{EncryptionState, EncryptionVersion, Permissions as LopdfPermissions};
-use lopdf::{dictionary, Document, Object, Stream};
+use lopdf::{dictionary, Document, Object, ObjectId, Stream};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::{mpsc, oneshot};
@@ -602,8 +602,11 @@ impl PdfEncryption {
 #[serde(default)]
 #[non_exhaustive]
 pub struct PdfProfile {
-    /// Enable PDF/UA metadata and tagged output.
+    /// Enable PDF/UA-1 metadata and tagged output.
     pub pdf_ua: bool,
+    /// Enable PDF/UA-2 metadata and tagged output (PDF 2.0). Takes precedence
+    /// over [`pdf_ua`](Self::pdf_ua) when both are set.
+    pub pdf_ua2: bool,
     /// Optional PDF/A conformance target.
     pub pdf_a: Option<PdfAConformance>,
     /// Optional metadata overrides for the generated PDF.
@@ -621,10 +624,24 @@ impl PdfProfile {
         Self::default()
     }
 
-    /// Enable PDF/UA metadata and tagged output.
+    /// Enable PDF/UA-1 metadata and tagged output.
     pub fn with_pdf_ua(mut self, pdf_ua: bool) -> Self {
         self.pdf_ua = pdf_ua;
         self
+    }
+
+    /// Enable PDF/UA-2 metadata and tagged output (PDF 2.0).
+    ///
+    /// PDF/UA-2 takes precedence over PDF/UA-1 and can be combined with
+    /// PDF/A-4.
+    pub fn with_pdf_ua2(mut self, pdf_ua2: bool) -> Self {
+        self.pdf_ua2 = pdf_ua2;
+        self
+    }
+
+    /// True when either PDF/UA level is enabled.
+    pub fn is_pdf_ua(&self) -> bool {
+        self.pdf_ua || self.pdf_ua2
     }
 
     /// Set the PDF/A conformance target.
@@ -1717,7 +1734,34 @@ pub(crate) async fn render_html_to_pdf_with_metadata_attachments_and_toc(
     toc_titles: &BTreeMap<String, String>,
     encryption: Option<&PdfEncryption>,
 ) -> Result<Vec<u8>, PdfError> {
-    if pdf_ua && options.backend == PdfBackend::ExternalWeasyPrint {
+    render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
+        html,
+        options,
+        metadata,
+        pdf_ua,
+        false,
+        pdf_a,
+        attachments,
+        toc_titles,
+        encryption,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
+    html: &str,
+    options: &PdfOptions,
+    metadata: &PdfMetadata,
+    pdf_ua: bool,
+    pdf_ua2: bool,
+    pdf_a: Option<PdfAConformance>,
+    attachments: &[PdfAttachment],
+    toc_titles: &BTreeMap<String, String>,
+    encryption: Option<&PdfEncryption>,
+) -> Result<Vec<u8>, PdfError> {
+    let ua = pdf_ua || pdf_ua2;
+    if ua && options.backend == PdfBackend::ExternalWeasyPrint {
         return Err(PdfError::Message(
             "PDF/UA requires the Chromium backend; WeasyPrint does not emit tagged PDF".to_string(),
         ));
@@ -1727,22 +1771,27 @@ pub(crate) async fn render_html_to_pdf_with_metadata_attachments_and_toc(
             "PDF/A requires the Chromium backend; WeasyPrint output is not post-processed for PDF/A".to_string(),
         ));
     }
-    if pdf_ua && pdf_a.is_some_and(|pdf_a| pdf_a.part() == 4) {
+    if !pdf_ua2 && pdf_ua && pdf_a.is_some_and(|pdf_a| pdf_a.part() == 4) {
         return Err(PdfError::Message(
-            "PDF/A-4 uses PDF 2.0 and cannot be combined with PDF/UA-1".to_string(),
+            "PDF/A-4 uses PDF 2.0 and cannot be combined with PDF/UA-1; use PDF/UA-2".to_string(),
         ));
     }
-    if pdf_ua && encryption.is_some() {
-        return Err(PdfError::Message("PDF/UA-1 output cannot be encrypted in this release".to_string()));
+    if pdf_ua2 && pdf_a.is_some_and(|pdf_a| pdf_a.part() != 4) {
+        return Err(PdfError::Message(
+            "PDF/UA-2 requires PDF 2.0; combine it with PDF/A-4 or no PDF/A profile".to_string(),
+        ));
+    }
+    if ua && encryption.is_some() {
+        return Err(PdfError::Message("PDF/UA output cannot be encrypted in this release".to_string()));
     }
     if let Some(encryption) = encryption {
         validate_encryption(encryption, pdf_a)?;
     }
     validate_attachments(attachments, pdf_a)?;
-    let tagged = options.tagged || options.outline || pdf_ua;
-    let effective = effective_pdf_options(options, pdf_ua);
+    let tagged = options.tagged || options.outline || ua;
+    let effective = effective_pdf_options(options, ua);
     let pdf = render_html_to_pdf(html, &effective).await?;
-    apply_pdf_metadata_with_toc(pdf, metadata, pdf_ua, tagged, pdf_a, attachments, toc_titles, encryption)
+    apply_pdf_metadata_with_toc_ua2(pdf, metadata, pdf_ua, pdf_ua2, tagged, pdf_a, attachments, toc_titles, encryption)
 }
 
 /// Adjust the caller options for the requested conformance profile.
@@ -1914,6 +1963,7 @@ fn build_attachment_objects(document: &mut Document, attachments: &[PdfAttachmen
             "Type" => "Filespec",
             "F" => Object::string_literal(attachment.name.clone()),
             "UF" => Object::string_literal(attachment.name.clone()),
+            "Desc" => Object::string_literal(attachment.description.clone().unwrap_or_else(|| attachment.name.clone())),
             "AFRelationship" => Object::Name(attachment.relationship.pdf_name().as_bytes().to_vec()),
             "EF" => Object::Dictionary(dictionary! {
                 "F" => Object::Reference(file_id),
@@ -1930,7 +1980,7 @@ fn build_attachment_objects(document: &mut Document, attachments: &[PdfAttachmen
     (names, associated)
 }
 
-fn xmp_metadata(metadata: &PdfMetadata, pdf_ua: bool, pdf_a: Option<PdfAConformance>) -> String {
+fn xmp_metadata(metadata: &PdfMetadata, pdf_ua: bool, pdf_ua2: bool, pdf_a: Option<PdfAConformance>) -> String {
     let now = xmp_date_now();
     let mut description = String::new();
     description.push_str(&format!(
@@ -1966,7 +2016,9 @@ fn xmp_metadata(metadata: &PdfMetadata, pdf_ua: bool, pdf_a: Option<PdfAConforma
     description.push_str(&format!(
         "<xmp:CreateDate>{now}</xmp:CreateDate><xmp:ModifyDate>{now}</xmp:ModifyDate><xmp:MetadataDate>{now}</xmp:MetadataDate>"
     ));
-    if pdf_ua {
+    if pdf_ua2 {
+        description.push_str("<pdfuaid:part>2</pdfuaid:part><pdfuaid:rev>2024</pdfuaid:rev>");
+    } else if pdf_ua {
         description.push_str("<pdfuaid:part>1</pdfuaid:part>");
     }
     if let Some(pdf_a) = pdf_a {
@@ -1979,7 +2031,7 @@ fn xmp_metadata(metadata: &PdfMetadata, pdf_ua: bool, pdf_a: Option<PdfAConforma
             description.push_str("<pdfaid:rev>2020</pdfaid:rev>");
         }
     }
-    let pdfa_ua_extension = if pdf_ua && pdf_a.is_some() {
+    let pdfa_ua_extension = if (pdf_ua || pdf_ua2) && pdf_a.is_some() {
         "<pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\">\
          <pdfaSchema:schema>PDF/UA Universal Accessibility Schema</pdfaSchema:schema>\
          <pdfaSchema:namespaceURI>http://www.aiim.org/pdfua/ns/id/</pdfaSchema:namespaceURI>\
@@ -2144,6 +2196,564 @@ fn apply_link_contents(document: &mut Document, toc_titles: &BTreeMap<String, St
     }
 }
 
+const MAX_STRUCTURE_DEPTH: usize = 256;
+
+fn object_number(object: &Object) -> Option<f64> {
+    match object {
+        Object::Integer(value) => Some(*value as f64),
+        Object::Real(value) => Some(f64::from(*value)),
+        _ => None,
+    }
+}
+
+fn structure_k(document: &Document, id: ObjectId) -> Vec<Object> {
+    match document.get_dictionary(id).ok().and_then(|dictionary| dictionary.get(b"K").ok()) {
+        Some(Object::Array(items)) => items.clone(),
+        Some(item) => vec![item.clone()],
+        None => Vec::new(),
+    }
+}
+
+fn set_structure_k(document: &mut Document, id: ObjectId, items: Vec<Object>) -> Result<(), PdfError> {
+    let dictionary = document
+        .get_dictionary_mut(id)
+        .map_err(|error| PdfError::Message(format!("Cannot edit a structure element: {error}")))?;
+    match items.len() {
+        1 => dictionary.set("K", items.into_iter().next().unwrap()),
+        _ => dictionary.set("K", Object::Array(items)),
+    }
+    Ok(())
+}
+
+fn structure_kind(document: &Document, id: ObjectId) -> Option<Vec<u8>> {
+    document
+        .get_dictionary(id)
+        .ok()
+        .and_then(|dictionary| dictionary.get(b"S").ok())
+        .and_then(|object| object.as_name().ok())
+        .map(<[u8]>::to_vec)
+}
+
+fn is_content_item(object: &Object) -> bool {
+    match object {
+        Object::Integer(_) => true,
+        Object::Dictionary(dictionary) => {
+            dictionary.get(b"MCID").is_ok() || dictionary.get(b"Type").and_then(Object::as_name).ok() == Some(b"MCR")
+        }
+        _ => false,
+    }
+}
+
+fn new_structure_element(document: &mut Document, kind: &[u8], parent: ObjectId, kid: Object) -> ObjectId {
+    document.add_object(dictionary! {
+        "Type" => "StructElem",
+        "S" => Object::Name(kind.to_vec()),
+        "P" => Object::Reference(parent),
+        "K" => kid,
+    })
+}
+
+fn first_structure_child(document: &Document, id: ObjectId) -> Option<ObjectId> {
+    structure_k(document, id).iter().find_map(|item| item.as_reference().ok())
+}
+
+fn flatten_non_struct(document: &mut Document, id: ObjectId, visited: &mut HashSet<ObjectId>, depth: usize) -> Result<(), PdfError> {
+    if depth > MAX_STRUCTURE_DEPTH || !visited.insert(id) {
+        return Ok(());
+    }
+    let items = structure_k(document, id);
+    let mut flattened = Vec::with_capacity(items.len());
+    for item in items {
+        let Some(child_id) = item.as_reference().ok() else {
+            flattened.push(item);
+            continue;
+        };
+        if structure_kind(document, child_id).as_deref() == Some(b"NonStruct") {
+            flatten_non_struct(document, child_id, visited, depth + 1)?;
+            flattened.extend(structure_k(document, child_id));
+        } else {
+            flatten_non_struct(document, child_id, visited, depth + 1)?;
+            flattened.push(item);
+        }
+    }
+    set_structure_k(document, id, flattened)
+}
+
+fn repair_content_items(document: &mut Document, id: ObjectId, visited: &mut HashSet<ObjectId>, depth: usize) -> Result<(), PdfError> {
+    if depth > MAX_STRUCTURE_DEPTH || !visited.insert(id) {
+        return Ok(());
+    }
+    let kind = structure_kind(document, id);
+    let items = structure_k(document, id);
+    let mut repaired = Vec::with_capacity(items.len());
+    for item in items {
+        if is_content_item(&item) {
+            let wrapper = match kind.as_deref() {
+                Some(b"Document") => new_structure_element(document, b"P", id, item),
+                Some(b"Table") => {
+                    let cell = new_structure_element(document, b"TD", id, item);
+                    let row = new_structure_element(document, b"TR", id, Object::Reference(cell));
+                    if let Ok(cell) = document.get_dictionary_mut(cell) {
+                        cell.set("P", Object::Reference(row));
+                    }
+                    row
+                }
+                Some(b"TR") => new_structure_element(document, b"TD", id, item),
+                _ => new_structure_element(document, b"Span", id, item),
+            };
+            repaired.push(Object::Reference(wrapper));
+        } else {
+            if let Ok(child_id) = item.as_reference() {
+                repair_content_items(document, child_id, visited, depth + 1)?;
+            }
+            repaired.push(item);
+        }
+    }
+    set_structure_k(document, id, repaired)
+}
+
+fn collect_table_rows(document: &Document, id: ObjectId, rows: &mut Vec<ObjectId>, depth: usize) {
+    if depth > 4 {
+        return;
+    }
+    for item in structure_k(document, id) {
+        let Some(child_id) = item.as_reference().ok() else {
+            continue;
+        };
+        match structure_kind(document, child_id).as_deref() {
+            Some(b"TR") => rows.push(child_id),
+            Some(b"THead" | b"TBody" | b"TFoot") => collect_table_rows(document, child_id, rows, depth + 1),
+            _ => {}
+        }
+    }
+}
+
+fn table_cells(document: &Document, row: ObjectId) -> Vec<ObjectId> {
+    structure_k(document, row)
+        .into_iter()
+        .filter_map(|item| item.as_reference().ok())
+        .filter(|id| matches!(structure_kind(document, *id).as_deref(), Some(b"TD" | b"TH")))
+        .collect()
+}
+
+fn pad_table_rows(document: &mut Document, id: ObjectId, visited: &mut HashSet<ObjectId>, depth: usize) -> Result<(), PdfError> {
+    if depth > MAX_STRUCTURE_DEPTH || !visited.insert(id) {
+        return Ok(());
+    }
+    if structure_kind(document, id).as_deref() == Some(b"Table") {
+        let mut rows = Vec::new();
+        collect_table_rows(document, id, &mut rows, 0);
+        let widest = rows.iter().map(|row| table_cells(document, *row).len()).max().unwrap_or(0);
+        for row in rows {
+            let cells = table_cells(document, row).len();
+            if cells >= widest {
+                continue;
+            }
+            let mut items = structure_k(document, row);
+            for _ in cells..widest {
+                let cell = new_structure_element(document, b"TD", row, Object::Array(Vec::new()));
+                items.push(Object::Reference(cell));
+            }
+            set_structure_k(document, row, items)?;
+        }
+    }
+    let children: Vec<ObjectId> = structure_k(document, id)
+        .iter()
+        .filter_map(|item| item.as_reference().ok())
+        .collect();
+    for child in children {
+        pad_table_rows(document, child, visited, depth + 1)?;
+    }
+    Ok(())
+}
+
+fn fix_parent_entries(document: &mut Document, id: ObjectId, visited: &mut HashSet<ObjectId>, depth: usize) {
+    if depth > MAX_STRUCTURE_DEPTH || !visited.insert(id) {
+        return;
+    }
+    let children: Vec<ObjectId> = structure_k(document, id)
+        .iter()
+        .filter_map(|item| item.as_reference().ok())
+        .collect();
+    for child in children {
+        if let Ok(dictionary) = document.get_dictionary_mut(child) {
+            dictionary.set("P", Object::Reference(id));
+        }
+        fix_parent_entries(document, child, visited, depth + 1);
+    }
+}
+
+/// Structure element references and text positions for destination rewriting.
+struct DestinationMap {
+    page_first: HashMap<ObjectId, ObjectId>,
+    mcid_elements: HashMap<(ObjectId, i64), ObjectId>,
+    mcid_positions: HashMap<(ObjectId, i64), f64>,
+    fallback: ObjectId,
+}
+
+fn collect_destination_map(
+    document: &Document,
+    id: ObjectId,
+    map: &mut DestinationMap,
+    page: Option<ObjectId>,
+    visited: &mut HashSet<ObjectId>,
+    depth: usize,
+) {
+    if depth > MAX_STRUCTURE_DEPTH || !visited.insert(id) {
+        return;
+    }
+    let page = document
+        .get_dictionary(id)
+        .ok()
+        .and_then(|dictionary| dictionary.get(b"Pg").ok())
+        .and_then(|object| object.as_reference().ok())
+        .or(page);
+    if let Some(page) = page {
+        map.page_first.entry(page).or_insert(id);
+    }
+    for item in structure_k(document, id) {
+        match item {
+            Object::Integer(mcid) => {
+                if let Some(page) = page {
+                    map.mcid_elements.insert((page, mcid), id);
+                }
+            }
+            Object::Dictionary(dictionary) => {
+                if let Some(mcid) = dictionary.get(b"MCID").ok().and_then(|object| object.as_i64().ok()) {
+                    let target_page = dictionary.get(b"Pg").ok().and_then(|object| object.as_reference().ok()).or(page);
+                    if let Some(page) = target_page {
+                        map.mcid_elements.insert((page, mcid), id);
+                    }
+                }
+            }
+            Object::Reference(child) => collect_destination_map(document, child, map, page, visited, depth + 1),
+            _ => {}
+        }
+    }
+}
+
+fn page_text_positions(document: &Document, page: ObjectId) -> Vec<(i64, f64)> {
+    let data = document.get_page_content(page);
+    if data.is_empty() {
+        return Vec::new();
+    }
+    let Ok(content) = Content::decode(&data) else {
+        return Vec::new();
+    };
+    let mut positions: Vec<(i64, f64)> = Vec::new();
+    let mut stack: Vec<Option<i64>> = Vec::new();
+    let mut text_y = 0.0f64;
+    for operation in content.operations {
+        match operation.operator.as_str() {
+            "BDC" => {
+                let mcid = operation
+                    .operands
+                    .last()
+                    .and_then(|object| object.as_dict().ok())
+                    .and_then(|dictionary| dictionary.get(b"MCID").ok())
+                    .and_then(|object| object.as_i64().ok());
+                stack.push(mcid);
+            }
+            "BMC" => stack.push(None),
+            "EMC" => {
+                stack.pop();
+            }
+            "Tm" => {
+                if let Some(y) = operation.operands.get(5).and_then(object_number) {
+                    text_y = y;
+                }
+            }
+            "Td" | "TD" => {
+                if let Some(y) = operation.operands.get(1).and_then(object_number) {
+                    text_y += y;
+                }
+            }
+            "Tj" | "TJ" | "'" | "\"" => {
+                if let Some(Some(mcid)) = stack.last() {
+                    match positions.iter_mut().find(|(existing, _)| existing == mcid) {
+                        Some((_, position)) => *position = position.min(text_y),
+                        None => positions.push((*mcid, text_y)),
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    positions
+}
+
+fn lookup_name_tree(document: &Document, node: &lopdf::Dictionary, name: &[u8], depth: usize) -> Option<Object> {
+    if depth > MAX_STRUCTURE_DEPTH {
+        return None;
+    }
+    if let Ok(names) = node.get(b"Names").and_then(Object::as_array) {
+        for pair in names.chunks(2) {
+            if pair.len() != 2 {
+                continue;
+            }
+            if pair[0].as_str().ok() == Some(name) {
+                return Some(pair[1].clone());
+            }
+        }
+    }
+    if let Ok(kids) = node.get(b"Kids").and_then(Object::as_array) {
+        for kid in kids {
+            if let Ok((_, kid)) = document.dereference(kid) {
+                if let Ok(kid) = kid.as_dict() {
+                    if let Some(found) = lookup_name_tree(document, kid, name, depth + 1) {
+                        return Some(found);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn named_destination(document: &Document, name: &[u8]) -> Option<Object> {
+    let catalog = document.catalog().ok()?;
+    if let Ok(dests) = catalog.get(b"Dests") {
+        if let Ok((_, dests)) = document.dereference(dests) {
+            if let Ok(dests) = dests.as_dict() {
+                if let Ok(value) = dests.get(name) {
+                    return Some(value.clone());
+                }
+            }
+        }
+    }
+    let names = catalog
+        .get(b"Names")
+        .ok()
+        .and_then(|object| document.dereference(object).ok())
+        .and_then(|(_, object)| object.as_dict().ok())?;
+    let tree = names
+        .get(b"Dests")
+        .ok()
+        .and_then(|object| document.dereference(object).ok())
+        .and_then(|(_, object)| object.as_dict().ok())?;
+    lookup_name_tree(document, tree, name, 0)
+}
+
+fn destination_array(document: &Document, destination: &Object) -> Option<Vec<Object>> {
+    let mut destination = destination.clone();
+    if let Object::Name(name) | Object::String(name, _) = &destination {
+        destination = named_destination(document, name)?;
+    }
+    let destination = match destination {
+        Object::Array(array) => array,
+        Object::Dictionary(dictionary) => dictionary.get(b"D").ok()?.as_array().ok()?.clone(),
+        Object::Reference(id) => match document.get_object(id).ok()? {
+            Object::Array(array) => array.clone(),
+            Object::Dictionary(dictionary) => dictionary.get(b"D").ok()?.as_array().ok()?.clone(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(destination)
+}
+
+fn destination_y(array: &[Object]) -> Option<f64> {
+    let kind = array.get(1)?.as_name().ok()?;
+    match kind {
+        b"XYZ" => array.get(3).and_then(object_number),
+        b"FitH" | b"FitBH" => array.get(2).and_then(object_number),
+        _ => None,
+    }
+}
+
+fn structure_destination(document: &Document, destination: &Object, map: &DestinationMap) -> Option<Object> {
+    let array = destination_array(document, destination)?;
+    let page = array.first()?.as_reference().ok()?;
+    let element = destination_y(&array)
+        .and_then(|y| {
+            let candidates: Vec<(i64, f64)> = map
+                .mcid_positions
+                .iter()
+                .filter(|((candidate_page, _), _)| *candidate_page == page)
+                .map(|((_, mcid), position)| (*mcid, *position))
+                .collect();
+            candidates
+                .into_iter()
+                .min_by(|(_, left), (_, right)| {
+                    (left - y)
+                        .abs()
+                        .partial_cmp(&(right - y).abs())
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .and_then(|(mcid, _)| map.mcid_elements.get(&(page, mcid)).copied())
+        })
+        .or_else(|| map.page_first.get(&page).copied())
+        .unwrap_or(map.fallback);
+    let mut converted = Vec::with_capacity(array.len());
+    converted.push(Object::Reference(element));
+    converted.extend(array.into_iter().skip(1));
+    Some(Object::Array(converted))
+}
+
+fn apply_structure_destinations(document: &mut Document) -> Result<(), PdfError> {
+    let struct_root_id = document
+        .catalog()
+        .map_err(|error| PdfError::Message(format!("Cannot read the generated PDF catalog: {error}")))?
+        .get(b"StructTreeRoot")
+        .map_err(|error| PdfError::Message(format!("Cannot read the structure tree root: {error}")))?
+        .as_reference()
+        .map_err(|error| PdfError::Message(format!("Cannot read the structure tree root: {error}")))?;
+    let document_element = first_structure_child(document, struct_root_id)
+        .ok_or_else(|| PdfError::Message("The structure tree has no Document element".to_string()))?;
+    let mut map = DestinationMap {
+        page_first: HashMap::new(),
+        mcid_elements: HashMap::new(),
+        mcid_positions: HashMap::new(),
+        fallback: document_element,
+    };
+    let mut visited = HashSet::new();
+    collect_destination_map(document, document_element, &mut map, None, &mut visited, 0);
+    let pages: Vec<ObjectId> = document.get_pages().into_values().collect();
+    for page in pages {
+        for (mcid, position) in page_text_positions(document, page) {
+            map.mcid_positions.insert((page, mcid), position);
+        }
+    }
+
+    // Outline items: convert /Dest and GoTo /D arrays.
+    let mut outline_items = Vec::new();
+    if let Ok(outlines) = document.catalog().and_then(|catalog| catalog.get(b"Outlines")) {
+        if let Ok(outlines) = outlines.as_reference() {
+            collect_outline_items(document, outlines, &mut outline_items, &mut HashSet::new(), 0);
+        }
+    }
+    for item in outline_items {
+        let destination = document
+            .get_dictionary(item)
+            .ok()
+            .and_then(|dictionary| dictionary.get(b"Dest").ok())
+            .cloned();
+        let converted = destination
+            .as_ref()
+            .and_then(|destination| structure_destination(document, destination, &map));
+        if let (Some(converted), Ok(dictionary)) = (converted, document.get_dictionary_mut(item)) {
+            dictionary.set("Dest", converted);
+        }
+    }
+
+    // Link annotations and GoTo actions.
+    let pages: Vec<ObjectId> = document.get_pages().into_values().collect();
+    for page in pages {
+        let annots = document
+            .get_dictionary(page)
+            .ok()
+            .and_then(|page| page.get(b"Annots").ok())
+            .and_then(|object| object.as_array().ok())
+            .cloned()
+            .unwrap_or_default();
+        for annot in annots {
+            let Some(annot_id) = annot.as_reference().ok() else {
+                continue;
+            };
+            let Some(subtype) = document
+                .get_dictionary(annot_id)
+                .ok()
+                .and_then(|dictionary| dictionary.get(b"Subtype").ok())
+                .and_then(|object| object.as_name().ok())
+            else {
+                continue;
+            };
+            if subtype != b"Link" {
+                continue;
+            }
+            let destination = document
+                .get_dictionary(annot_id)
+                .ok()
+                .and_then(|dictionary| dictionary.get(b"Dest").ok())
+                .cloned();
+            let converted = destination
+                .as_ref()
+                .and_then(|destination| structure_destination(document, destination, &map));
+            let action_converted = document
+                .get_dictionary(annot_id)
+                .ok()
+                .and_then(|dictionary| dictionary.get(b"A").ok())
+                .and_then(|action| action.as_dict().ok())
+                .and_then(|action| {
+                    if action.get(b"S").and_then(Object::as_name).ok() != Some(b"GoTo") {
+                        return None;
+                    }
+                    let destination = action.get(b"D").ok()?;
+                    structure_destination(document, destination, &map)
+                });
+            if let Ok(dictionary) = document.get_dictionary_mut(annot_id) {
+                if let Some(converted) = converted {
+                    dictionary.set("Dest", converted);
+                }
+                if let Some(converted) = action_converted {
+                    if let Ok(action) = dictionary.get_mut(b"A").and_then(Object::as_dict_mut) {
+                        action.set("D", converted);
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn collect_outline_items(document: &Document, node: ObjectId, items: &mut Vec<ObjectId>, visited: &mut HashSet<ObjectId>, depth: usize) {
+    if depth > MAX_STRUCTURE_DEPTH || !visited.insert(node) {
+        return;
+    }
+    let first = document
+        .get_dictionary(node)
+        .ok()
+        .and_then(|dictionary| dictionary.get(b"First").ok())
+        .and_then(|object| object.as_reference().ok());
+    let mut current = first;
+    while let Some(id) = current {
+        items.push(id);
+        collect_outline_items(document, id, items, visited, depth + 1);
+        current = document
+            .get_dictionary(id)
+            .ok()
+            .and_then(|dictionary| dictionary.get(b"Next").ok())
+            .and_then(|object| object.as_reference().ok());
+        if current.is_some_and(|next| visited.contains(&next)) {
+            break;
+        }
+    }
+}
+
+/// Structural repairs required by PDF/UA-2 on top of Chromium's tagging.
+fn prepare_pdf_ua2(document: &mut Document) -> Result<(), PdfError> {
+    document.version = "2.0".to_string();
+    let struct_root_id = document
+        .catalog()
+        .map_err(|error| PdfError::Message(format!("Cannot read the generated PDF catalog: {error}")))?
+        .get(b"StructTreeRoot")
+        .map_err(|error| PdfError::Message(format!("Cannot read the structure tree root: {error}")))?
+        .as_reference()
+        .map_err(|error| PdfError::Message(format!("Cannot read the structure tree root: {error}")))?;
+    let document_element = first_structure_child(document, struct_root_id)
+        .ok_or_else(|| PdfError::Message("The structure tree has no Document element".to_string()))?;
+
+    let namespace = document.add_object(dictionary! {
+        "Type" => "Namespace",
+        "NS" => Object::string_literal("http://iso.org/pdf2/ssn"),
+    });
+    document
+        .get_dictionary_mut(document_element)
+        .map_err(|error| PdfError::Message(format!("Cannot edit the Document element: {error}")))?
+        .set("NS", Object::Reference(namespace));
+    document
+        .get_dictionary_mut(struct_root_id)
+        .map_err(|error| PdfError::Message(format!("Cannot edit the structure tree root: {error}")))?
+        .set("Namespaces", Object::Array(vec![Object::Reference(namespace)]));
+
+    flatten_non_struct(document, document_element, &mut HashSet::new(), 0)?;
+    repair_content_items(document, document_element, &mut HashSet::new(), 0)?;
+    pad_table_rows(document, document_element, &mut HashSet::new(), 0)?;
+    fix_parent_entries(document, document_element, &mut HashSet::new(), 0);
+    apply_structure_destinations(document)?;
+    Ok(())
+}
+
 #[cfg(test)]
 fn apply_pdf_metadata(
     pdf: Vec<u8>,
@@ -2156,6 +2766,7 @@ fn apply_pdf_metadata(
     apply_pdf_metadata_with_toc(pdf, metadata, pdf_ua, tagged, pdf_a, attachments, &BTreeMap::new(), None)
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 fn apply_pdf_metadata_with_toc(
     pdf: Vec<u8>,
@@ -2167,17 +2778,36 @@ fn apply_pdf_metadata_with_toc(
     toc_titles: &BTreeMap<String, String>,
     encryption: Option<&PdfEncryption>,
 ) -> Result<Vec<u8>, PdfError> {
-    if pdf_ua && encryption.is_some() {
-        return Err(PdfError::Message("PDF/UA-1 output cannot be encrypted in this release".to_string()));
+    apply_pdf_metadata_with_toc_ua2(pdf, metadata, pdf_ua, false, tagged, pdf_a, attachments, toc_titles, encryption)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_pdf_metadata_with_toc_ua2(
+    pdf: Vec<u8>,
+    metadata: &PdfMetadata,
+    pdf_ua: bool,
+    pdf_ua2: bool,
+    tagged: bool,
+    pdf_a: Option<PdfAConformance>,
+    attachments: &[PdfAttachment],
+    toc_titles: &BTreeMap<String, String>,
+    encryption: Option<&PdfEncryption>,
+) -> Result<Vec<u8>, PdfError> {
+    let ua = pdf_ua || pdf_ua2;
+    if ua && encryption.is_some() {
+        return Err(PdfError::Message("PDF/UA output cannot be encrypted in this release".to_string()));
     }
-    if metadata.is_empty() && !pdf_ua && !tagged && pdf_a.is_none() && attachments.is_empty() && encryption.is_none() {
+    if metadata.is_empty() && !ua && !tagged && pdf_a.is_none() && attachments.is_empty() && encryption.is_none() {
         return Ok(pdf);
     }
     let mut document = Document::load_mem(&pdf).map_err(|error| PdfError::Message(format!("Cannot parse the generated PDF: {error}")))?;
+    if pdf_ua2 {
+        document.version = "2.0".to_string();
+    }
     if let Some(pdf_a) = pdf_a {
         document.version = if pdf_a.part() == 4 { "2.0".to_string() } else { "1.7".to_string() };
     }
-    if pdf_ua {
+    if ua {
         mark_untagged_content_as_artifacts(&mut document)?;
         apply_link_contents(&mut document, toc_titles);
     }
@@ -2242,7 +2872,7 @@ fn apply_pdf_metadata_with_toc(
             "Type" => "Metadata",
             "Subtype" => "XML",
         },
-        xmp_metadata(metadata, pdf_ua, pdf_a).into_bytes(),
+        xmp_metadata(metadata, pdf_ua, pdf_ua2, pdf_a).into_bytes(),
     ));
 
     let catalog = document
@@ -2269,6 +2899,10 @@ fn apply_pdf_metadata_with_toc(
         catalog.set("AF", Object::Array(attachment_associated));
     }
     catalog.set("Metadata", Object::Reference(xmp_id));
+
+    if pdf_ua2 {
+        prepare_pdf_ua2(&mut document)?;
+    }
 
     if let Some(info_id) = info_id {
         document.trailer.set("Info", Object::Reference(info_id));
@@ -2909,6 +3543,7 @@ mod tests {
 
         let profile = PdfProfile {
             pdf_ua: true,
+            pdf_ua2: false,
             pdf_a: None,
             attachments: Vec::new(),
             encryption: None,
@@ -3644,6 +4279,165 @@ mod tests {
     }
 
     #[test]
+    fn pdf_ua2_xmp_markers() {
+        let metadata = PdfMetadata::new().with_title("T").with_language("en-US");
+        let xmp = xmp_metadata(&metadata, false, true, None);
+        assert!(xmp.contains("<pdfuaid:part>2</pdfuaid:part>"));
+        assert!(xmp.contains("<pdfuaid:rev>2024</pdfuaid:rev>"));
+        assert!(!xmp.contains("<pdfuaid:part>1</pdfuaid:part>"));
+        let xmp = xmp_metadata(&metadata, true, false, None);
+        assert!(xmp.contains("<pdfuaid:part>1</pdfuaid:part>"));
+        assert!(!xmp.contains("pdfuaid:rev"));
+        let xmp = xmp_metadata(&metadata, true, true, Some(PdfAConformance::A4));
+        assert!(xmp.contains("<pdfuaid:part>2</pdfuaid:part>"));
+        assert!(xmp.contains("<pdfaid:part>4</pdfaid:part>"));
+        assert!(xmp.contains("<pdfaExtension:schemas>"));
+    }
+
+    #[test]
+    fn prepares_a_minimal_structure_tree_for_pdf_ua2() {
+        let mut document = Document::with_version("1.7");
+        let pages_id = document.new_object_id();
+        let content = Content {
+            operations: vec![
+                Operation::new(
+                    "BDC",
+                    vec![Object::Name(b"P".to_vec()), Object::Dictionary(dictionary! { "MCID" => 0 })],
+                ),
+                Operation::new("Tj", vec![Object::string_literal("hello")]),
+                Operation::new("EMC", Vec::new()),
+            ],
+        }
+        .encode()
+        .unwrap();
+        let content_id = document.add_object(Stream::new(dictionary! {}, content));
+        let page_id = document.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 100.into(), 100.into()],
+            "Contents" => Object::Reference(content_id),
+        });
+        document.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![Object::Reference(page_id)],
+                "Count" => 1,
+            }),
+        );
+        let paragraph_id = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "P",
+            "Pg" => Object::Reference(page_id),
+            "K" => 0,
+        });
+        let wrapper_id = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "NonStruct",
+            "K" => vec![Object::Reference(paragraph_id)],
+        });
+        let document_id = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Document",
+            "K" => vec![Object::Reference(wrapper_id), Object::Integer(1)],
+        });
+        let struct_root_id = document.add_object(dictionary! {
+            "Type" => "StructTreeRoot",
+            "K" => Object::Reference(document_id),
+        });
+        let catalog_id = document.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+            "StructTreeRoot" => Object::Reference(struct_root_id),
+        });
+        document.trailer.set("Root", catalog_id);
+
+        prepare_pdf_ua2(&mut document).unwrap();
+
+        assert_eq!(document.version, "2.0");
+        let root = document.get_dictionary(struct_root_id).unwrap();
+        assert!(root.has(b"Namespaces"));
+        let document_element = document.get_dictionary(document_id).unwrap();
+        assert!(document_element.has(b"NS"));
+        let children = structure_k(&document, document_id);
+        assert_eq!(children.len(), 2, "{children:?}");
+        let wrapper = children[1].as_reference().unwrap();
+        assert_eq!(structure_kind(&document, wrapper).as_deref(), Some(b"P".as_slice()));
+        let mut remaining = Vec::new();
+        collect_structure_kinds(&document, document_id, &mut remaining, 0);
+        assert!(!remaining.contains(&b"NonStruct".to_vec()), "{remaining:?}");
+    }
+
+    fn collect_structure_kinds(document: &Document, id: ObjectId, kinds: &mut Vec<Vec<u8>>, depth: usize) {
+        if depth > 64 {
+            return;
+        }
+        if let Some(kind) = structure_kind(document, id) {
+            kinds.push(kind);
+        }
+        for child in structure_k(document, id) {
+            if let Ok(child) = child.as_reference() {
+                collect_structure_kinds(document, child, kinds, depth + 1);
+            }
+        }
+    }
+
+    #[test]
+    fn repairs_table_content_and_pads_rows_for_pdf_ua2() {
+        let mut document = Document::with_version("1.7");
+        let pages_id = document.new_object_id();
+        let page_id = document.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 100.into(), 100.into()],
+        });
+        document.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![Object::Reference(page_id)],
+                "Count" => 1,
+            }),
+        );
+        let first_cell = document.add_object(dictionary! { "Type" => "StructElem", "S" => "TD", "K" => 0 });
+        let second_cell = document.add_object(dictionary! { "Type" => "StructElem", "S" => "TD", "K" => 1 });
+        let row = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TR",
+            "K" => vec![Object::Reference(first_cell), Object::Reference(second_cell)],
+        });
+        let sparse_row = document.add_object(dictionary! { "Type" => "StructElem", "S" => "TR", "K" => 2 });
+        let table = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Table",
+            "K" => vec![Object::Reference(row), Object::Reference(sparse_row), Object::Integer(3)],
+        });
+        let document_id = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Document",
+            "K" => Object::Reference(table),
+        });
+        let struct_root_id = document.add_object(dictionary! {
+            "Type" => "StructTreeRoot",
+            "K" => Object::Reference(document_id),
+        });
+        let catalog_id = document.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+            "StructTreeRoot" => Object::Reference(struct_root_id),
+        });
+        document.trailer.set("Root", catalog_id);
+
+        prepare_pdf_ua2(&mut document).unwrap();
+
+        let mut rows = Vec::new();
+        collect_table_rows(&document, table, &mut rows, 0);
+        assert_eq!(rows.len(), 3, "{rows:?}");
+        let widths: Vec<usize> = rows.iter().map(|row| table_cells(&document, *row).len()).collect();
+        assert_eq!(widths, vec![2, 2, 2], "{widths:?}");
+    }
+
+    #[test]
     fn pdfa4_base_and_e_write_pdf2_metadata() {
         let metadata = PdfMetadata::new().with_title("Archive").with_language("en-US");
         let output = apply_pdf_metadata(minimal_pdf(), &metadata, false, false, Some(PdfAConformance::A4), &[]).unwrap();
@@ -3818,6 +4612,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn pdf_ua2_rejects_pdfa2_and_encryption() {
+        let error = render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
+            "<html></html>",
+            &PdfOptions::default(),
+            &PdfMetadata::new().with_title("T"),
+            false,
+            true,
+            Some(PdfAConformance::A2b),
+            &[],
+            &BTreeMap::new(),
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert!(error.to_string().contains("PDF 2.0"), "{error}");
+
+        let encryption = PdfEncryption::new("user", "owner");
+        let error = render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
+            "<html></html>",
+            &PdfOptions::default(),
+            &PdfMetadata::new().with_title("T"),
+            false,
+            true,
+            None,
+            &[],
+            &BTreeMap::new(),
+            Some(&encryption),
+        )
+        .await
+        .unwrap_err();
+        assert!(error.to_string().contains("encrypted"), "{error}");
+    }
+
+    #[tokio::test]
     async fn pdf_ua_rejects_the_weasyprint_backend() {
         let options = PdfOptions {
             backend: PdfBackend::ExternalWeasyPrint,
@@ -3907,6 +4735,54 @@ mod tests {
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success(), "veraPDF rejected the PDF:\n{stdout}\n{stderr}");
+    }
+
+    #[test]
+    #[ignore = "requires Chromium and VERAPDF pointing to the veraPDF executable"]
+    fn verapdf_accepts_pdf_ua2_output() {
+        let Some(binary) = std::env::var_os("VERAPDF") else {
+            eprintln!("VERAPDF is not set; install veraPDF and set VERAPDF to its executable to run this test.");
+            return;
+        };
+        let _cleanup = PoolCleanup;
+        let metadata = PdfMetadata::new().with_title("PDF/UA-2 validation").with_language("en-US");
+        let html = r#"<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>PDF/UA-2 validation</title></head>
+<body><h1>Report</h1>
+<table><caption>Totals</caption>
+<thead><tr><th scope="col">Item</th><th scope="col">Total</th></tr></thead>
+<tbody><tr><td>Pen</td><td>10</td></tr></tbody></table>
+</body></html>"#;
+        for (pdf_a, flavours) in [(None, vec!["ua2"]), (Some(PdfAConformance::A4e), vec!["ua2", "4e"])] {
+            let pdf = futures::executor::block_on(render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
+                html,
+                &PdfOptions::default(),
+                &metadata,
+                false,
+                true,
+                pdf_a,
+                &[],
+                &BTreeMap::new(),
+                None,
+            ))
+            .unwrap();
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("report.pdf");
+            std::fs::write(&path, &pdf).unwrap();
+            for flavour in flavours {
+                let output = std::process::Command::new(&binary)
+                    .arg("--flavour")
+                    .arg(flavour)
+                    .arg("--format")
+                    .arg("text")
+                    .arg(&path)
+                    .output()
+                    .unwrap();
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                assert!(output.status.success(), "veraPDF rejected {flavour} output:\n{stdout}\n{stderr}");
+            }
+        }
     }
 
     #[test]
