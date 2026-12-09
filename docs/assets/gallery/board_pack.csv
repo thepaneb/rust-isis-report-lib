@@ -1,0 +1,40 @@
+# Q4 Board Pack
+# [source] Prepared from the demo dataset; numbers are illustrative.
+# table: Contents
+Section
+Highlights
+Key figures
+Revenue by product
+Quarterly revenue
+Orders by region
+# table: Highlights
+Text
+"Revenue grew 18% quarter over quarter, led by the North region."
+Two enterprise renewals slipped into Q1; the pipeline remains healthy.
+# table: Key figures
+Label,Value
+Revenue,482500.0
+Orders,1284
+Margin,0.312
+# table: Revenue by product
+Product,Units,Revenue,Margin
+Analytics,420,"$210,000.00",34.00%
+Advisory,310,"$155,500.00",29.00%
+Support,554,"$117,000.00",27.00%
+# table: Quarterly revenue
+Label,Value
+Q1,310000
+Q2,355000
+Q3,409000
+Q4,482500
+# table: Orders by region
+region,Q3,Q4,Total
+North,210.00,260.00,470.00
+South,180.00,205.00,385.00
+West,140.00,189.00,329.00
+Total,530.00,654.00,"1,184.00"
+# summary
+Item,Value
+Revenue by product / Units,"1,284"
+Revenue by product / Revenue,"$482,500.00"
+Revenue by product / Margin,30.00%

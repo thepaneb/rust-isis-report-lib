@@ -1,0 +1,71 @@
+{
+  "meta": {
+    "title": "Q4 Board Pack",
+    "sub_title": "Revenue, orders and pipeline",
+    "company": "ACME Consulting",
+    "locale": "en-US",
+    "currency": "USD",
+    "source_note": "Prepared from the demo dataset; numbers are illustrative."
+  },
+  "sections": [
+    {"type": "toc", "title": "Contents"},
+    {
+      "type": "text",
+      "title": "Highlights",
+      "paragraphs": [
+        "Revenue grew 18% quarter over quarter, led by the North region.",
+        "Two enterprise renewals slipped into Q1; the pipeline remains healthy."
+      ]
+    },
+    {
+      "type": "kpi",
+      "title": "Key figures",
+      "items": [
+        {"label": "Revenue", "value": 482500.0, "format_mask": "currency"},
+        {"label": "Orders", "value": 1284, "format_mask": "int"},
+        {"label": "Margin", "value": 0.312, "format_mask": "percent"}
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Revenue by product",
+      "layout": {
+        "product": {"label": "Product", "format_mask": "str", "alignment": "left"},
+        "units": {"label": "Units", "format_mask": "int", "alignment": "right", "aggregate": "sum"},
+        "revenue": {"label": "Revenue", "format_mask": "currency", "alignment": "right", "aggregate": "sum"},
+        "margin": {"label": "Margin", "format_mask": "percent", "alignment": "right", "aggregate": "avg"}
+      },
+      "data": [
+        {"product": "Analytics", "units": 420, "revenue": 210000.0, "margin": 0.34},
+        {"product": "Advisory", "units": 310, "revenue": 155500.0, "margin": 0.29},
+        {"product": "Support", "units": 554, "revenue": 117000.0, "margin": 0.27}
+      ]
+    },
+    {
+      "type": "chart",
+      "title": "Quarterly revenue",
+      "chart": {
+        "kind": "bar",
+        "labels": ["Q1", "Q2", "Q3", "Q4"],
+        "values": [310000, 355000, 409000, 482500],
+        "color": "#0A2F46"
+      }
+    },
+    {
+      "type": "crosstab",
+      "title": "Orders by region",
+      "rows": "region",
+      "columns": "quarter",
+      "measure": "orders",
+      "function": "sum",
+      "data": [
+        {"region": "North", "quarter": "Q3", "orders": 210},
+        {"region": "North", "quarter": "Q4", "orders": 260},
+        {"region": "South", "quarter": "Q3", "orders": 180},
+        {"region": "South", "quarter": "Q4", "orders": 205},
+        {"region": "West", "quarter": "Q3", "orders": 140},
+        {"region": "West", "quarter": "Q4", "orders": 189}
+      ]
+    }
+  ]
+}

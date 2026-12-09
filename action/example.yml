@@ -1,0 +1,22 @@
+name: Board pack
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["demo/board_pack.json"]
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: thepaneb/rust-isis-report-lib/action@v0.11.0
+        with:
+          payload: demo/board_pack.json
+          output: out/board_pack.pdf
+          format: pdf
+          args: --pdf-ua
+      - uses: actions/upload-artifact@v4
+        with:
+          name: board-pack
+          path: out/board_pack.pdf

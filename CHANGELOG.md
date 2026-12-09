@@ -4,6 +4,38 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-12-09
+
+### Added
+
+- `list_pdf_attachments_with_password`, `extract_pdf_attachment_with_password`
+  and `decrypt_pdf`, which read AES-encrypted PDFs with the user or owner
+  password. The CLI reads the password from `--password-env` for
+  `attachments list` and `attachments extract`.
+- `PdfAConformance::A4` (base) and `A4e` (engineering). PDF/A-4 output uses a
+  PDF 2.0 header, `pdfaid:part=4`, `pdfaid:rev=2020`, an optional
+  `pdfaid:conformance` (`E`/`F`) and no legacy Info dictionary. Base `4`
+  rejects attachments; `4e` and `4f` allow them; no PDF/A-4 level can be
+  combined with PDF/UA-1.
+- PT-BR quickstart, a gallery with committed CLI output, a runnable demo board
+  pack, a `Dockerfile` with a GHCR workflow and a composite GitHub Action.
+- A PDF/UA-2 spike ([spike-pdf-ua-2.md](docs/spike-pdf-ua-2.md)) with the
+  empirical gap list from validating the current output against veraPDF `ua2`.
+- Attachment listing/extraction performance budgets and a criterion benchmark.
+
+### Changed
+
+- Listing attachments never decompresses embedded data to report a size.
+  `/Params /Size` is used when present, uncompressed streams report their
+  content length, and compressed streams without `/Params /Size` report `0`;
+  extraction still decodes with the 64 MiB limit.
+- The test suite grew to **406 entries** (285 lib, 14 CLI e2e, 11 parity, 85
+  regressions, 11 doctests). Total line coverage is **95.82%** when the optional
+  veraPDF tests run locally (`pdf_backend` 95.15%, `cli` 95.50%) and **95.16%**
+  without `VERAPDF` (`pdf_backend` 92.56%); the CI gate stays at 90%.
+- The `verapdf_docker` example runs the optional veraPDF tests through the
+  `verapdf/cli` Docker image when no local veraPDF is installed.
+
 ## [0.10.0] - 2026-12-07
 
 `0.10.0` is the release candidate for `1.0.0`: it freezes the public contract
@@ -299,7 +331,8 @@ Initial Rust port of the Python `isis-report-lib`.
 - Documentation: README, ADRs, Python-to-Rust migration guide and release
   checklist.
 
-[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.6.2...v0.8.0

@@ -13,6 +13,9 @@
 !examples/**/*.pdf
 !examples/**/*.xlsx
 !fuzz/corpus/**/*.pdf
+!docs/assets/gallery/*.pdf
+!docs/assets/gallery/*.xlsx
+/demo/out
 /out
 /debug
 sbom.json

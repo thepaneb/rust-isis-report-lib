@@ -186,7 +186,16 @@ The optional veraPDF checks run when `VERAPDF` points to the executable:
 
 ```console
 VERAPDF=/path/to/verapdf cargo test -p isis-report-lib --features pdf \
-  verapdf_accepts_pdf -- --ignored --test-threads=1
+  verapdf_ -- --ignored --test-threads=1
+```
+
+Without a local veraPDF, the `verapdf_docker` example wraps the Docker image
+(the file's directory is mounted at `/data`):
+
+```console
+cargo build -p isis-report-lib --features pdf --example verapdf_docker
+VERAPDF=target/debug/examples/verapdf_docker cargo test -p isis-report-lib --features pdf \
+  verapdf_ -- --ignored --test-threads=1
 ```
 
 The PDF/A checks can also run through Docker:
@@ -224,9 +233,17 @@ cargo run -p isis-report-lib --example inputs
 cargo run -p isis-report-lib --features xlsx --example xlsx
 cargo run -p isis-report-lib --example signing
 cargo run -p isis-report-lib --features pdf --example pdf_throughput
+cargo run -p isis-report-lib --features pdf --example verapdf_docker -- --flavour 2b --format text report.pdf
 ```
 
 The crate-level docs also include a compiling quickstart.
+
+## Distribution
+
+- **Docker / GHCR:** `docker build -t isis-report .` builds the CLI with Chromium;
+  tagged releases publish `ghcr.io/thepaneb/rust-isis-report-lib`.
+- **GitHub Action:** [`action/`](https://github.com/thepaneb/rust-isis-report-lib/tree/main/action)
+  installs the CLI and renders a payload in CI.
 
 ## Input builders
 
@@ -299,6 +316,10 @@ require PDF output.
 `attachments list` prints `name<TAB>mime<TAB>size<TAB>description`; `--json`
 emits the same metadata as JSON. `attachments extract` writes the attachment to
 `--output` or to the attachment basename; `-o -` writes raw bytes to stdout.
+Encrypted PDFs are read with `--password-env VAR` (the password comes from the
+environment, never from an argument); the library equivalent is
+`list_pdf_attachments_with_password` / `extract_pdf_attachment_with_password`,
+and `decrypt_pdf` returns plain bytes.
 
 ## Design
 
@@ -326,12 +347,16 @@ crates/isis-report-lib/tests/fixtures/golden  # generated golden fixtures
 
 ## Documentation
 
+- [Quickstart (PT-BR)](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/quickstart-pt-br.md)
+- [Gallery](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/gallery.md)
+- [Demo board pack](https://github.com/thepaneb/rust-isis-report-lib/blob/main/demo/README.md)
 - [Python-to-Rust migration guide](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/migration-python.md)
 - [Support policy](https://github.com/thepaneb/rust-isis-report-lib/blob/main/SUPPORT.md)
 - [API stability](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/stability.md)
 - [1.0 upgrade guide](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/upgrade-1.0.md)
 - [Feature-gated input adapters](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/feature-gated-inputs.md)
 - [Roadmap](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/roadmap.md)
+- [PDF/UA-2 spike](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/spike-pdf-ua-2.md)
 - [0.2.0 API plan](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/roadmap-0.2.md)
 - [Python parity audit](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/parity.md)
 - [Architecture Decision Records](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/adr/README.md)

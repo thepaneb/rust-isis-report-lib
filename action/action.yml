@@ -1,0 +1,64 @@
+name: Render isis report
+description: Install the isis-report CLI and render a JSON/TOON/CSV payload into a report file.
+branding:
+  icon: file-text
+  color: blue
+
+inputs:
+  payload:
+    description: Path to the payload file (JSON, TOON, JSONL or CSV).
+    required: true
+  output:
+    description: Path of the rendered file.
+    required: true
+  format:
+    description: Output format (pdf, html, csv, text or xlsx).
+    required: false
+    default: pdf
+  input-format:
+    description: Input format when it cannot be inferred from the extension (json, jsonl, csv or toon).
+    required: false
+    default: ""
+  version:
+    description: isis-report-lib version to install when the CLI is not already on PATH.
+    required: false
+    default: "0.11"
+  args:
+    description: Extra CLI arguments passed to `isis-report generate` (for example `--pdf-ua`).
+    required: false
+    default: ""
+
+outputs:
+  output:
+    description: Path of the rendered file.
+    value: ${{ inputs.output }}
+
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@stable
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: isis-report-action
+    - name: Install the CLI
+      shell: bash
+      run: |
+        if ! command -v isis-report >/dev/null 2>&1; then
+          cargo install isis-report-lib --version "${{ inputs.version }}" --features cli --locked
+        fi
+    - name: Render
+      shell: bash
+      env:
+        PAYLOAD: ${{ inputs.payload }}
+        OUTPUT: ${{ inputs.output }}
+        FORMAT: ${{ inputs.format }}
+        INPUT_FORMAT: ${{ inputs.input-format }}
+        EXTRA: ${{ inputs.args }}
+      run: |
+        mkdir -p "$(dirname "$OUTPUT")"
+        input_args=()
+        if [ -n "$INPUT_FORMAT" ]; then
+          input_args=(--input-format "$INPUT_FORMAT")
+        fi
+        # shellcheck disable=SC2086
+        isis-report generate "$PAYLOAD" "${input_args[@]}" --format "$FORMAT" -o "$OUTPUT" $EXTRA
