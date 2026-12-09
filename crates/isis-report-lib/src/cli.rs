@@ -1250,6 +1250,12 @@ mod tests {
         let limited = parse_permissions("print,copy").unwrap();
         assert!(limited.print && limited.copy);
         assert!(!limited.modify && !limited.annotate);
+
+        let aliases = parse_permissions("printable,print-high-quality,modify,annotate,fill-forms,assemble").unwrap();
+        assert!(aliases.print && aliases.print_high_quality && aliases.modify);
+        assert!(aliases.annotate && aliases.fill_forms && aliases.assemble);
+        assert_eq!(SignatureAlg::from(AlgArg::Ed25519), SignatureAlg::Ed25519);
+        assert_eq!(SignatureAlg::from(AlgArg::HmacSha256), SignatureAlg::HmacSha256);
         assert!(parse_permissions("bogus").is_err());
         assert!(parse_permissions(" ").is_err());
     }
@@ -1274,6 +1280,14 @@ mod tests {
             ..PdfCliOptions::default()
         };
         assert!(encryption_from_options(&options).is_err());
+        std::env::set_var("ISIS_REPORT_TEST_EMPTY_PASSWORD", "");
+        let options = PdfCliOptions {
+            user_password_env: Some("ISIS_REPORT_TEST_EMPTY_PASSWORD".to_string()),
+            ..PdfCliOptions::default()
+        };
+        let error = encryption_from_options(&options).unwrap_err();
+        assert!(error.to_string().contains("empty"), "{error}");
+        std::env::remove_var("ISIS_REPORT_TEST_EMPTY_PASSWORD");
         let options = PdfCliOptions {
             permissions: Some("copy".to_string()),
             ..PdfCliOptions::default()

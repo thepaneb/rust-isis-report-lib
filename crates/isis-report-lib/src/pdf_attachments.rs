@@ -59,14 +59,7 @@ pub fn list_pdf_attachments_with_password(pdf: &[u8], password: Option<&str>) ->
             .and_then(|object| object.as_name().ok())
             .map(|name| String::from_utf8_lossy(name).into_owned())
             .unwrap_or_else(|| "application/octet-stream".to_string());
-        let size = declared_size(&document, filespec)
-            .or_else(|| {
-                stream
-                    .decompressed_content_with_limit(PDF_ATTACHMENT_MAX_BYTES)
-                    .ok()
-                    .map(|data| data.len())
-            })
-            .unwrap_or(0);
+        let size = declared_size(&document, filespec).or_else(|| stream_size(stream)).unwrap_or(0);
         attachments.push(PdfAttachmentInfo {
             name,
             description: filespec
@@ -291,6 +284,17 @@ fn declared_size(document: &Document, filespec: &lopdf::Dictionary) -> Option<us
         .ok()
         .and_then(|size| size.as_i64().ok())
         .and_then(|size| usize::try_from(size).ok())
+}
+
+/// Cheap size fallback for streams without `/Params /Size`: only an
+/// uncompressed stream can be measured without decoding it. Listing never
+/// decompresses attachment data, so a malicious PDF cannot force gigabytes of
+/// decoding just by being listed; extraction enforces the byte limit.
+fn stream_size(stream: &Stream) -> Option<usize> {
+    if stream.dict.get(b"Filter").is_ok() {
+        return None;
+    }
+    Some(stream.content.len())
 }
 
 fn relationship(filespec: &lopdf::Dictionary) -> PdfAttachmentRelationship {
@@ -552,6 +556,30 @@ mod tests {
         assert_eq!(listed[0].name, "café.txt");
         assert_eq!(listed[0].size, 9);
         assert_eq!(extract_pdf_attachment(&pdf, "café.txt").unwrap(), b"no-params");
+
+        let mut document = base_document();
+        let original = b"compressed ".repeat(100);
+        let mut compressed = Stream::new(dictionary! { "Type" => "EmbeddedFile" }, original.clone());
+        compressed.compress().unwrap();
+        assert!(compressed.dict.get(b"Filter").is_ok());
+        let stream_id = document.add_object(compressed);
+        let filespec_id = document.add_object(dictionary! {
+            "Type" => "Filespec",
+            "UF" => Object::string_literal("compressed.bin"),
+            "EF" => Object::Dictionary(dictionary! { "F" => Object::Reference(stream_id) }),
+        });
+        let names = Object::Dictionary(dictionary! {
+            "EmbeddedFiles" => Object::Dictionary(dictionary! {
+                "Names" => vec![
+                    Object::string_literal("compressed.bin"),
+                    Object::Reference(filespec_id),
+                ],
+            }),
+        });
+        let pdf = save(document, names);
+        let listed = list_pdf_attachments(&pdf).unwrap();
+        assert_eq!(listed[0].size, 0);
+        assert_eq!(extract_pdf_attachment(&pdf, "compressed.bin").unwrap(), original);
 
         let mut document = base_document();
         let stream_id = document.add_object(Stream::new(dictionary! { "Type" => "EmbeddedFile" }, b"le".to_vec()));

@@ -7,6 +7,8 @@
     "generate_xlsx": 0.75,
     "large_generate_csv": 10.0,
     "large_generate_xlsx": 30.0,
-    "generate_pdf": 12.0
+    "generate_pdf": 12.0,
+    "attach_list": 0.5,
+    "attach_extract": 0.5
   }
 }

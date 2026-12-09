@@ -58,6 +58,12 @@ path = "benches/pdf.rs"
 harness = false
 required-features = ["pdf"]
 
+[[bench]]
+name = "attachments"
+path = "benches/attachments.rs"
+harness = false
+required-features = ["pdf"]
+
 [features]
 default = ["schema"]
 pdf = ["dep:chromiumoxide", "dep:url", "dep:tokio", "dep:futures", "dep:log", "dep:lopdf"]

@@ -154,6 +154,31 @@ fn main() {
                 black_box(generate_pdf(&payload, None).expect("generate_pdf"));
             },
         );
+        let report = isis_report_lib::Report::from_value(payload.clone()).expect("report");
+        let profile = isis_report_lib::PdfProfile::new().with_attachment(isis_report_lib::PdfAttachment::new(
+            "data.bin",
+            "application/octet-stream",
+            vec![0x5a; 512 * 1024],
+        ));
+        let attached = report
+            .export_pdf_with_profile(&Default::default(), &Default::default(), &profile)
+            .expect("pdf with attachment");
+        ok &= measure(
+            "attach_list",
+            config["budgets"]["attach_list"].as_f64().unwrap_or(0.5),
+            repeats,
+            || {
+                black_box(isis_report_lib::list_pdf_attachments(&attached).expect("list"));
+            },
+        );
+        ok &= measure(
+            "attach_extract",
+            config["budgets"]["attach_extract"].as_f64().unwrap_or(0.5),
+            repeats,
+            || {
+                black_box(isis_report_lib::extract_pdf_attachment(&attached, "data.bin").expect("extract"));
+            },
+        );
     }
     #[cfg(not(feature = "pdf"))]
     {

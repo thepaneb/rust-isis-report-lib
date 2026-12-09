@@ -3575,8 +3575,8 @@ mod tests {
         assert!(validate_attachments(&[], Some(PdfAConformance::A4)).is_ok());
         assert!(validate_attachments(&[], Some(PdfAConformance::A4f)).is_err());
         let attachment = PdfAttachment::new("a.txt", "text/plain", b"x".to_vec());
-        assert!(validate_attachments(&[attachment.clone()], Some(PdfAConformance::A4f)).is_ok());
-        assert!(validate_attachments(&[attachment.clone()], Some(PdfAConformance::A4e)).is_ok());
+        assert!(validate_attachments(std::slice::from_ref(&attachment), Some(PdfAConformance::A4f)).is_ok());
+        assert!(validate_attachments(std::slice::from_ref(&attachment), Some(PdfAConformance::A4e)).is_ok());
         assert!(validate_attachments(&[attachment], Some(PdfAConformance::A4)).is_err());
         assert!(validate_attachments(&[], None).is_ok());
         let empty = PdfAttachment::new(" ", "text/plain", Vec::new());
