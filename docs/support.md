@@ -12,9 +12,9 @@ release candidate for the `1.0` contract and the only planned break is the
 
 | Series | Status | Fixes |
 | --- | --- | --- |
-| `0.10.x` | Supported | Bug and security fixes |
-| `0.9.x` | Security fixes only | Security fixes |
-| `0.8.x` and earlier | Unsupported | None |
+| `0.11.x` | Supported | Bug and security fixes |
+| `0.10.x` | Security fixes only | Security fixes |
+| `0.9.x` and earlier | Unsupported | None |
 
 Once `1.0.0` ships, the latest two minor releases of the `1.x` series receive
 fixes. A release leaves support when a third minor is published; the move is

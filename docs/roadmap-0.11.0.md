@@ -67,4 +67,4 @@ Everything stays additive.
 - [x] The Docker image builds, runs `isis-report --version` and generates a
       PDF/UA report.
 - [x] The action and the demo are documented and reproducible.
-- [ ] `0.11.0` is published via Trusted Publishing with the SBOM.
+- [x] `0.11.0` is published via Trusted Publishing with the SBOM.
