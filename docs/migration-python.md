@@ -8,7 +8,7 @@ the common entry points and calls out the differences.
 
 ```toml
 [dependencies]
-isis-report-lib = { version = "0.10.0", features = ["cli"] }
+isis-report-lib = { version = "0.11.0", features = ["cli"] }
 ```
 
 | Feature | Enables |
@@ -177,7 +177,7 @@ VERAPDF=/path/to/verapdf cargo test -p isis-report-lib --features pdf \
 
 ### PDF/A
 
-PDF/A-2b, PDF/A-3b and PDF/A-4f use the same profile:
+PDF/A-2b, PDF/A-3b, PDF/A-4, PDF/A-4e and PDF/A-4f use the same profile:
 
 ```rust
 use isis_report_lib::{PdfAConformance, PdfProfile};
@@ -189,12 +189,13 @@ let pdf = report.export_pdf_with_profile(&render, &options, &profile)?;
 ```
 
 The output carries an sRGB output intent from the bundled `sRGB2014.icc` and
-`pdfaid` XMP metadata. PDF/A-2b/3b use PDF 1.7; PDF/A-4f uses PDF 2.0, writes
-`pdfaid:rev=2020`, omits the legacy Info dictionary and requires at least one
-embedded file. PDF/A-3b and PDF/A-4f support embedded files through
-`PdfAttachment`; PDF/A-2b rejects them. PDF/A-2b/3b can be combined with PDF/UA;
-the XMP packet then also declares the `pdfuaid` extension schema. PDF/A-4f
-cannot be combined with PDF/UA-1 because PDF/UA-1 requires a PDF 1.7 header.
+`pdfaid` XMP metadata. PDF/A-2b/3b use PDF 1.7; PDF/A-4, 4e and 4f use PDF 2.0
+and write `pdfaid:rev=2020`. PDF/A-4f requires at least one embedded file.
+PDF/A-3b, PDF/A-4e and PDF/A-4f support embedded files through
+`PdfAttachment`; PDF/A-2b and PDF/A-4 base reject them. PDF/A-2b/3b can be
+combined with PDF/UA; the XMP packet then also declares the `pdfuaid` extension
+schema. PDF/A-4 cannot be combined with PDF/UA-1 because PDF/UA-1 requires a
+PDF 1.7 header. PDF/A-4 omits the legacy Info dictionary.
 Run `verapdf_accepts_pdfa_output` with `VERAPDF` set to validate the flavours.
 
 CLI:
@@ -253,6 +254,26 @@ isis-report attachments extract report.pdf --name data.csv -o data.csv
 
 The reader prefers `/UF` names, supports nested name trees and `/AF`-only
 files, and fails closed on encrypted, malformed or oversized input.
+
+Encrypted PDFs are read with a password through the `*_with_password`
+functions, or decrypted first:
+
+```rust,no_run
+# use isis_report_lib::{decrypt_pdf, extract_pdf_attachment_with_password, list_pdf_attachments_with_password};
+# let pdf = b"%PDF-1.7\n%%EOF\n";
+let attachments = list_pdf_attachments_with_password(&pdf, Some("secret"))?;
+let data = extract_pdf_attachment_with_password(&pdf, "data.csv", Some("secret"))?;
+let plain = decrypt_pdf(&pdf, "secret")?;
+# Ok::<(), isis_report_lib::Error>(())
+```
+
+The CLI reads the password from an environment variable, never from a
+command-line argument:
+
+```console
+isis-report attachments list report.pdf --password-env PDF_PASSWORD
+isis-report attachments extract report.pdf --name data.csv --password-env PDF_PASSWORD
+```
 
 ### Encryption
 
@@ -341,7 +362,7 @@ cat report.json | isis-report render - --input-format json -o -
 an explicit `--input-format`; PDF/XLSX require a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
-`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-a <2b|3b|4f>`,
+`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-a <2b|3b|4|4e|4f>`,
 `--user-password-env`, `--owner-password-env`, `--permissions <list>`,
 `--no-encrypt-metadata`,
 `--author`, `--subject`, `--keywords`, `--attach <path>` (repeatable). The

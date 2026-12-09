@@ -104,7 +104,8 @@ output keeps the Python-compatible markup.
 `FontFile`/`FontFile2`/`FontFile3` stream is present; the default templates
 embed their fonts.
 
-PDF/A-2b, PDF/A-3b and PDF/A-4f are available through the same profile:
+PDF/A-2b, PDF/A-3b, PDF/A-4, PDF/A-4e and PDF/A-4f are available through the
+same profile:
 
 ```rust
 use isis_report_lib::{PdfAConformance, PdfOptions, PdfProfile, RenderOptions};
@@ -117,13 +118,13 @@ let pdf = report.export_pdf_with_profile(&RenderOptions::default(), &PdfOptions:
 
 PDF/A output writes an sRGB ICC output intent from the bundled
 [`sRGB2014.icc`](https://github.com/thepaneb/rust-isis-report-lib/blob/main/crates/isis-report-lib/assets/README.md)
-and `pdfaid` XMP. PDF/A-2b/3b use PDF 1.7; PDF/A-4f uses PDF 2.0 and requires
-at least one embedded file. PDF/A-3b and PDF/A-4f support attachments through
-`PdfAttachment`; PDF/A-2b rejects them. PDF/A-2b/3b can be combined with PDF/UA:
-the XMP packet declares the `pdfuaid` extension schema. PDF/A-4f cannot be
-combined with PDF/UA-1 because PDF/UA-1 requires a PDF 1.7 header. PDF/A-4f
-writes `pdfaid:rev=2020` and omits the legacy Info dictionary; metadata lives in
-XMP.
+and `pdfaid` XMP. PDF/A-2b/3b use PDF 1.7; PDF/A-4, 4e and 4f use PDF 2.0
+and write `pdfaid:rev=2020`. PDF/A-4f requires at least one embedded file.
+PDF/A-3b, PDF/A-4e and PDF/A-4f support attachments through `PdfAttachment`;
+PDF/A-2b and PDF/A-4 base reject them. PDF/A-2b/3b can be combined with PDF/UA:
+the XMP packet declares the `pdfuaid` extension schema. PDF/A-4 cannot be
+combined with PDF/UA-1 because PDF/UA-1 requires a PDF 1.7 header. PDF/A-4
+writes no legacy Info dictionary; metadata lives in XMP.
 
 ```rust
 use isis_report_lib::{PdfAConformance, PdfAttachment, PdfProfile};
@@ -289,7 +290,7 @@ isis-report attachments extract report.pdf --name data.csv -o data.csv
 explicit `--input-format`, and PDF/XLSX output requires a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
-`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-a <2b|3b|4f>`,
+`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-a <2b|3b|4|4e|4f>`,
 `--author`, `--subject`, `--keywords`, `--attach <path>` (repeatable),
 `--user-password-env`, `--owner-password-env`, `--permissions <list>` and
 `--no-encrypt-metadata`. The profile, metadata, attachment and encryption flags

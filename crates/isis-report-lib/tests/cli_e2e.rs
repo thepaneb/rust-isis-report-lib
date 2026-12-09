@@ -74,6 +74,35 @@ fn pdf_with_attachment(path: &std::path::Path, name: &str, data: &[u8]) {
     std::fs::write(path, bytes).unwrap();
 }
 
+#[cfg(feature = "pdf")]
+fn encrypt_pdf_file(path: &std::path::Path, user: &str, owner: &str) {
+    use lopdf::encryption::crypt_filters::{Aes256CryptFilter, CryptFilter};
+    use lopdf::encryption::{EncryptionState, EncryptionVersion};
+    use lopdf::Permissions;
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    let mut document = lopdf::Document::load(path).unwrap();
+    let file_key = [9u8; 32];
+    let crypt_filters: BTreeMap<Vec<u8>, Arc<dyn CryptFilter>> =
+        BTreeMap::from([(b"StdCF".to_vec(), Arc::new(Aes256CryptFilter) as Arc<dyn CryptFilter>)]);
+    let state = EncryptionState::try_from(EncryptionVersion::V5 {
+        encrypt_metadata: true,
+        crypt_filters,
+        file_encryption_key: &file_key,
+        stream_filter: b"StdCF".to_vec(),
+        string_filter: b"StdCF".to_vec(),
+        owner_password: owner,
+        user_password: user,
+        permissions: Permissions::all(),
+    })
+    .unwrap();
+    document.encrypt(&state).unwrap();
+    let mut bytes = Vec::new();
+    document.save_to(&mut bytes).unwrap();
+    std::fs::write(path, bytes).unwrap();
+}
+
 #[test]
 fn binary_generates_csv_and_renders_html() {
     let directory = tempfile::tempdir().unwrap();
@@ -209,6 +238,55 @@ fn binary_lists_and_extracts_attachments() {
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
+}
+
+#[cfg(feature = "pdf")]
+#[test]
+fn binary_reads_encrypted_attachments_with_a_password() {
+    let directory = tempfile::tempdir().unwrap();
+    let pdf = directory.path().join("encrypted-attachment.pdf");
+    let data = b"secret,value\n1,2\n";
+    pdf_with_attachment(&pdf, "secret.csv", data);
+    encrypt_pdf_file(&pdf, "user-pw", "owner-pw");
+
+    let output = Command::new(binary())
+        .args(["attachments", "list", pdf.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+
+    let output = Command::new(binary())
+        .env("ISIS_REPORT_TEST_ATTACHMENT_PW", "user-pw")
+        .args([
+            "attachments",
+            "list",
+            pdf.to_str().unwrap(),
+            "--password-env",
+            "ISIS_REPORT_TEST_ATTACHMENT_PW",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("secret.csv"));
+
+    let out = directory.path().join("secret.csv");
+    let output = Command::new(binary())
+        .env("ISIS_REPORT_TEST_ATTACHMENT_PW", "owner-pw")
+        .args([
+            "attachments",
+            "extract",
+            pdf.to_str().unwrap(),
+            "--name",
+            "secret.csv",
+            "--password-env",
+            "ISIS_REPORT_TEST_ATTACHMENT_PW",
+            "-o",
+            out.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(std::fs::read(&out).unwrap(), data);
 }
 
 #[test]

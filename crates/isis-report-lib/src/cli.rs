@@ -318,6 +318,9 @@ pub struct AttachmentsListArgs {
     /// Print JSON instead of a tab-separated table.
     #[arg(long)]
     pub json: bool,
+    /// Environment variable holding the password for an encrypted PDF.
+    #[arg(long)]
+    pub password_env: Option<String>,
 }
 
 /// Arguments for `attachments extract`.
@@ -333,6 +336,9 @@ pub struct AttachmentsExtractArgs {
     /// Output path; `-` writes to stdout (default: the attachment name).
     #[arg(short, long)]
     pub output: Option<PathBuf>,
+    /// Environment variable holding the password for an encrypted PDF.
+    #[arg(long)]
+    pub password_env: Option<String>,
 }
 
 /// True when the arguments select the `attachments` subcommand.
@@ -384,7 +390,12 @@ fn run_attachments(cli: AttachmentsCli) -> Result<()> {
     match cli.command {
         AttachmentsCommand::List(args) => {
             let pdf = std::fs::read(&args.input).map_err(|error| Error::option(format!("Cannot read PDF {:?}: {error}", args.input)))?;
-            let attachments = crate::list_pdf_attachments(&pdf).map_err(|error| Error::pdf(error.to_string()))?;
+            let password = match args.password_env.as_deref() {
+                Some(variable) => Some(read_env_password(variable, "attachments")?),
+                None => None,
+            };
+            let attachments =
+                crate::list_pdf_attachments_with_password(&pdf, password.as_deref()).map_err(|error| Error::pdf(error.to_string()))?;
             if args.json {
                 let text = serde_json::to_string_pretty(&attachments)
                     .map_err(|error| Error::option(format!("Cannot encode attachments as JSON: {error}")))?;
@@ -403,7 +414,12 @@ fn run_attachments(cli: AttachmentsCli) -> Result<()> {
         }
         AttachmentsCommand::Extract(args) => {
             let pdf = std::fs::read(&args.input).map_err(|error| Error::option(format!("Cannot read PDF {:?}: {error}", args.input)))?;
-            let bytes = crate::extract_pdf_attachment(&pdf, &args.name).map_err(|error| Error::pdf(error.to_string()))?;
+            let password = match args.password_env.as_deref() {
+                Some(variable) => Some(read_env_password(variable, "attachments")?),
+                None => None,
+            };
+            let bytes = crate::extract_pdf_attachment_with_password(&pdf, &args.name, password.as_deref())
+                .map_err(|error| Error::pdf(error.to_string()))?;
             match args.output.as_deref() {
                 Some(path) if is_stdio(path) => write_stdout(&bytes)?,
                 Some(path) => std::fs::write(path, &bytes)?,
@@ -441,8 +457,8 @@ fn cli_command() -> clap::Command {
                 Arg::new("pdf-a")
                     .long("pdf-a")
                     .value_name("LEVEL")
-                    .value_parser(["2b", "3b", "4f"])
-                    .help("Emit PDF/A-2b, PDF/A-3b or PDF/A-4f (PDF only)."),
+                    .value_parser(["2b", "3b", "4", "4e", "4f"])
+                    .help("Emit PDF/A-2b, PDF/A-3b, PDF/A-4, PDF/A-4e or PDF/A-4f (PDF only)."),
             )
             .arg(
                 Arg::new("user-password-env")
@@ -493,7 +509,7 @@ fn cli_command() -> clap::Command {
                     .long("attach")
                     .value_name("PATH")
                     .action(ArgAction::Append)
-                    .help("Attach a file (PDF/A-3b or PDF; repeatable)."),
+                    .help("Attach a file (PDF/A-3b, PDF/A-4e, PDF/A-4f or PDF; repeatable)."),
             )
     })
 }
@@ -507,8 +523,10 @@ fn pdf_cli_options(matches: &clap::ArgMatches) -> PdfCliOptions {
         pdf_a: generate.get_one::<String>("pdf-a").map(|value| match value.as_str() {
             "2b" => PdfAConformance::A2b,
             "3b" => PdfAConformance::A3b,
+            "4" => PdfAConformance::A4,
+            "4e" => PdfAConformance::A4e,
             "4f" => PdfAConformance::A4f,
-            _ => unreachable!("clap restricts --pdf-a to 2b|3b|4f"),
+            _ => unreachable!("clap restricts --pdf-a to 2b|3b|4|4e|4f"),
         }),
         author: generate.get_one::<String>("author").cloned(),
         subject: generate.get_one::<String>("subject").cloned(),
@@ -900,9 +918,9 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
                 profile = profile.with_metadata(overrides);
             }
             if !pdf.attachments.is_empty() {
-                if pdf.pdf_a == Some(PdfAConformance::A2b) {
+                if matches!(pdf.pdf_a, Some(PdfAConformance::A2b) | Some(PdfAConformance::A4)) {
                     return Err(Error::option(
-                        "--attach requires PDF/A-3b, PDF/A-4f or no PDF/A profile; PDF/A-2b does not allow embedded files",
+                        "--attach requires PDF/A-3b, PDF/A-4e, PDF/A-4f or no PDF/A profile; PDF/A-2b and PDF/A-4 base do not allow embedded files",
                     ));
                 }
                 for path in &pdf.attachments {

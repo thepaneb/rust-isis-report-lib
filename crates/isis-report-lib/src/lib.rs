@@ -116,7 +116,8 @@ pub use payload::{
 };
 #[cfg(feature = "pdf")]
 pub use pdf_attachments::{
-    extract_pdf_attachment, list_pdf_attachments, PdfAttachmentInfo, PDF_ATTACHMENT_MAX_BYTES, PDF_ATTACHMENT_MAX_COUNT,
+    decrypt_pdf, extract_pdf_attachment, extract_pdf_attachment_with_password, list_pdf_attachments, list_pdf_attachments_with_password,
+    PdfAttachmentInfo, PDF_ATTACHMENT_MAX_BYTES, PDF_ATTACHMENT_MAX_COUNT,
 };
 #[cfg(feature = "pdf")]
 pub use pdf_backend::{
