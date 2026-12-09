@@ -3,7 +3,7 @@
 Composite action that installs the `isis-report` CLI and renders a payload.
 
 ```yaml
-- uses: thepaneb/rust-isis-report-lib/action@v0.11.0
+- uses: thepaneb/rust-isis-report-lib/action@v1.0.0
   with:
     payload: demo/board_pack.json
     output: out/board_pack.pdf
@@ -33,6 +33,6 @@ Composite action that installs the `isis-report` CLI and renders a payload.
   it. Install it with `browser-actions/setup-chrome` on other runners.
 - The CLI is installed with `cargo install` only when it is not already on
   `PATH`, and the Rust cache keeps later runs fast.
-- Pin the action to a release tag (`@v0.11.0`) instead of `@main`.
+- Pin the action to a release tag (`@v1.0.0`) instead of `@main`.
 
 A complete workflow example is in [example.yml](example.yml).

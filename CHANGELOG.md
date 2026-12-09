@@ -4,6 +4,29 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.0] - 2026-12-09
+
+First stable release. There are no code changes since `0.11.0`.
+
+### Added
+
+- The public API contract described in
+  [docs/stability.md](docs/stability.md): semantic versioning, additive
+  `#[non_exhaustive]` growth, the Rust 1.89 MSRV policy, feature-flag rules and
+  a one-minor deprecation window.
+- The support policy in [SUPPORT.md](SUPPORT.md) and
+  [docs/support.md](docs/support.md): the latest two minors receive fixes.
+- The [1.0 upgrade guide](docs/upgrade-1.0.md) for the `#[non_exhaustive]`
+  migration from `0.9`.
+
+### Changed
+
+- The crate is `1.0`-stable: the JSON/TOON payload contract, layout semantics,
+  exports, locales, validation, CLI commands and the PDF profile options are
+  covered by the semver promise.
+- The GitHub Action default version and the documentation examples now target
+  `1.0`.
+
 ## [0.11.0] - 2026-12-09
 
 ### Added
@@ -331,7 +354,8 @@ Initial Rust port of the Python `isis-report-lib`.
 - Documentation: README, ADRs, Python-to-Rust migration guide and release
   checklist.
 
-[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.11.0...v1.0.0
 [0.11.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.8.0...v0.9.0

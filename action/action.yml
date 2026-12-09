@@ -22,7 +22,7 @@ inputs:
   version:
     description: isis-report-lib version to install when the CLI is not already on PATH.
     required: false
-    default: "0.11"
+    default: "1.0"
   args:
     description: Extra CLI arguments passed to `isis-report generate` (for example `--pdf-ua`).
     required: false

@@ -1,8 +1,8 @@
 # Upgrading from 0.9 to 1.0
 
-`0.10.0` is the release candidate for `1.0.0`. It introduces the public API
-contract described in [stability.md](stability.md) and one mechanical breaking
-change: public option structs and enums are now `#[non_exhaustive]`.
+`1.0.0` is the first stable release. It introduces the public API contract
+described in [stability.md](stability.md) and one mechanical breaking change,
+shipped in `0.10.0`: public option structs and enums are `#[non_exhaustive]`.
 
 There are no behavior changes. Existing payloads, templates and CLI invocations
 keep working.

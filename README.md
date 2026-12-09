@@ -31,9 +31,9 @@ generate the golden fixtures in `crates/isis-report-lib/tests/fixtures/golden/`.
 
 ## Stability and support
 
-`0.10.0` is the release candidate for `1.0.0`. Public option structs and enums
-are `#[non_exhaustive]`, so construction and exhaustive matching need a small
-migration; everything else is additive. See the
+`1.0.0` is the first stable release. Public option structs and enums are
+`#[non_exhaustive]`, so construction and exhaustive matching need a small
+migration from `0.9`; everything else is additive. See the
 [1.0 upgrade guide](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/upgrade-1.0.md),
 the [API stability contract](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/stability.md)
 and the [support policy](https://github.com/thepaneb/rust-isis-report-lib/blob/main/SUPPORT.md).

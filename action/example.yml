@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: thepaneb/rust-isis-report-lib/action@v0.11.0
+      - uses: thepaneb/rust-isis-report-lib/action@v1.0.0
         with:
           payload: demo/board_pack.json
           output: out/board_pack.pdf

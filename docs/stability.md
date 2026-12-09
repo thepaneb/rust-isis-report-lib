@@ -35,9 +35,9 @@ tests.
 - **Major** (`X.y.z`): breaking changes, including removals and changes to
   documented behavior.
 
-Before `1.0`, minor releases may break; `0.10.0` is the release candidate for
-the `1.0` contract. The single planned break is the `#[non_exhaustive]` sweep
-described below.
+Before `1.0`, minor releases could break; `0.10.0` was the release candidate
+and `1.0.0` froze the contract. From `1.0.0` on, the rules above apply. The
+single planned break was the `#[non_exhaustive]` sweep described below.
 
 ## `#[non_exhaustive]`
 

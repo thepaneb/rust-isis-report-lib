@@ -9,13 +9,13 @@ Como biblioteca:
 
 ```toml
 [dependencies]
-isis-report-lib = { version = "0.11", features = ["cli"] }
+isis-report-lib = { version = "1.0", features = ["cli"] }
 ```
 
 Como CLI:
 
 ```console
-cargo install isis-report-lib --version 0.11 --features cli
+cargo install isis-report-lib --version 1.0 --features cli
 ```
 
 O binário se chama `isis-report`.
