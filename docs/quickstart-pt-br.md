@@ -9,13 +9,13 @@ Como biblioteca:
 
 ```toml
 [dependencies]
-isis-report-lib = { version = "1.0", features = ["cli"] }
+isis-report-lib = { version = "1", features = ["cli"] }
 ```
 
 Como CLI:
 
 ```console
-cargo install isis-report-lib --version 1.0 --features cli
+cargo install isis-report-lib --version 1 --features cli
 ```
 
 O binário se chama `isis-report`.
@@ -76,6 +76,21 @@ O mesmo perfil gera PDF/A (`with_pdf_a`), anexos (`with_attachment`) e
 criptografia AES-256 (`with_encryption`). PDF/A e PDF/UA não aceitam
 criptografia.
 
+- PDF/UA-1: `with_pdf_ua(true)` (padrão).
+- PDF/UA-2: `with_pdf_ua2(true)`; exige PDF 2.0 e pode ser combinado com PDF/A-4.
+- PDF/A-1b, 2b, 3b, 4, 4e e 4f: `with_pdf_a(PdfAConformance::...)`.
+
+PDFs cifrados existentes podem ser inspecionados, decriptados e assinados:
+
+```rust,no_run
+# use isis_report_lib::{decrypt_pdf, inspect_pdf_security};
+# let pdf = b"%PDF-1.7\n%%EOF\n";
+let info = inspect_pdf_security(&pdf, Some("senha"))?;
+let plain = decrypt_pdf(&pdf, "senha")?;
+# let _ = (info, plain);
+# Ok::<(), isis_report_lib::Error>(())
+```
+
 ## CLI
 
 ```console
@@ -90,9 +105,20 @@ cat linhas.jsonl | isis-report generate - --input-format jsonl --format csv -o -
 `-` lê da entrada padrão e `-o -` escreve na saída padrão para CSV, texto e HTML.
 PDF e XLSX exigem um caminho de arquivo.
 
-Flags de PDF: `--pdf-ua`, `--pdf-a <2b|3b|4|4e|4f>`, `--user-password-env`,
-`--owner-password-env`, `--permissions`, `--no-encrypt-metadata`, `--attach`,
-`--author`, `--subject`, `--keywords`, `--debug-dir`.
+Flags de PDF: `--pdf-ua`, `--pdf-ua-2`, `--pdf-a <1b|2b|3b|4|4e|4f>`,
+`--user-password-env`, `--owner-password-env`, `--permissions`,
+`--no-encrypt-metadata`, `--attach`, `--author`, `--subject`, `--keywords`,
+`--debug-dir`.
+
+Anexos e inspeção:
+
+```console
+isis-report attachments list relatorio.pdf --password-env PDF_PW
+isis-report attachments extract relatorio.pdf --name dados.csv --password-env PDF_PW
+isis-report inspect relatorio.pdf --password-env PDF_PW --json
+isis-report sign relatorio.pdf --key-file chave.bin -o relatorio.assinado.pdf
+isis-report verify relatorio.assinado.pdf --key-file chave.bin
+```
 
 ## Entradas
 

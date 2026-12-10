@@ -26,6 +26,8 @@ All notable changes to this project are documented here. The format follows
 - Performance budgets for attachment listing/extraction and for PDF/UA-2 and
   PDF/A-1b generation, plus a `security` criterion benchmark for encrypted
   reading and decryption.
+- The gallery now includes PDF/UA-2, PDF/A-1b and PDF/A-4e + PDF/UA-2 outputs, all
+  validated by their veraPDF profiles, plus an updated PT-BR quickstart.
 
 ### Changed
 

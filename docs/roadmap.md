@@ -37,7 +37,9 @@ Updated after the `1.0.0` release.
   namespace, structure-tree repairs, structure destinations), PDF/A-1b with
   CIDSet streams, encrypted-PDF inspection (`isis-report inspect`) and
   sign/verify on encrypted documents. veraPDF accepts `1b`, `ua2` and the
-  PDF/A-4e + UA-2 combination. PDF/UA-1 stays the default.
+  PDF/A-4e + UA-2 combination. PDF/UA-1 stays the default. The gallery covers
+  the new modes and the attachment, security and conformance paths have
+  performance budgets.
 - `1.0.0` shipped the first stable release: no code changes since `0.11.0`, with the semver, support, MSRV, feature and deprecation policies now in effect.
 - `0.11.0` shipped encrypted-PDF reading (`*_with_password`, `decrypt_pdf`,
   CLI `--password-env`), PDF/A-4 base/4e, the PDF/UA-2 spike, a PT-BR

@@ -1,8 +1,8 @@
 # Gallery
 
 Real output generated from [`demo/board_pack.json`](../demo/board_pack.json) by
-the `0.11.0` CLI. Every file below is committed and can be regenerated with the
-commands in the [demo README](../demo/README.md).
+the `isis-report` CLI. Every file below is committed and can be regenerated with
+the commands in the [demo README](../demo/README.md).
 
 ![Board pack HTML preview](assets/gallery/board_pack.png)
 
@@ -15,7 +15,10 @@ commands in the [demo README](../demo/README.md).
 | Text | [board_pack.txt](assets/gallery/board_pack.txt) | Visible-only text with the `REPORT DATA` boundary |
 | XLSX | [board_pack.xlsx](assets/gallery/board_pack.xlsx) | Styled workbook, native chart and summary |
 | PDF | [board_pack.pdf](assets/gallery/board_pack.pdf) | Chromium print, outline enabled |
-| PDF/UA | [board_pack-ua.pdf](assets/gallery/board_pack-ua.pdf) | Tagged, accessible variant |
+| PDF/UA-1 | [board_pack-ua.pdf](assets/gallery/board_pack-ua.pdf) | Tagged and validated by veraPDF `ua1` |
+| PDF/UA-2 | [board_pack-ua2.pdf](assets/gallery/board_pack-ua2.pdf) | PDF 2.0 structure, validated by veraPDF `ua2` |
+| PDF/A-1b | [board_pack-a1b.pdf](assets/gallery/board_pack-a1b.pdf) | PDF 1.4 with CIDSet streams, validated by veraPDF `1b` |
+| PDF/A-4e + PDF/UA-2 | [board_pack-4e-ua2.pdf](assets/gallery/board_pack-4e-ua2.pdf) | Attached payload; validated by veraPDF `4e` and `ua2` |
 | PNG | [board_pack.png](assets/gallery/board_pack.png) | Headless Chrome screenshot of the HTML |
 
 ## What it shows
@@ -25,6 +28,8 @@ commands in the [demo README](../demo/README.md).
   composed document.
 - Locale-aware formatting (`en-US`, USD) across HTML, CSV, XLSX and PDF.
 - Totals and averages computed from the layout aggregates.
+- The PDF conformance modes: PDF/UA-1, PDF/UA-2, PDF/A-1b and the PDF 2.0
+  combination PDF/A-4e + PDF/UA-2.
 
 ## Regenerate
 
@@ -36,6 +41,10 @@ isis-report generate demo/board_pack.json --format text  -o "$out/board_pack.txt
 isis-report generate demo/board_pack.json --format xlsx  -o "$out/board_pack.xlsx"
 isis-report generate demo/board_pack.json --format pdf   -o "$out/board_pack.pdf"
 isis-report generate demo/board_pack.json --format pdf --pdf-ua -o "$out/board_pack-ua.pdf"
+isis-report generate demo/board_pack.json --format pdf --pdf-ua-2 -o "$out/board_pack-ua2.pdf"
+isis-report generate demo/board_pack.json --format pdf --pdf-a 1b -o "$out/board_pack-a1b.pdf"
+isis-report generate demo/board_pack.json --format pdf --pdf-a 4e --pdf-ua-2 \
+  --attach demo/board_pack.json -o "$out/board_pack-4e-ua2.pdf"
 ```
 
 The PNG is a headless Chrome screenshot of `board_pack.html`:
