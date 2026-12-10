@@ -23,6 +23,9 @@ All notable changes to this project are documented here. The format follows
   PDF; the CLI exposes them through `isis-report inspect <pdf> --password-env`.
 - Signing and verifying an encrypted PDF is covered end to end (the seal lives
   outside the encrypted body).
+- Performance budgets for attachment listing/extraction and for PDF/UA-2 and
+  PDF/A-1b generation, plus a `security` criterion benchmark for encrypted
+  reading and decryption.
 
 ### Changed
 

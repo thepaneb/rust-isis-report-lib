@@ -9,6 +9,8 @@
     "large_generate_xlsx": 30.0,
     "generate_pdf": 12.0,
     "attach_list": 0.5,
-    "attach_extract": 0.5
+    "attach_extract": 0.5,
+    "generate_pdf_ua2": 12.0,
+    "generate_pdf_a1b": 12.0
   }
 }
