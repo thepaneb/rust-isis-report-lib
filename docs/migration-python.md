@@ -308,6 +308,26 @@ isis-report generate report.json -o report.pdf \
   --permissions print,copy --no-encrypt-metadata
 ```
 
+Existing encrypted PDFs can be read, inspected and decrypted:
+
+```rust,no_run
+# use isis_report_lib::{decrypt_pdf, inspect_pdf_security};
+# let pdf = b"%PDF-1.7\n%%EOF\n";
+let info = inspect_pdf_security(&pdf, Some("user-password"))?;
+let plain = decrypt_pdf(&pdf, "user-password")?;
+# let _ = (info, plain);
+# Ok::<(), isis_report_lib::Error>(())
+```
+
+The signature seal is appended after the PDF body, so `sign_pdf`/`verify_pdf`
+and the `sign`/`verify` CLI commands work on encrypted documents without the
+password.
+
+```console
+isis-report inspect report.pdf --password-env PDF_PASSWORD
+isis-report inspect report.pdf --password-env PDF_PASSWORD --json
+```
+
 ## Inputs
 
 | Python | Rust |

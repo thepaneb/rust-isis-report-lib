@@ -121,9 +121,9 @@ pub use pdf_attachments::{
 };
 #[cfg(feature = "pdf")]
 pub use pdf_backend::{
-    audit_pdf_fonts, default_footer, is_host_allowed, pdf_pool_stats, shutdown_pdf_pool, validate_allowed_hosts, Margins, PageFormat,
-    PdfAConformance, PdfAttachment, PdfAttachmentRelationship, PdfBackend, PdfEncryption, PdfError, PdfFontAudit, PdfFontInfo, PdfMetadata,
-    PdfOptions, PdfPermissions, PdfPoolStats, PdfProfile,
+    audit_pdf_fonts, default_footer, inspect_pdf_security, is_host_allowed, pdf_pool_stats, shutdown_pdf_pool, validate_allowed_hosts,
+    Margins, PageFormat, PdfAConformance, PdfAttachment, PdfAttachmentRelationship, PdfBackend, PdfEncryption, PdfError, PdfFontAudit,
+    PdfFontInfo, PdfMetadata, PdfOptions, PdfPermissions, PdfPoolStats, PdfProfile, PdfSecurityInfo,
 };
 pub use rendering::{render_report_html, resolve_css_vars};
 pub use report::{Report, ReportBuilder};

@@ -102,6 +102,17 @@ pub enum Command {
         #[arg(long)]
         require_key_permissions: bool,
     },
+    /// Inspect a PDF's encryption and permission metadata.
+    Inspect {
+        /// PDF file.
+        input: PathBuf,
+        /// Environment variable holding the password for an encrypted PDF.
+        #[arg(long)]
+        password_env: Option<String>,
+        /// Emit JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 /// Input file format.
@@ -1085,6 +1096,32 @@ fn run_verify(input: &Path, key_files: &[PathBuf], alg: AlgArg, json: bool, requ
     Ok(info.valid)
 }
 
+fn run_inspect(input: &Path, password_env: Option<&str>, json: bool) -> Result<()> {
+    let pdf = std::fs::read(input).map_err(|error| Error::option(format!("Cannot read PDF {input:?}: {error}")))?;
+    let password = match password_env {
+        Some(variable) => Some(read_env_password(variable, "PDF")?),
+        None => None,
+    };
+    let info = crate::inspect_pdf_security(&pdf, password.as_deref()).map_err(|error| Error::pdf(error.to_string()))?;
+    if json {
+        let text = serde_json::to_string_pretty(&info)
+            .map_err(|error| Error::option(format!("Cannot encode the security info as JSON: {error}")))?;
+        println!("{text}");
+    } else if info.encrypted {
+        let key = info
+            .key_length
+            .map(|length| format!("{length}-bit"))
+            .unwrap_or_else(|| "unknown length".to_string());
+        println!("Encrypted: yes (V{} / R{}, {key})", info.version, info.revision);
+        println!("Metadata encrypted: {}", if info.encrypt_metadata { "yes" } else { "no" });
+        println!("Permissions: {}", info.permission_names());
+    } else {
+        println!("Encrypted: no");
+        println!("Permissions: {}", info.permission_names());
+    }
+    Ok(())
+}
+
 /// CLI entry point.
 pub fn main() -> std::process::ExitCode {
     let args: Vec<OsString> = std::env::args_os().collect();
@@ -1132,6 +1169,7 @@ pub fn main() -> std::process::ExitCode {
             json,
             require_key_permissions,
         } => run_verify(&input, &key_file, alg, json, require_key_permissions),
+        Command::Inspect { input, password_env, json } => run_inspect(&input, password_env.as_deref(), json).map(|_| true),
     };
     let code = match result {
         Ok(true) => std::process::ExitCode::SUCCESS,
@@ -1202,6 +1240,7 @@ pub fn run_with_args(args: &[&str]) -> i32 {
             json,
             require_key_permissions,
         } => run_verify(&input, &key_file, alg, json, require_key_permissions),
+        Command::Inspect { input, password_env, json } => run_inspect(&input, password_env.as_deref(), json).map(|_| true),
     };
     let code = match result {
         Ok(true) => 0,

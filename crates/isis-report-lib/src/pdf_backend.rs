@@ -438,7 +438,7 @@ impl PdfAttachment {
 ///
 /// Defaults to allowing every operation. Use [`PdfPermissions::none`] and the
 /// `with_*` methods to build a restricted set.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct PdfPermissions {
     /// Allow printing.
@@ -537,6 +537,101 @@ impl Default for PdfPermissions {
     fn default() -> Self {
         Self::all()
     }
+}
+
+fn permissions_from_lopdf(bits: LopdfPermissions) -> PdfPermissions {
+    PdfPermissions {
+        print: bits.contains(LopdfPermissions::PRINTABLE),
+        print_high_quality: bits.contains(LopdfPermissions::PRINTABLE_IN_HIGH_QUALITY),
+        modify: bits.contains(LopdfPermissions::MODIFIABLE),
+        copy: bits.contains(LopdfPermissions::COPYABLE),
+        annotate: bits.contains(LopdfPermissions::ANNOTABLE),
+        fill_forms: bits.contains(LopdfPermissions::FILLABLE),
+        assemble: bits.contains(LopdfPermissions::ASSEMBLABLE),
+    }
+}
+
+/// Security metadata of an opened PDF.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct PdfSecurityInfo {
+    /// Whether the input was encrypted.
+    pub encrypted: bool,
+    /// Encryption algorithm version (`V`); `0` when unencrypted.
+    pub version: i64,
+    /// Encryption revision (`R`); `0` when unencrypted.
+    pub revision: i64,
+    /// Key length in bits, when the security handler reports it.
+    pub key_length: Option<usize>,
+    /// Whether the XMP metadata stream is encrypted.
+    pub encrypt_metadata: bool,
+    /// Operations allowed for the password used to open the document.
+    pub permissions: PdfPermissions,
+}
+
+impl PdfSecurityInfo {
+    /// Human-readable permission list (`all`, `none` or comma-separated names).
+    pub fn permission_names(&self) -> String {
+        permissions_text(self.permissions)
+    }
+}
+
+fn permissions_text(permissions: PdfPermissions) -> String {
+    let flags = [
+        ("print", permissions.print),
+        ("high-quality-print", permissions.print_high_quality),
+        ("modify", permissions.modify),
+        ("copy", permissions.copy),
+        ("annotate", permissions.annotate),
+        ("fill-forms", permissions.fill_forms),
+        ("assemble", permissions.assemble),
+    ];
+    let allowed: Vec<&str> = flags.iter().filter(|(_, allowed)| *allowed).map(|(name, _)| *name).collect();
+    if allowed.len() == flags.len() {
+        "all".to_string()
+    } else if allowed.is_empty() {
+        "none".to_string()
+    } else {
+        allowed.join(",")
+    }
+}
+
+/// Inspect the security metadata of a PDF.
+///
+/// Encrypted PDFs require the user or owner password; unencrypted PDFs ignore
+/// it. A wrong or missing password fails closed.
+pub fn inspect_pdf_security(pdf: &[u8], password: Option<&str>) -> Result<PdfSecurityInfo, PdfError> {
+    let document = match password {
+        Some(password) => Document::load_mem_with_options(pdf, lopdf::LoadOptions::with_password(password)),
+        None => Document::load_mem(pdf),
+    }
+    .map_err(|error| match error {
+        lopdf::Error::InvalidPassword => PdfError::Message("invalid PDF password".to_string()),
+        other => PdfError::Message(format!("cannot parse the PDF: {other}")),
+    })?;
+    if document.is_encrypted() {
+        return Err(PdfError::Message(
+            "encrypted PDFs require a password; pass one to inspect them".to_string(),
+        ));
+    }
+    Ok(match document.encryption_state.as_ref() {
+        Some(state) => PdfSecurityInfo {
+            encrypted: true,
+            version: state.version(),
+            revision: state.revision(),
+            key_length: state.key_length(),
+            encrypt_metadata: state.encrypt_metadata(),
+            permissions: permissions_from_lopdf(state.permissions()),
+        },
+        None => PdfSecurityInfo {
+            encrypted: false,
+            version: 0,
+            revision: 0,
+            key_length: None,
+            encrypt_metadata: false,
+            permissions: PdfPermissions::all(),
+        },
+    })
 }
 
 /// AES-256 encryption settings for the generated PDF.
@@ -4574,6 +4669,53 @@ mod tests {
         )
         .unwrap();
         assert!(Document::load_mem_with_options(&output, lopdf::LoadOptions::with_password("owner")).is_ok());
+    }
+
+    #[test]
+    fn inspects_security_metadata_and_signs_encrypted_pdfs() {
+        let plain = inspect_pdf_security(&minimal_pdf(), None).unwrap();
+        assert!(!plain.encrypted);
+        assert_eq!(plain.permissions, PdfPermissions::all());
+        assert_eq!(plain.permission_names(), "all");
+        assert!(inspect_pdf_security(&minimal_pdf(), Some("ignored")).unwrap().permissions == PdfPermissions::all());
+
+        let permissions = PdfPermissions::none().with_print(true).with_copy(false);
+        let encryption = PdfEncryption::new("user", "owner").with_permissions(permissions);
+        let output = apply_pdf_metadata_with_toc(
+            minimal_pdf(),
+            &PdfMetadata::new().with_title("Secret"),
+            false,
+            false,
+            None,
+            &[],
+            &BTreeMap::new(),
+            Some(&encryption),
+        )
+        .unwrap();
+
+        let error = inspect_pdf_security(&output, None).unwrap_err();
+        assert!(error.to_string().contains("require a password"), "{error}");
+        let error = inspect_pdf_security(&output, Some("wrong")).unwrap_err();
+        assert!(error.to_string().contains("invalid"), "{error}");
+        let info = inspect_pdf_security(&output, Some("user")).unwrap();
+        assert!(info.encrypted);
+        assert_eq!(info.version, 5);
+        assert_eq!(info.revision, 6);
+        assert!(info.key_length.is_some());
+        assert!(info.encrypt_metadata);
+        assert!(info.permissions.print);
+        assert!(!info.permissions.copy);
+        assert_eq!(info.permission_names(), "print");
+        let json = serde_json::to_string(&info).unwrap();
+        assert!(json.contains("\"encrypted\":true"));
+        assert_eq!(inspect_pdf_security(&output, Some("owner")).unwrap().permissions, info.permissions);
+
+        let key = crate::generate_hmac_key(32).unwrap();
+        let signed = crate::sign_pdf(&output, &key, crate::SignatureAlg::HmacSha256, None, None).unwrap();
+        let verified = crate::verify_pdf(&signed, crate::KeyMaterial::Single(&key), crate::SignatureAlg::HmacSha256);
+        assert!(verified.valid, "{}", verified.reason);
+        let decrypted = Document::load_mem_with_options(&signed, lopdf::LoadOptions::with_password("user")).unwrap();
+        assert!(decrypted.catalog().is_ok());
     }
 
     #[test]

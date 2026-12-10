@@ -242,6 +242,79 @@ fn binary_lists_and_extracts_attachments() {
 
 #[cfg(feature = "pdf")]
 #[test]
+fn binary_inspects_and_signs_an_encrypted_pdf() {
+    let directory = tempfile::tempdir().unwrap();
+    let pdf = directory.path().join("encrypted.pdf");
+    pdf_with_attachment(&pdf, "data.csv", b"a,b\n1,2\n");
+    encrypt_pdf_file(&pdf, "user-pw", "owner-pw");
+
+    let output = Command::new(binary()).args(["inspect", pdf.to_str().unwrap()]).output().unwrap();
+    assert_eq!(output.status.code(), Some(2), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+
+    let output = Command::new(binary())
+        .env("ISIS_REPORT_TEST_INSPECT_PW", "user-pw")
+        .args([
+            "inspect",
+            pdf.to_str().unwrap(),
+            "--password-env",
+            "ISIS_REPORT_TEST_INSPECT_PW",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let info: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(info["encrypted"], true);
+    assert_eq!(info["version"], 5);
+    assert_eq!(info["revision"], 6);
+
+    let output = Command::new(binary())
+        .env("ISIS_REPORT_TEST_INSPECT_PW", "wrong")
+        .args(["inspect", pdf.to_str().unwrap(), "--password-env", "ISIS_REPORT_TEST_INSPECT_PW"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+
+    let text_output = Command::new(binary())
+        .env("ISIS_REPORT_TEST_INSPECT_PW", "owner-pw")
+        .args(["inspect", pdf.to_str().unwrap(), "--password-env", "ISIS_REPORT_TEST_INSPECT_PW"])
+        .output()
+        .unwrap();
+    assert!(text_output.status.success());
+    let text = String::from_utf8_lossy(&text_output.stdout);
+    assert!(text.contains("Encrypted: yes"), "{text}");
+    assert!(text.contains("Permissions:"), "{text}");
+
+    let key = directory.path().join("key.bin");
+    let output = Command::new(binary())
+        .args(["keygen", "--kind", "hmac", "--output", key.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let signed = directory.path().join("signed.pdf");
+    let output = Command::new(binary())
+        .args([
+            "sign",
+            pdf.to_str().unwrap(),
+            "--key-file",
+            key.to_str().unwrap(),
+            "-o",
+            signed.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let output = Command::new(binary())
+        .args(["verify", signed.to_str().unwrap(), "--key-file", key.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let verified: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(verified["valid"], true);
+}
+
+#[cfg(feature = "pdf")]
+#[test]
 fn binary_reads_encrypted_attachments_with_a_password() {
     let directory = tempfile::tempdir().unwrap();
     let pdf = directory.path().join("encrypted-attachment.pdf");

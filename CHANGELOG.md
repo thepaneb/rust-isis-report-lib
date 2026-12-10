@@ -15,6 +15,11 @@ All notable changes to this project are documented here. The format follows
   PDF/UA-2 can be combined with PDF/A-4; PDF/UA-1 remains the default and
   cannot.
 - `PdfProfile::is_pdf_ua()`.
+- `PdfSecurityInfo` and `inspect_pdf_security` report the encryption version,
+  revision, key length, metadata encryption and permission bits of an opened
+  PDF; the CLI exposes them through `isis-report inspect <pdf> --password-env`.
+- Signing and verifying an encrypted PDF is covered end to end (the seal lives
+  outside the encrypted body).
 
 ### Changed
 

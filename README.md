@@ -184,6 +184,24 @@ isis-report generate report.json -o report.pdf \
 `copy`, `annotate`, `fill-forms` and `assemble`; `--no-encrypt-metadata` leaves
 XMP readable.
 
+Existing encrypted PDFs can be inspected, decrypted and signed. The signature
+seal is appended outside the encrypted body, so signing does not require the
+password:
+
+```rust
+use isis_report_lib::inspect_pdf_security;
+
+let info = inspect_pdf_security(&pdf, Some("user-password"))?;
+println!("{:?} {:?}", info.permissions, info.key_length);
+# Ok::<(), isis_report_lib::Error>(())
+```
+
+```console
+isis-report inspect report.pdf --password-env PDF_PASSWORD --json
+isis-report sign report.pdf --key-file key.bin -o report.signed.pdf
+isis-report verify report.signed.pdf --key-file key.bin
+```
+
 The optional veraPDF checks run when `VERAPDF` points to the executable:
 
 ```console
