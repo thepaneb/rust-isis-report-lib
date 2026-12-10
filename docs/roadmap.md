@@ -1,27 +1,27 @@
 # Roadmap
 
-Updated after the `1.0.0` release.
+Updated after the `1.1.0` release.
 
 ## Current state
 
-- `isis-report-lib 1.0.0` is published on crates.io and docs.rs.
-- GitHub release `v1.0.0` includes the CycloneDX SBOM; the `Docker` workflow
+- `isis-report-lib 1.1.0` is published on crates.io and docs.rs.
+- GitHub release `v1.1.0` includes the CycloneDX SBOM; the `Docker` workflow
   publishes the GHCR image on the same tag.
-- `1.0.0` is the first stable release: the public API contract, support window
-  and deprecation policy are in effect. `0.11.0` was the last feature release
-  before it.
+- `1.1.0` is the first post-1.0 feature release: PDF/UA-2, PDF/A-1b,
+  encrypted-PDF inspection/signing, a refreshed gallery and new performance
+  budgets. The `1.0.0` contract and support policy remain in effect.
 - `0.2.1` is **yanked**: its docs.rs build failed because DuckDB downloads a
   prebuilt library at build time; `0.2.2`, `0.3.0`, `0.4.0`, `0.5.0`, `0.6.0`,
-  `0.6.1`, `0.6.2`, `0.8.0`, `0.9.0`, `0.10.0`, `0.11.0` and `1.0.0` supersede it. The
+  `0.6.1`, `0.6.2`, `0.8.0`, `0.9.0`, `0.10.0`, `0.11.0`, `1.0.0` and `1.1.0` supersede it. The
   `0.7.0` work shipped as part of `0.8.0` and was not published separately.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **406 Rust test entries**, including **11 doctests**; the Python suite has
+- **418 Rust test entries**, including **11 doctests**; the Python suite has
   **29 files / 452 tests** mapped in the [parity audit](parity.md).
-- Line coverage: **95.82%** with `--include-ignored` when the optional veraPDF
-  tests run (`pdf_backend` 95.15%, `cli` 95.50%) and **95.16%** without
-  `VERAPDF` (`pdf_backend` 92.56%); the CI gate is 90%.
+- Line coverage: **94.99%** with `--include-ignored` and the optional veraPDF
+  tests (`cli` 96.46%, `pyops` 96.89%, `layout` 95.52%, `pdf_backend` 90.79%);
+  the CI gate is 90%.
 - Rustdoc: `#![warn(missing_docs)]` with **zero missing docs** under default and
   all features; doctests cover the builder, service and input adapters.
 - CI: 13 jobs covering fmt, clippy, semver, fuzz compilation, Linux/Windows/macOS
@@ -33,13 +33,12 @@ Updated after the `1.0.0` release.
 
 ## Now
 
-- `1.1.0` (in progress) implements PDF/UA-2 behind `--pdf-ua-2` (PDF 2.0
-  namespace, structure-tree repairs, structure destinations), PDF/A-1b with
-  CIDSet streams, encrypted-PDF inspection (`isis-report inspect`) and
-  sign/verify on encrypted documents. veraPDF accepts `1b`, `ua2` and the
-  PDF/A-4e + UA-2 combination. PDF/UA-1 stays the default. The gallery covers
-  the new modes and the attachment, security and conformance paths have
-  performance budgets.
+- `1.1.0` shipped PDF/UA-2 behind `--pdf-ua-2` (PDF 2.0 namespace,
+  structure-tree repairs, structure destinations), PDF/A-1b with CIDSet
+  streams, encrypted-PDF inspection (`isis-report inspect`) and sign/verify on
+  encrypted documents. veraPDF accepts `1b`, `ua2` and the PDF/A-4e + UA-2
+  combination. PDF/UA-1 stays the default. The gallery covers the new modes and
+  the attachment, security and conformance paths have performance budgets.
 - `1.0.0` shipped the first stable release: no code changes since `0.11.0`, with the semver, support, MSRV, feature and deprecation policies now in effect.
 - `0.11.0` shipped encrypted-PDF reading (`*_with_password`, `decrypt_pdf`,
   CLI `--password-env`), PDF/A-4 base/4e, the PDF/UA-2 spike, a PT-BR
@@ -72,7 +71,9 @@ Updated after the `1.0.0` release.
 
 ## Next
 
-- Collect feedback on `1.0` and plan the next minor.
+- Collect feedback on `1.1` and harden PDF/UA-2 against a corpus of complex
+  customer documents before advertising it as production-ready.
+- Plan the next minor.
 - Inspect permissions of encrypted PDFs and sign/verify encrypted documents
   end to end.
 - Keep total coverage above 95% and the gate at 90%.
