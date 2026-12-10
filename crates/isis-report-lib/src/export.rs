@@ -1452,6 +1452,10 @@ mod xlsx_impl {
 
         #[test]
         fn native_cells_cover_bool_and_dates() {
+            assert_eq!(rgb("#abc"), Color::RGB(0xAABBCC));
+            assert_eq!(boolean_text(&Value::String("YES".into())), "Yes");
+            assert_eq!(boolean_text(&Value::String("no".into())), "No");
+            assert_eq!(numeric_value(&Value::Decimal(rust_decimal::Decimal::new(15, 1)), "str"), Some(1.5));
             let column = Column {
                 key: "v".to_string(),
                 label: "V".to_string(),
@@ -1597,6 +1601,50 @@ mod tests {
         assert!(text.contains("'=1+1"));
         assert!(text.contains("'@SUM(A1)"));
         assert!(!text.contains("'-5"));
+    }
+
+    #[test]
+    fn notes_from_fields_skip_invalid_marks() {
+        let notes = notes_from_field_dicts(&[
+            value(json!({"footnote": {"text": "no mark"}})),
+            value(json!({"footnote": {"mark": "", "text": "empty"}})),
+            value(json!({"footnote": {"mark": "*", "text": "one"}})),
+            value(json!({"footnote": {"mark": "*", "text": "dup"}})),
+            value(json!({"label": "no note"})),
+        ]);
+        assert_eq!(notes, vec![("*".to_string(), "one".to_string())]);
+    }
+
+    #[test]
+    fn summaries_and_footer_layout_edges() {
+        let dataset = value(json!({
+            "groups": [{
+                "fields": {"company": "ACME"},
+                "footer": {"total": 10, "blank": ""},
+                "details": {"items": {"rows": [], "footer": {"qty": 2}, "empty_text": "No items"}}
+            }],
+            "summary": {"grand": 20}
+        }));
+        let layout = value(json!({
+            "groups": {
+                "header": [{"name": "company", "label": "Company", "format_mask": "str", "alignment": "left"}],
+                "footer": [
+                    {"name": "total", "label": "Total", "format_mask": "float"},
+                    {"label": "No name"},
+                    {"name": "blank"}
+                ],
+                "details": {"items": [{"name": "qty", "label": "Qty", "format_mask": "int", "alignment": "right"}]}
+            },
+            "summary": [{"name": "grand", "label": "Grand"}, {"name": "missing"}]
+        }));
+        let (tables, summaries) = collect_tables(&dataset, &layout, None);
+        let items = tables.iter().find(|table| table.key == "items").unwrap();
+        assert_eq!(items.rows.len(), 1);
+        assert!(items.total_rows.contains(&0));
+        assert_eq!(items.note, "No items");
+        assert!(summaries.iter().any(|row| row.label == "ACME / Total"), "{summaries:?}");
+        assert!(summaries.iter().any(|row| row.label == "Grand"), "{summaries:?}");
+        assert_eq!(summaries.len(), 2, "{summaries:?}");
     }
 
     #[test]

@@ -531,6 +531,7 @@ mod tests {
 mod extra_tests {
     use super::*;
     use chrono::{DateTime, NaiveDate};
+    use indexmap::IndexMap;
     use rust_decimal::Decimal;
     use std::cmp::Ordering;
 
@@ -660,6 +661,40 @@ mod extra_tests {
         ));
         assert!(matches!(sort_key(&Value::UInt(1)), SortKey::Number(_)));
         assert!(matches!(sort_key(&Value::Decimal(Decimal::new(15, 1))), SortKey::Number(_)));
+
+        assert_eq!(py_float_str(0.0), "0.0");
+        assert_eq!(py_float_str(-0.0), "-0.0");
+        assert!(py_string_repr("a\rb").contains("\\r"));
+        assert_eq!(py_string_repr("a'b\"c"), "'a\\'b\"c'");
+        assert!(py_eq(&Value::Bool(true), &Value::Bool(true)));
+        assert!(py_eq(&Value::Decimal(Decimal::new(10, 1)), &Value::Decimal(Decimal::new(10, 1))));
+        assert!(numeric_eq(&Value::Bool(true), &Value::Bool(true)));
+        assert!(!numeric_eq(&Value::Bool(true), &Value::Bool(false)));
+        assert_eq!(py_cmp(&Value::UInt(1), &Value::UInt(2)), Some(Ordering::Less));
+        assert_eq!(
+            py_cmp(&Value::Decimal(Decimal::new(10, 1)), &Value::Decimal(Decimal::new(20, 1))),
+            Some(Ordering::Less)
+        );
+        assert_eq!(py_cmp(&Value::Array(vec![Value::Null]), &Value::Array(vec![Value::Int(1)])), None);
+        assert!(py_contains(&Value::String("abc".into()), &Value::String("b".into())).unwrap());
+        assert!(py_contains(&Value::Array(vec![Value::Int(1)]), &Value::Float(1.0)).unwrap());
+        assert!(py_membership(
+            &Value::String("a".into()),
+            &Value::Object(IndexMap::from([(String::from("a"), Value::Int(1))]))
+        )
+        .unwrap());
+        assert_eq!(distinct_key(&Value::UInt(3)), Some("n:3".into()));
+        assert_eq!(distinct_key(&Value::Float(1e300)), Some("n:f:1e300".into()));
+        assert_eq!(
+            distinct_key(&Value::Decimal(Decimal::new(i64::MAX, 0))),
+            Some(format!("n:{}", i64::MAX))
+        );
+        assert_eq!(
+            distinct_key(&Value::DateTime(DateTime::parse_from_rfc3339("2024-01-02T03:04:05+00:00").unwrap())),
+            Some("dt:2024-01-02T03:04:05+00:00".into())
+        );
+        assert!(matches!(sort_key(&Value::Float(1.5)), SortKey::Number(_)));
+        assert_eq!(SortKey::Text("a".into()).cmp(&SortKey::Number(1.0)), Ordering::Greater);
     }
 
     #[test]

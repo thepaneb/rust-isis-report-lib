@@ -827,6 +827,49 @@ mod tests {
         let (dataset, _) = prepare_sections(&[body], &meta).unwrap();
         assert!(dataset.get("sections").is_some());
 
+        for section in [
+            json!({"type": "text", "body": null}),
+            json!({"type": "kpi", "items": [{"label": "A", "footnote": "Note"}]}),
+            json!({"type": "image", "width": 120, "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="}),
+        ] {
+            let section = value(section).as_object().unwrap().clone();
+            prepare_sections(&[section], &meta).unwrap();
+        }
+
+        #[cfg(feature = "pdf")]
+        {
+            let page = Meta::new().with_meta("page", Value::from_json(json!({"orientation": "diagonal"})));
+            let error = ReportService::new().resolve_pdf_options(&page).unwrap_err();
+            assert!(error.to_string().contains("orientation"), "{error}");
+
+            let options = PdfOptions {
+                backend: PdfBackend::ExternalWeasyPrint,
+                display_header_footer: true,
+                ..PdfOptions::default()
+            };
+            let service = ReportService {
+                pdf_options: Some(options),
+                ..ReportService::default()
+            };
+            assert!(!service.resolve_pdf_options(&Meta::new()).unwrap().display_header_footer);
+        }
+
+        #[cfg(feature = "pdf")]
+        {
+            let prepared = PreparedReport {
+                dataset: value(json!({"sections": [
+                    {"type": "text"},
+                    {"type": "toc"},
+                    {"type": "toc", "items": [{"anchor": "", "title": "T"}, {"anchor": "a", "title": ""}, {"anchor": "b", "title": "B"}]}
+                ]})),
+                layout: Value::Null,
+                meta: Meta::new(),
+            };
+            let titles = ReportService::toc_titles(&prepared);
+            assert_eq!(titles.get("b").map(String::as_str), Some("B"));
+            assert_eq!(titles.len(), 1);
+        }
+
         let invalid = [
             json!({"type": "text", "paragraphs": [1]}),
             json!({"type": "kpi", "items": [{"value": 1}]}),

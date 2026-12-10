@@ -1047,6 +1047,21 @@ mod tests {
         let result = apply_running_balance(&rows, &field_defs).unwrap();
         let balances: Vec<Option<f64>> = result.iter().map(|row| row.get("balance").and_then(Value::as_f64)).collect();
         assert_eq!(balances, [Some(100.0), Some(70.0), Some(70.0), Some(70.0)]);
+
+        let field_defs = object(json!({"balance": {"label": "Balance", "running_balance": {"of": "amount", "start": 1000}}}));
+        let result = apply_running_balance(&rows, &field_defs).unwrap();
+        let balances: Vec<Option<f64>> = result.iter().map(|row| row.get("balance").and_then(Value::as_f64)).collect();
+        assert_eq!(balances, [Some(1100.0), Some(1070.0), Some(1070.0), Some(1070.0)]);
+
+        let field_defs = object(json!({"balance": {"running_balance": {"of": "amount", "start": "x"}}}));
+        assert!(apply_running_balance(&rows, &field_defs).is_err());
+        let field_defs = object(json!({"balance": {"running_balance": 5}}));
+        assert!(apply_running_balance(&rows, &field_defs).is_err());
+
+        let field = value(json!({"color_scale": {"min": "#000000", "max": "#ffffff"}, "color_domain": [0.0, 10.0]}));
+        assert!(field_scale_fill(&Value::Int(10), &field).is_some());
+        assert!(field_scale_fill(&Value::Int(0), &field).is_some());
+        assert!(field_scale_fill(&Value::Int(5), &Value::Null).is_none());
     }
 
     #[test]
