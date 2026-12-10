@@ -4926,6 +4926,8 @@ mod tests {
         assert_eq!(info.permission_names(), "print");
         let json = serde_json::to_string(&info).unwrap();
         assert!(json.contains("\"encrypted\":true"));
+        assert_eq!(permissions_text(PdfPermissions::none()), "none");
+        assert_eq!(permissions_text(PdfPermissions::all()), "all");
         assert_eq!(inspect_pdf_security(&output, Some("owner")).unwrap().permissions, info.permissions);
 
         let key = crate::generate_hmac_key(32).unwrap();
