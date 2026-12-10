@@ -290,6 +290,9 @@ impl PdfMetadata {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum PdfAConformance {
+    /// PDF/A-1b (ISO 19005-1, PDF 1.4 basic conformance).
+    #[serde(rename = "1b")]
+    A1b,
     /// PDF/A-2b (ISO 19005-2, basic conformance).
     #[serde(rename = "2b")]
     A2b,
@@ -311,6 +314,7 @@ impl PdfAConformance {
     /// PDF/A part number (`2`, `3` or `4`).
     pub fn part(self) -> u8 {
         match self {
+            Self::A1b => 1,
             Self::A2b => 2,
             Self::A3b => 3,
             Self::A4 | Self::A4e | Self::A4f => 4,
@@ -321,7 +325,7 @@ impl PdfAConformance {
     /// PDF/A-4 base conformance, which has no conformance level.
     pub fn conformance(self) -> &'static str {
         match self {
-            Self::A2b | Self::A3b => "B",
+            Self::A1b | Self::A2b | Self::A3b => "B",
             Self::A4 => "",
             Self::A4e => "E",
             Self::A4f => "F",
@@ -1876,6 +1880,11 @@ pub(crate) async fn render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
             "PDF/UA-2 requires PDF 2.0; combine it with PDF/A-4 or no PDF/A profile".to_string(),
         ));
     }
+    if !pdf_ua2 && pdf_ua && pdf_a == Some(PdfAConformance::A1b) {
+        return Err(PdfError::Message(
+            "PDF/A-1b uses PDF 1.4 and cannot be combined with PDF/UA-1".to_string(),
+        ));
+    }
     if ua && encryption.is_some() {
         return Err(PdfError::Message("PDF/UA output cannot be encrypted in this release".to_string()));
     }
@@ -1945,14 +1954,12 @@ fn validate_attachments(attachments: &[PdfAttachment], pdf_a: Option<PdfAConform
     if attachments.is_empty() {
         return Ok(());
     }
-    if pdf_a == Some(PdfAConformance::A2b) {
+    if matches!(
+        pdf_a,
+        Some(PdfAConformance::A1b) | Some(PdfAConformance::A2b) | Some(PdfAConformance::A4)
+    ) {
         return Err(PdfError::Message(
-            "PDF/A-2b does not allow embedded files; use PDF/A-3b, PDF/A-4e, PDF/A-4f or no PDF/A profile".to_string(),
-        ));
-    }
-    if pdf_a == Some(PdfAConformance::A4) {
-        return Err(PdfError::Message(
-            "PDF/A-4 base conformance does not allow embedded files; use PDF/A-4e, PDF/A-4f or no PDF/A profile".to_string(),
+            "this PDF/A conformance does not allow embedded files; use PDF/A-3b, PDF/A-4e, PDF/A-4f or no PDF/A profile".to_string(),
         ));
     }
     let mut names = std::collections::HashSet::new();
@@ -2815,6 +2822,167 @@ fn collect_outline_items(document: &Document, node: ObjectId, items: &mut Vec<Ob
     }
 }
 
+fn add_cid_sets(document: &mut Document) -> Result<(), PdfError> {
+    let mut used: HashMap<ObjectId, HashSet<u16>> = HashMap::new();
+    let pages: Vec<ObjectId> = document.get_pages().into_values().collect();
+    for page in pages {
+        let fonts: HashMap<Vec<u8>, ObjectId> = document
+            .get_dictionary(page)
+            .ok()
+            .and_then(|page| page.get(b"Resources").ok())
+            .and_then(|resources| document.dereference(resources).ok())
+            .and_then(|(_, resources)| resources.as_dict().ok())
+            .and_then(|resources| resources.get(b"Font").ok())
+            .and_then(|fonts| document.dereference(fonts).ok())
+            .and_then(|(_, fonts)| fonts.as_dict().ok())
+            .map(|fonts| {
+                fonts
+                    .iter()
+                    .filter_map(|(name, font)| Some((name.clone(), font.as_reference().ok()?)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if fonts.is_empty() {
+            continue;
+        }
+        let data = document.get_page_content(page);
+        if data.is_empty() {
+            continue;
+        }
+        let Ok(content) = Content::decode(&data) else {
+            continue;
+        };
+        let mut current: Option<ObjectId> = None;
+        for operation in content.operations {
+            match operation.operator.as_str() {
+                "Tf" => {
+                    current = operation
+                        .operands
+                        .first()
+                        .and_then(|object| object.as_name().ok())
+                        .and_then(|name| fonts.get(name).copied());
+                }
+                "Tj" | "TJ" => {
+                    let Some(font) = current else {
+                        continue;
+                    };
+                    let bucket = used.entry(font).or_default();
+                    let mut collect = |object: &Object| {
+                        if let Object::String(bytes, _) = object {
+                            for pair in bytes.chunks(2) {
+                                if pair.len() == 2 {
+                                    bucket.insert(u16::from_be_bytes([pair[0], pair[1]]));
+                                }
+                            }
+                        }
+                    };
+                    match operation.operands.first() {
+                        Some(Object::Array(items)) => items.iter().for_each(&mut collect),
+                        Some(object) => collect(object),
+                        None => {}
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let font_ids: Vec<ObjectId> = document
+        .objects
+        .iter()
+        .filter(|(_, object)| {
+            object.as_dict().is_ok_and(|dictionary| {
+                dictionary.get(b"Type").and_then(Object::as_name).ok() == Some(b"Font")
+                    && dictionary.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Type0")
+            })
+        })
+        .map(|(id, _)| *id)
+        .collect();
+
+    let mut pending: Vec<(ObjectId, HashSet<u16>)> = Vec::new();
+    for font_id in font_ids {
+        let Ok(font) = document.get_dictionary(font_id) else {
+            continue;
+        };
+        let Some(descendant) = font
+            .get(b"DescendantFonts")
+            .ok()
+            .and_then(|object| object.as_array().ok())
+            .and_then(|fonts| fonts.first())
+            .and_then(|font| document.dereference(font).ok())
+            .and_then(|(_, font)| font.as_dict().ok())
+        else {
+            continue;
+        };
+        let Some(descriptor) = descendant.get(b"FontDescriptor").ok().and_then(|object| object.as_reference().ok()) else {
+            continue;
+        };
+        let mut cids = used.get(&font_id).cloned().unwrap_or_default();
+        if let Ok(widths) = descendant.get(b"W") {
+            cids.extend(width_cids(widths));
+        }
+        pending.push((descriptor, cids));
+    }
+
+    for (descriptor, cids) in pending {
+        let bits = cid_set_bytes(&cids);
+        let stream = document.add_object(Stream::new(dictionary! {}, bits));
+        if let Ok(dictionary) = document.get_dictionary_mut(descriptor) {
+            dictionary.set("CIDSet", Object::Reference(stream));
+        }
+    }
+    Ok(())
+}
+
+fn width_cids(widths: &Object) -> HashSet<u16> {
+    let mut cids = HashSet::new();
+    let Ok(items) = widths.as_array() else {
+        return cids;
+    };
+    let mut index = 0;
+    while index < items.len() {
+        let Ok(first) = items[index].as_i64() else {
+            break;
+        };
+        index += 1;
+        let Some(next) = items.get(index) else {
+            break;
+        };
+        match next {
+            Object::Array(entries) => {
+                for offset in 0..entries.len() {
+                    if let Ok(cid) = u16::try_from(first + offset as i64) {
+                        cids.insert(cid);
+                    }
+                }
+                index += 1;
+            }
+            other => {
+                let Ok(last) = other.as_i64() else {
+                    break;
+                };
+                for cid in first.max(0)..=last.min(i64::from(u16::MAX)) {
+                    cids.insert(cid as u16);
+                }
+                index += 2;
+            }
+        }
+    }
+    cids
+}
+
+fn cid_set_bytes(cids: &HashSet<u16>) -> Vec<u8> {
+    let Some(maximum) = cids.iter().max() else {
+        return vec![0];
+    };
+    let mut bytes = vec![0u8; usize::from(*maximum) / 8 + 1];
+    for cid in cids {
+        let cid = usize::from(*cid);
+        bytes[cid / 8] |= 1 << (7 - cid % 8);
+    }
+    bytes
+}
+
 /// Structural repairs required by PDF/UA-2 on top of Chromium's tagging.
 fn prepare_pdf_ua2(document: &mut Document) -> Result<(), PdfError> {
     document.version = "2.0".to_string();
@@ -2900,7 +3068,11 @@ fn apply_pdf_metadata_with_toc_ua2(
         document.version = "2.0".to_string();
     }
     if let Some(pdf_a) = pdf_a {
-        document.version = if pdf_a.part() == 4 { "2.0".to_string() } else { "1.7".to_string() };
+        document.version = match pdf_a.part() {
+            4 => "2.0".to_string(),
+            1 => "1.4".to_string(),
+            _ => "1.7".to_string(),
+        };
     }
     if ua {
         mark_untagged_content_as_artifacts(&mut document)?;
@@ -2998,6 +3170,9 @@ fn apply_pdf_metadata_with_toc_ua2(
     if pdf_ua2 {
         prepare_pdf_ua2(&mut document)?;
     }
+    if pdf_a == Some(PdfAConformance::A1b) {
+        add_cid_sets(&mut document)?;
+    }
 
     if let Some(info_id) = info_id {
         document.trailer.set("Info", Object::Reference(info_id));
@@ -3006,6 +3181,10 @@ fn apply_pdf_metadata_with_toc_ua2(
     }
     if pdf_a.is_some() {
         document.trailer.set("ID", pdf_file_id(metadata, &now));
+    }
+    if pdf_a == Some(PdfAConformance::A1b) {
+        // PDF/A-1 is PDF 1.4: no cross-reference streams or object streams.
+        document.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceTable;
     }
     if let Some(encryption) = encryption {
         validate_encryption(encryption, pdf_a)?;
@@ -3816,6 +3995,7 @@ mod tests {
         assert!(profile.pdf_ua);
         assert!(profile.pdf_a.is_none());
         assert!(profile.metadata.is_none());
+        assert_eq!(serde_json::to_string(&PdfAConformance::A1b).unwrap(), "\"1b\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A2b).unwrap(), "\"2b\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A3b).unwrap(), "\"3b\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A4).unwrap(), "\"4\"");
@@ -3825,6 +4005,8 @@ mod tests {
         assert_eq!(profile.pdf_a, Some(PdfAConformance::A3b));
         let profile: PdfProfile = serde_json::from_str(r#"{"pdf_a":"4f"}"#).unwrap();
         assert_eq!(profile.pdf_a, Some(PdfAConformance::A4f));
+        assert_eq!(PdfAConformance::A1b.part(), 1);
+        assert_eq!(PdfAConformance::A1b.conformance(), "B");
         assert_eq!(PdfAConformance::A3b.conformance(), "B");
         assert_eq!(PdfAConformance::A4.part(), 4);
         assert_eq!(PdfAConformance::A4.conformance(), "");
@@ -4135,7 +4317,7 @@ mod tests {
         )
         .await
         .unwrap_err();
-        assert!(error.to_string().contains("PDF/A-2b"), "{error}");
+        assert!(error.to_string().contains("does not allow embedded files"), "{error}");
     }
 
     #[test]
@@ -4301,6 +4483,7 @@ mod tests {
 
     #[test]
     fn attachment_validation_rejects_bad_names() {
+        assert!(validate_attachments(&[], Some(PdfAConformance::A1b)).is_ok());
         assert!(validate_attachments(&[], Some(PdfAConformance::A2b)).is_ok());
         assert!(validate_attachments(&[], Some(PdfAConformance::A4)).is_ok());
         assert!(validate_attachments(&[], Some(PdfAConformance::A4f)).is_err());
@@ -4321,13 +4504,48 @@ mod tests {
     }
 
     #[test]
+    fn cid_sets_cover_width_and_used_cids() {
+        let widths = Object::Array(vec![
+            Object::Integer(3),
+            Object::Array(vec![Object::Integer(500), Object::Integer(600)]),
+            Object::Integer(10),
+            Object::Integer(12),
+            Object::Integer(500),
+        ]);
+        let cids = width_cids(&widths);
+        assert!(cids.contains(&3) && cids.contains(&4) && cids.contains(&10) && cids.contains(&12));
+        let bytes = cid_set_bytes(&cids);
+        assert_eq!(bytes[0] & 0b0001_1000, 0b0001_1000);
+        assert_eq!(cid_set_bytes(&HashSet::new()), vec![0]);
+        assert_eq!(width_cids(&Object::Null), HashSet::new());
+    }
+
+    #[tokio::test]
+    async fn pdf_ua1_rejects_pdfa1b() {
+        let error = render_html_to_pdf_with_metadata_and_pdf_a(
+            "<html></html>",
+            &PdfOptions::default(),
+            &PdfMetadata::new().with_title("T"),
+            true,
+            Some(PdfAConformance::A1b),
+        )
+        .await
+        .unwrap_err();
+        assert!(error.to_string().contains("PDF/A-1b"), "{error}");
+    }
+
+    #[test]
     fn pdfa_profile_writes_output_intent_and_xmp() {
         let metadata = PdfMetadata::new().with_title("Archive").with_language("en-US");
-        for (level, part) in [(PdfAConformance::A2b, "2"), (PdfAConformance::A3b, "3")] {
+        for (level, part, version) in [
+            (PdfAConformance::A1b, "1", "1.4"),
+            (PdfAConformance::A2b, "2", "1.7"),
+            (PdfAConformance::A3b, "3", "1.7"),
+        ] {
             assert_eq!(level.part().to_string(), part);
             let output = apply_pdf_metadata(minimal_pdf(), &metadata, false, false, Some(level), &[]).unwrap();
             let document = Document::load_mem(&output).unwrap();
-            assert_eq!(document.version, "1.7");
+            assert_eq!(document.version, version);
             let catalog = document.catalog().unwrap();
             assert!(!catalog.has(b"MarkInfo"));
             let intents = catalog.get(b"OutputIntents").unwrap().as_array().unwrap();
@@ -4947,6 +5165,7 @@ mod tests {
 <tbody><tr><td>Pen</td><td>10</td></tr></tbody></table>
 </body></html>"#;
         for (level, flavour) in [
+            (PdfAConformance::A1b, "1b"),
             (PdfAConformance::A2b, "2b"),
             (PdfAConformance::A3b, "3b"),
             (PdfAConformance::A4, "4"),

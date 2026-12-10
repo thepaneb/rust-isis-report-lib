@@ -15,6 +15,9 @@ All notable changes to this project are documented here. The format follows
   PDF/UA-2 can be combined with PDF/A-4; PDF/UA-1 remains the default and
   cannot.
 - `PdfProfile::is_pdf_ua()`.
+- PDF/A-1b through `PdfAConformance::A1b` and CLI `--pdf-a 1b`: PDF 1.4 header,
+  `pdfaid:part=1`, classic cross-reference table and CIDSet streams for subset
+  fonts. veraPDF `1b` accepts both the simple report and the board pack.
 - `PdfSecurityInfo` and `inspect_pdf_security` report the encryption version,
   revision, key length, metadata encryption and permission bits of an opened
   PDF; the CLI exposes them through `isis-report inspect <pdf> --password-env`.

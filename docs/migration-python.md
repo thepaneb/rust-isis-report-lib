@@ -183,7 +183,8 @@ VERAPDF=/path/to/verapdf cargo test -p isis-report-lib --features pdf \
 
 ### PDF/A
 
-PDF/A-2b, PDF/A-3b, PDF/A-4, PDF/A-4e and PDF/A-4f use the same profile:
+PDF/A-1b, PDF/A-2b, PDF/A-3b, PDF/A-4, PDF/A-4e and PDF/A-4f use the same
+profile:
 
 ```rust
 use isis_report_lib::{PdfAConformance, PdfProfile};
@@ -195,7 +196,8 @@ let pdf = report.export_pdf_with_profile(&render, &options, &profile)?;
 ```
 
 The output carries an sRGB output intent from the bundled `sRGB2014.icc` and
-`pdfaid` XMP metadata. PDF/A-2b/3b use PDF 1.7; PDF/A-4, 4e and 4f use PDF 2.0
+`pdfaid` XMP metadata. PDF/A-1b uses PDF 1.4 and adds CIDSet streams for
+subset fonts; PDF/A-2b/3b use PDF 1.7; PDF/A-4, 4e and 4f use PDF 2.0
 and write `pdfaid:rev=2020`. PDF/A-4f requires at least one embedded file.
 PDF/A-3b, PDF/A-4e and PDF/A-4f support embedded files through
 `PdfAttachment`; PDF/A-2b and PDF/A-4 base reject them. PDF/A-2b/3b can be
@@ -387,7 +389,7 @@ cat report.json | isis-report render - --input-format json -o -
 an explicit `--input-format`; PDF/XLSX require a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
-`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-ua-2`, `--pdf-a <2b|3b|4|4e|4f>`,
+`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-ua-2`, `--pdf-a <1b|2b|3b|4|4e|4f>`,
 `--user-password-env`, `--owner-password-env`, `--permissions <list>`,
 `--no-encrypt-metadata`,
 `--author`, `--subject`, `--keywords`, `--attach <path>` (repeatable). The
