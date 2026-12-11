@@ -88,6 +88,20 @@ profiles.
 Keep PDF/UA-1 as the default until the corpus of complex customer documents is
 validated.
 
+## Corpus validation
+
+After the first implementation, five documents were validated against veraPDF
+`ua2`: the board pack, an RTL variant (`he-IL`), a 300-row multi-page ledger, a
+media report (logo, image section and watermark) and a footnoted report with
+cell rules. Two gaps surfaced and were fixed:
+
+- list-item content was wrapped in `Span`; PDF/UA-2 requires `LBody` under `LI`;
+- a container `Figure` from the watermark/nested image had no `/Alt`.
+
+All five now pass. The check is committed as the ignored
+`verapdf_accepts_pdf_ua2_complex_corpus` test, runnable through
+`verapdf_docker`.
+
 ## Acceptance criteria for a future implementation
 
 - [ ] A simple report and a board-pack report pass veraPDF `ua2`.

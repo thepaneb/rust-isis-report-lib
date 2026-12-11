@@ -2401,6 +2401,7 @@ fn repair_content_items(document: &mut Document, id: ObjectId, visited: &mut Has
                     row
                 }
                 Some(b"TR") => new_structure_element(document, b"TD", id, item),
+                Some(b"LI") => new_structure_element(document, b"LBody", id, item),
                 _ => new_structure_element(document, b"Span", id, item),
             };
             repaired.push(Object::Reference(wrapper));
@@ -2983,6 +2984,40 @@ fn cid_set_bytes(cids: &HashSet<u16>) -> Vec<u8> {
     bytes
 }
 
+fn ensure_figure_alt(document: &mut Document, id: ObjectId, visited: &mut HashSet<ObjectId>, depth: usize) {
+    if depth > MAX_STRUCTURE_DEPTH || !visited.insert(id) {
+        return;
+    }
+    let children: Vec<ObjectId> = structure_k(document, id)
+        .iter()
+        .filter_map(|item| item.as_reference().ok())
+        .collect();
+    for child in &children {
+        ensure_figure_alt(document, *child, visited, depth + 1);
+    }
+    if structure_kind(document, id).as_deref() != Some(b"Figure") {
+        return;
+    }
+    let has_alt = document
+        .get_dictionary(id)
+        .ok()
+        .is_some_and(|dictionary| dictionary.get(b"Alt").is_ok() || dictionary.get(b"ActualText").is_ok());
+    if has_alt {
+        return;
+    }
+    let inherited = children.iter().find_map(|child| {
+        document
+            .get_dictionary(*child)
+            .ok()
+            .and_then(|dictionary| dictionary.get(b"Alt").ok())
+            .and_then(|object| object.as_str().ok())
+            .map(|text| String::from_utf8_lossy(text).into_owned())
+    });
+    if let Ok(dictionary) = document.get_dictionary_mut(id) {
+        dictionary.set("Alt", Object::string_literal(inherited.unwrap_or_else(|| "Figure".to_string())));
+    }
+}
+
 /// Structural repairs required by PDF/UA-2 on top of Chromium's tagging.
 fn prepare_pdf_ua2(document: &mut Document) -> Result<(), PdfError> {
     document.version = "2.0".to_string();
@@ -3013,6 +3048,7 @@ fn prepare_pdf_ua2(document: &mut Document) -> Result<(), PdfError> {
     repair_content_items(document, document_element, &mut HashSet::new(), 0)?;
     pad_table_rows(document, document_element, &mut HashSet::new(), 0)?;
     fix_parent_entries(document, document_element, &mut HashSet::new(), 0);
+    ensure_figure_alt(document, document_element, &mut HashSet::new(), 0);
     apply_structure_destinations(document)?;
     Ok(())
 }
@@ -4649,10 +4685,20 @@ mod tests {
             "S" => "NonStruct",
             "K" => vec![Object::Reference(paragraph_id)],
         });
+        let list_item = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "LI",
+            "K" => 2,
+        });
+        let figure = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Figure",
+            "K" => 3,
+        });
         let document_id = document.add_object(dictionary! {
             "Type" => "StructElem",
             "S" => "Document",
-            "K" => vec![Object::Reference(wrapper_id), Object::Integer(1)],
+            "K" => vec![Object::Reference(wrapper_id), Object::Integer(1), Object::Reference(list_item), Object::Reference(figure)],
         });
         let struct_root_id = document.add_object(dictionary! {
             "Type" => "StructTreeRoot",
@@ -4673,9 +4719,14 @@ mod tests {
         let document_element = document.get_dictionary(document_id).unwrap();
         assert!(document_element.has(b"NS"));
         let children = structure_k(&document, document_id);
-        assert_eq!(children.len(), 2, "{children:?}");
+        assert_eq!(children.len(), 4, "{children:?}");
         let wrapper = children[1].as_reference().unwrap();
         assert_eq!(structure_kind(&document, wrapper).as_deref(), Some(b"P".as_slice()));
+        let list_item_children = structure_k(&document, list_item);
+        let body = list_item_children[0].as_reference().unwrap();
+        assert_eq!(structure_kind(&document, body).as_deref(), Some(b"LBody".as_slice()));
+        let figure = document.get_dictionary(figure).unwrap();
+        assert_eq!(figure.get(b"Alt").unwrap().as_str().unwrap(), b"Figure");
         let mut remaining = Vec::new();
         collect_structure_kinds(&document, document_id, &mut remaining, 0);
         assert!(!remaining.contains(&b"NonStruct".to_vec()), "{remaining:?}");
@@ -5144,6 +5195,90 @@ mod tests {
                 let stderr = String::from_utf8_lossy(&output.stderr);
                 assert!(output.status.success(), "veraPDF rejected {flavour} output:\n{stdout}\n{stderr}");
             }
+        }
+    }
+
+    fn ua2_complex_payloads() -> Vec<(&'static str, serde_json::Value)> {
+        let board: serde_json::Value = serde_json::from_str(include_str!("../../../demo/board_pack.json")).unwrap();
+        let mut rtl = board.clone();
+        rtl["meta"]["direction"] = serde_json::json!("rtl");
+        rtl["meta"]["locale"] = serde_json::json!("he-IL");
+
+        let rows: Vec<serde_json::Value> = (0..300)
+            .map(|index| {
+                let status = ["paid", "open", "review"][index % 3];
+                serde_json::json!({
+                    "order": index,
+                    "customer": format!("Customer {}", index % 37),
+                    "amount": ((index * 37) % 1000) as f64 + 0.5,
+                    "status": status,
+                })
+            })
+            .collect();
+        let long = serde_json::json!({
+            "meta": {"title": "Long Ledger", "locale": "en-US", "currency": "USD"},
+            "layout": {
+                "order": {"label": "Order", "format_mask": "int", "alignment": "right"},
+                "customer": {"label": "Customer", "format_mask": "str"},
+                "amount": {"label": "Amount", "format_mask": "currency", "alignment": "right", "aggregate": "sum"},
+                "status": {"label": "Status", "format_mask": "str"}
+            },
+            "data": rows
+        });
+
+        let png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+        let media = serde_json::json!({
+            "meta": {"title": "Media Pack", "locale": "en-US", "logo": png, "watermark": "DRAFT"},
+            "sections": [
+                {"type": "toc", "title": "Contents"},
+                {"type": "image", "title": "Logo", "src": png, "alt": "ACME logo", "caption": "Logo", "width": 120},
+                {"type": "table", "title": "Figures", "layout": {
+                    "name": {"label": "Name", "format_mask": "str"},
+                    "value": {"label": "Value", "format_mask": "float", "alignment": "right"}
+                }, "data": [{"name": "A", "value": 1.5}, {"name": "B", "value": 2.5}]}
+            ]
+        });
+        let notes = serde_json::json!({
+            "meta": {"title": "Notes", "locale": "en-US"},
+            "layout": {
+                "item": {"label": "Item", "format_mask": "str", "footnote": "Shared note"},
+                "value": {"label": "Value", "format_mask": "float", "alignment": "right",
+                          "cell_rules": [{"lt": 0, "color": "#C00000", "bold": true}]}
+            },
+            "data": [{"item": "A", "value": -1.0}, {"item": "B", "value": 2.0}]
+        });
+
+        vec![("board", board), ("rtl", rtl), ("long", long), ("media", media), ("notes", notes)]
+    }
+
+    #[test]
+    #[ignore = "requires Chromium and VERAPDF pointing to the veraPDF executable"]
+    fn verapdf_accepts_pdf_ua2_complex_corpus() {
+        let Some(binary) = std::env::var_os("VERAPDF") else {
+            eprintln!("VERAPDF is not set; install veraPDF and set VERAPDF to its executable to run this test.");
+            return;
+        };
+        let _cleanup = PoolCleanup;
+        for (name, payload) in ua2_complex_payloads() {
+            let report = crate::Report::from_value(crate::Value::from_json(payload)).unwrap();
+            let profile = PdfProfile::new().with_pdf_ua2(true);
+            let pdf = report
+                .export_pdf_with_profile(&Default::default(), &Default::default(), &profile)
+                .unwrap();
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join(format!("{name}.pdf"));
+            std::fs::write(&path, &pdf).unwrap();
+            let output = std::process::Command::new(&binary)
+                .args(["--flavour", "ua2", "--format", "text"])
+                .arg(&path)
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                output.status.success(),
+                "veraPDF rejected the {name} corpus document:\n{stdout}\n{stderr}"
+            );
         }
     }
 

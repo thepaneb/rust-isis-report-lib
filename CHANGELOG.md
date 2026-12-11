@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- PDF/UA-2 structure repairs wrap list-item content in `LBody` and give every
+  `Figure` an `/Alt` when Chromium omits it, so watermarks and nested figures
+  no longer fail veraPDF `ua2`.
+
+### Added
+
+- `verapdf_accepts_pdf_ua2_complex_corpus`, an ignored test that validates the
+  board pack, an RTL report, a 300-row ledger, a media/watermark report and a
+  footnoted report against veraPDF `ua2`.
+
 ## [1.1.0] - 2026-12-10
 
 ### Added
