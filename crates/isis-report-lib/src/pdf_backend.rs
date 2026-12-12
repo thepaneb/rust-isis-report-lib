@@ -825,8 +825,16 @@ impl PdfFontAudit {
 
 /// Inspect the fonts in a PDF and report which ones embed their font files.
 pub fn audit_pdf_fonts(pdf: &[u8]) -> Result<PdfFontAudit, PdfError> {
-    let document =
-        Document::load_mem(pdf).map_err(|error| PdfError::Message(format!("Cannot parse the PDF for the font audit: {error}")))?;
+    audit_pdf_fonts_with_password(pdf, None)
+}
+
+/// Audit font embedding in a PDF that may be encrypted.
+///
+/// Pass the user or owner password for encrypted input; `None` behaves like
+/// [`audit_pdf_fonts`] and fails closed on encrypted PDFs.
+pub fn audit_pdf_fonts_with_password(pdf: &[u8], password: Option<&str>) -> Result<PdfFontAudit, PdfError> {
+    let document = load_pdf_with_password(pdf, password)
+        .map_err(|error| PdfError::Message(format!("Cannot parse the PDF for the font audit: {error}")))?;
     let mut descendant_ids = std::collections::HashSet::new();
     for object in document.objects.values() {
         let Object::Dictionary(font) = object else {
@@ -2486,6 +2494,27 @@ fn fix_parent_entries(document: &mut Document, id: ObjectId, visited: &mut HashS
     }
 }
 
+/// Load a PDF, optionally decrypting it with a user or owner password.
+///
+/// Without a password, encrypted input is left encrypted and rejected by the
+/// callers that need decrypted objects.
+pub(crate) fn load_pdf_with_password(pdf: &[u8], password: Option<&str>) -> Result<Document, PdfError> {
+    let document = match password {
+        Some(password) => Document::load_mem_with_options(pdf, lopdf::LoadOptions::with_password(password)),
+        None => Document::load_mem(pdf),
+    };
+    let document = document.map_err(|error| match error {
+        lopdf::Error::InvalidPassword => PdfError::Message("invalid PDF password".to_string()),
+        other => PdfError::Message(format!("cannot parse the PDF: {other}")),
+    })?;
+    if document.is_encrypted() {
+        return Err(PdfError::Message(
+            "encrypted PDFs require a password; use the *_with_password functions or decrypt the file first".to_string(),
+        ));
+    }
+    Ok(document)
+}
+
 /// Structure element references and text positions for destination rewriting.
 struct DestinationMap {
     page_first: HashMap<ObjectId, ObjectId>,
@@ -4004,6 +4033,16 @@ mod tests {
         assert!(!audit.all_embedded());
 
         assert!(audit_pdf_fonts(b"not a pdf").is_err());
+
+        let mut document = Document::load_mem(&pdf_with_fonts()).unwrap();
+        apply_encryption(&mut document, &PdfEncryption::new("user", "owner")).unwrap();
+        let mut encrypted = Vec::new();
+        document.save_to(&mut encrypted).unwrap();
+        assert!(audit_pdf_fonts(&encrypted).is_err());
+        assert!(audit_pdf_fonts_with_password(&encrypted, Some("wrong")).is_err());
+        let encrypted_audit = audit_pdf_fonts_with_password(&encrypted, Some("user")).unwrap();
+        assert_eq!(encrypted_audit.fonts.len(), 5);
+        assert_eq!(encrypted_audit.missing_embeddings().count(), 1);
     }
 
     fn xmp_stream(document: &Document) -> String {

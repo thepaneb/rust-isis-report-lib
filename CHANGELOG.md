@@ -21,9 +21,14 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Large-payload HTML and text performance budgets.
+- `audit_pdf_fonts_with_password`, so font auditing works on encrypted PDFs.
 - `verapdf_accepts_pdf_ua2_complex_corpus`, an ignored test that validates the
   board pack, an RTL report, a 300-row ledger, a media/watermark report and a
   footnoted report against veraPDF `ua2`.
+
+### Changed
+
+- `decrypt_pdf` returns unencrypted input unchanged instead of re-saving it.
 
 ## [1.1.0] - 2026-12-10
 

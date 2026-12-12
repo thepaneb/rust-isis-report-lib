@@ -124,6 +124,9 @@ pub fn extract_pdf_attachment_with_password(pdf: &[u8], name: &str, password: Op
 /// [`list_pdf_attachments`] and [`extract_pdf_attachment`].
 pub fn decrypt_pdf(pdf: &[u8], password: &str) -> Result<Vec<u8>, PdfError> {
     let mut document = load_pdf(pdf, Some(password))?;
+    if !document.was_encrypted() {
+        return Ok(pdf.to_vec());
+    }
     let mut output = Vec::new();
     document
         .save_to(&mut output)
@@ -132,20 +135,7 @@ pub fn decrypt_pdf(pdf: &[u8], password: &str) -> Result<Vec<u8>, PdfError> {
 }
 
 fn load_pdf(pdf: &[u8], password: Option<&str>) -> Result<Document, PdfError> {
-    let document = match password {
-        Some(password) => Document::load_mem_with_options(pdf, lopdf::LoadOptions::with_password(password)),
-        None => Document::load_mem(pdf),
-    };
-    let document = document.map_err(|error| match error {
-        lopdf::Error::InvalidPassword => PdfError::Message("invalid PDF password".to_string()),
-        other => PdfError::Message(format!("cannot parse the PDF: {other}")),
-    })?;
-    if document.is_encrypted() {
-        return Err(PdfError::Message(
-            "encrypted PDFs require a password; use the *_with_password functions or decrypt the file first".to_string(),
-        ));
-    }
-    Ok(document)
+    crate::pdf_backend::load_pdf_with_password(pdf, password)
 }
 
 fn collect_entries(document: &Document) -> Result<Vec<FileEntry>, PdfError> {
@@ -421,6 +411,23 @@ mod tests {
         });
         let pdf = save_encrypted(document, names, "user-pw", "owner-pw");
 
+        let mut document = base_document();
+        let file = embedded_file(&mut document, "open.txt", b"open", false);
+        let names = Object::Dictionary(dictionary! {
+            "EmbeddedFiles" => Object::Dictionary(dictionary! {
+                "Names" => vec![
+                    Object::string_literal("open.txt"),
+                    Object::Reference(file),
+                ],
+            }),
+        });
+        let open_pdf = save_encrypted(document, names, "", "owner-pw");
+        assert_eq!(
+            extract_pdf_attachment_with_password(&open_pdf, "open.txt", Some("")).unwrap(),
+            b"open"
+        );
+        assert!(decrypt_pdf(&open_pdf, "").is_ok());
+
         let error = list_pdf_attachments(&pdf).unwrap_err();
         assert!(error.to_string().contains("password"), "{error}");
         let listed = list_pdf_attachments_with_password(&pdf, Some("user-pw")).unwrap();
@@ -435,6 +442,7 @@ mod tests {
 
         let plain = decrypt_pdf(&pdf, "user-pw").unwrap();
         assert!(!plain.windows(8).any(|window| window == b"/Encrypt"));
+        assert_eq!(decrypt_pdf(&plain, "anything").unwrap(), plain);
         assert_eq!(list_pdf_attachments(&plain).unwrap().len(), 1);
         assert_eq!(extract_pdf_attachment(&plain, "secret.txt").unwrap(), b"classified");
         assert!(decrypt_pdf(&pdf, "wrong").is_err());
