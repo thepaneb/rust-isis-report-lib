@@ -13,7 +13,7 @@ use std::hint::black_box;
 use std::time::Duration;
 
 use criterion::{criterion_group, criterion_main, Criterion};
-use isis_report_lib::{generate_pdf, Value};
+use isis_report_lib::{generate_many, generate_pdf, Value};
 use serde_json::json;
 
 fn make_payload() -> Value {
@@ -43,6 +43,10 @@ fn bench_pdf(c: &mut Criterion) {
     group.sample_size(10).measurement_time(Duration::from_secs(20));
     group.bench_function("generate_pdf", |b| {
         b.iter(|| black_box(generate_pdf(black_box(&payload), None).expect("pdf")));
+    });
+    let batch = vec![payload.clone(); 4];
+    group.bench_function("generate_many_4", |b| {
+        b.iter(|| black_box(generate_many(black_box(&batch), 2, None).expect("many")));
     });
     group.finish();
 }

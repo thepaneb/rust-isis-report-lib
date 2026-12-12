@@ -31,15 +31,16 @@ deliberately generous because CI runners are shared.
 | `render_html` (300 rows) | 0.009 s | 0.5 s |
 | `generate_csv` | 0.007 s | 0.5 s |
 | `generate_xlsx` | 0.006 s | 0.75 s |
-| `large_csv` (100k rows) | 1.80 s | 10 s |
-| `large_html` (100k rows) | 3.63 s | 10 s |
-| `large_text` (100k rows) | 1.83 s | 5 s |
-| `large_xlsx` (100k rows) | 1.68 s | 30 s |
+| `large_csv` (100k rows) | 1.66 s | 10 s |
+| `large_html` (100k rows) | 3.39 s | 10 s |
+| `large_text` (100k rows) | 1.69 s | 5 s |
+| `large_xlsx` (100k rows) | 1.69 s | 30 s |
 | `generate_pdf` | 0.26 s | 12 s |
-| `attach_list` | 0.0003 s | 0.5 s |
+| `generate_many` (4 PDFs, concurrency 2) | 0.69 s | 20 s |
+| `attach_list` | 0.0002 s | 0.5 s |
 | `attach_extract` | 0.0002 s | 0.5 s |
-| `generate_pdf_ua2` | 0.27 s | 12 s |
-| `generate_pdf_a1b` | 0.18 s | 12 s |
+| `generate_pdf_ua2` | 0.30 s | 12 s |
+| `generate_pdf_a1b` | 0.20 s | 12 s |
 
 These are medians on one Windows machine with a warm Chromium pool; compare
 medians across runs, not single samples.
@@ -59,7 +60,9 @@ medians across runs, not single samples.
 - **Depth guards.** Payload, layout, TOON and structure-tree traversal are
   depth-limited, so nested input fails closed instead of overflowing the stack.
 - **PDF concurrency.** Chromium runs in a process-wide worker pool; PDF work
-  does not block the caller's runtime, and `generate_many` reuses workers.
+  does not block the caller's runtime, and `generate_many` reuses workers. Four
+  PDFs at concurrency 2 take 0.69 s, less than four sequential renders at
+  0.26 s each, because the pool keeps the browsers warm and overlaps the work.
 
 ## Known limits
 

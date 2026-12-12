@@ -20,7 +20,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- Large-payload HTML and text performance budgets.
+- Large-payload HTML and text performance budgets, and a concurrent
+  `generate_many` budget and benchmark for the PDF pool.
 - `audit_pdf_fonts_with_password`, so font auditing works on encrypted PDFs.
 - `verapdf_accepts_pdf_ua2_complex_corpus`, an ignored test that validates the
   board pack, an RTL report, a 300-row ledger, a media/watermark report and a

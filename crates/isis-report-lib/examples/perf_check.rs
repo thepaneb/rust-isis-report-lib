@@ -196,6 +196,15 @@ fn main() {
             },
         );
         let ua2 = isis_report_lib::PdfProfile::new().with_pdf_ua2(true);
+        let batch = vec![payload.clone(); 4];
+        ok &= measure(
+            "generate_many_4",
+            config["budgets"]["generate_many_4"].as_f64().unwrap_or(20.0),
+            1,
+            || {
+                black_box(isis_report_lib::generate_many(&batch, 2, None).expect("generate_many"));
+            },
+        );
         ok &= measure(
             "generate_pdf_ua2",
             config["budgets"]["generate_pdf_ua2"].as_f64().unwrap_or(12.0),
