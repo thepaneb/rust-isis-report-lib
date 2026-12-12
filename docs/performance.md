@@ -1,0 +1,70 @@
+# Performance and scale
+
+The project keeps a smoke-level performance gate in CI and a set of criterion
+benchmarks for measurements. The gate catches pathological regressions, not
+small drifts.
+
+## Running things
+
+```console
+# CI gate: fixed workload and JSON budgets
+cargo run --release -p isis-report-lib --features cli --example perf_check
+
+# Same, without the Chromium PDF work
+cargo run --release -p isis-report-lib --features xlsx --example perf_check -- --no-pdf
+
+# Measurements
+cargo bench -p isis-report-lib --features xlsx --bench pipeline
+cargo bench -p isis-report-lib --features xlsx --bench large
+cargo bench -p isis-report-lib --features pdf  --bench pdf
+cargo bench -p isis-report-lib --features pdf  --bench attachments
+cargo bench -p isis-report-lib --features pdf  --bench security
+```
+
+Budgets live in `crates/isis-report-lib/benches/budgets.json`. They are
+deliberately generous because CI runners are shared.
+
+## Latest local numbers (1.1.0)
+
+| Measurement | Time | Budget |
+| --- | ---: | ---: |
+| `render_html` (300 rows) | 0.009 s | 0.5 s |
+| `generate_csv` | 0.007 s | 0.5 s |
+| `generate_xlsx` | 0.006 s | 0.75 s |
+| `large_csv` (100k rows) | 1.80 s | 10 s |
+| `large_html` (100k rows) | 3.63 s | 10 s |
+| `large_text` (100k rows) | 1.83 s | 5 s |
+| `large_xlsx` (100k rows) | 1.68 s | 30 s |
+| `generate_pdf` | 0.26 s | 12 s |
+| `attach_list` | 0.0003 s | 0.5 s |
+| `attach_extract` | 0.0002 s | 0.5 s |
+| `generate_pdf_ua2` | 0.27 s | 12 s |
+| `generate_pdf_a1b` | 0.18 s | 12 s |
+
+These are medians on one Windows machine with a warm Chromium pool; compare
+medians across runs, not single samples.
+
+## Where the scale comes from
+
+- **Incremental I/O.** `from_*_reader` and `write_*` APIs stream instead of
+  materializing everything: CSV, JSONL, TOON and text readers, and CSV, text
+  and XLSX writers.
+- **Early limits.** `ReadOptions` and `Limits` abort oversized input while
+  reading, and payload quotas are enforced before shaping. The byte check
+  serializes into a counting writer, so a large payload is not cloned into JSON
+  and then into a full byte buffer just to be measured.
+- **Bounded extraction.** PDF attachment extraction is capped at 64 MiB per
+  file and 1024 files per document; listing attachments never decompresses
+  embedded data.
+- **Depth guards.** Payload, layout, TOON and structure-tree traversal are
+  depth-limited, so nested input fails closed instead of overflowing the stack.
+- **PDF concurrency.** Chromium runs in a process-wide worker pool; PDF work
+  does not block the caller's runtime, and `generate_many` reuses workers.
+
+## Known limits
+
+- `generate_csv`/`generate_xlsx` return the whole output in memory; use the
+  writer variants for large exports.
+- Attachment extraction still holds the decompressed file in memory (bounded),
+  because the underlying PDF library decodes a stream as one buffer.
+- PDF rendering memory is dominated by Chromium, not by this crate.

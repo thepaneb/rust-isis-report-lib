@@ -12,8 +12,15 @@ All notable changes to this project are documented here. The format follows
   `Figure` an `/Alt` when Chromium omits it, so watermarks and nested figures
   no longer fail veraPDF `ua2`.
 
+### Changed
+
+- Quota byte checks serialize the payload into a counting writer instead of
+  cloning it into a JSON value and allocating the full byte buffer, which
+  lowers peak memory on large inputs.
+
 ### Added
 
+- Large-payload HTML and text performance budgets.
 - `verapdf_accepts_pdf_ua2_complex_corpus`, an ignored test that validates the
   board pack, an RTL report, a 300-row ledger, a media/watermark report and a
   footnoted report against veraPDF `ua2`.

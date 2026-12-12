@@ -627,18 +627,37 @@ fn count_payload_records(payload: &Value) -> usize {
     object.get("data").map(count_data_records).unwrap_or_default()
 }
 
+/// Counts serialized bytes without keeping the JSON buffer in memory.
+#[derive(Default)]
+struct ByteCounter(usize);
+
+impl std::io::Write for ByteCounter {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        self.0 += buffer.len();
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// Enforce the effective quotas before any expensive shaping.
 pub fn check_quotas(payload: &Value, limits: Limits) -> Result<()> {
     if limits.is_empty() {
         return Ok(());
     }
     if let Some(max_bytes) = limits.max_bytes {
-        let bytes = serde_json::to_vec(&payload.to_json())
+        // Serialize straight into a counter: a large payload would otherwise be
+        // cloned into a JSON value and then into a full byte buffer just to be
+        // measured.
+        let mut counter = ByteCounter::default();
+        serde_json::to_writer(&mut counter, payload)
             .map_err(|error| Error::payload(format!("Payload is nested too deeply to measure its size: {error}")))?;
-        if bytes.len() > max_bytes {
+        if counter.0 > max_bytes {
             return Err(Error::option(format!(
                 "Payload is {} bytes, exceeding the max_bytes limit ({max_bytes})",
-                bytes.len()
+                counter.0
             )));
         }
     }
@@ -717,6 +736,16 @@ mod tests {
         assert!(!limits.is_empty());
         assert_eq!(Limits::defaults().max_rows, Some(DEFAULT_MAX_ROWS));
         assert_eq!(Limits::defaults().max_bytes, Some(DEFAULT_MAX_BYTES));
+    }
+
+    #[test]
+    fn quota_byte_measurement_uses_the_serialized_size() {
+        let payload = value(json!({"meta": {"title": "T"}, "data": [{"a": 1}]}));
+        let size = serde_json::to_vec(&payload).unwrap().len();
+        assert!(check_quotas(&payload, Limits::none().with_max_bytes(size)).is_ok());
+        let error = check_quotas(&payload, Limits::none().with_max_bytes(size - 1)).unwrap_err();
+        assert!(error.to_string().contains(&size.to_string()), "{error}");
+        assert!(check_quotas(&payload, Limits::none()).is_ok());
     }
 
     #[test]

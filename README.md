@@ -370,6 +370,7 @@ crates/isis-report-lib/tests/fixtures/golden  # generated golden fixtures
 
 - [Quickstart (PT-BR)](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/quickstart-pt-br.md)
 - [Gallery](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/gallery.md)
+- [Performance and scale](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/performance.md)
 - [Demo board pack](https://github.com/thepaneb/rust-isis-report-lib/blob/main/demo/README.md)
 - [Python-to-Rust migration guide](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/migration-python.md)
 - [Support policy](https://github.com/thepaneb/rust-isis-report-lib/blob/main/SUPPORT.md)

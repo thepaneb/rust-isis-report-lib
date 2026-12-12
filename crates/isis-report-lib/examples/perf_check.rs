@@ -13,7 +13,7 @@ use std::time::Instant;
 
 #[cfg(feature = "pdf")]
 use isis_report_lib::generate_pdf;
-use isis_report_lib::{generate_csv, generate_xlsx, render_html, Value};
+use isis_report_lib::{generate_csv, generate_xlsx, render_html, render_text, Value};
 use serde_json::json;
 
 fn make_payload(orders: usize, items_per_order: usize) -> Value {
@@ -130,6 +130,22 @@ fn main() {
             large_repeats,
             || {
                 black_box(generate_csv(&large, ',', false, None).expect("large_generate_csv"));
+            },
+        );
+        ok &= measure(
+            "large_html",
+            config["budgets"]["large_html"].as_f64().unwrap_or(10.0),
+            large_repeats,
+            || {
+                black_box(render_html(&large, None, "tabular.jinja", false, None).expect("large_html"));
+            },
+        );
+        ok &= measure(
+            "large_text",
+            config["budgets"]["large_text"].as_f64().unwrap_or(5.0),
+            large_repeats,
+            || {
+                black_box(render_text(&large, true, None).expect("large_text"));
             },
         );
         ok &= measure(
