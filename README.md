@@ -389,6 +389,7 @@ crates/isis-report-lib/tests/fixtures/golden  # generated golden fixtures
 - [Release checklist](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/release.md)
 - [Changelog](https://github.com/thepaneb/rust-isis-report-lib/blob/main/CHANGELOG.md)
 - [Security policy](https://github.com/thepaneb/rust-isis-report-lib/blob/main/SECURITY.md)
+- [Contributing](https://github.com/thepaneb/rust-isis-report-lib/blob/main/CONTRIBUTING.md)
 
 ## Testing
 
