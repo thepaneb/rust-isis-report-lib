@@ -4428,6 +4428,10 @@ mod tests {
     fn weasyprint_backend_runs_the_external_command() {
         use std::os::unix::fs::PermissionsExt;
 
+        // The test changes the process PATH, so it only runs on request.
+        if std::env::var_os("ISIS_REPORT_WEASYPRINT_TEST").is_none() {
+            return;
+        }
         let directory = tempfile::tempdir().unwrap();
         let script = directory.path().join("weasyprint");
         std::fs::write(&script, "#!/bin/sh\nout=\"$4\"\nprintf '%%PDF-1.4\\n%%%%EOF\\n' > \"$out\"\n").unwrap();
