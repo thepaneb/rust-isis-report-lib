@@ -380,6 +380,7 @@ crates/isis-report-lib/tests/fixtures/golden  # generated golden fixtures
 - [Feature-gated input adapters](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/feature-gated-inputs.md)
 - [Roadmap](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/roadmap.md)
 - [PDF/UA-2 spike](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/spike-pdf-ua-2.md)
+- [PDF conformance matrix](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/pdf-conformance.md)
 - [0.2.0 API plan](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/roadmap-0.2.md)
 - [Python parity audit](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/parity.md)
 - [Architecture Decision Records](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/adr/README.md)
