@@ -183,7 +183,7 @@ VERAPDF=/path/to/verapdf cargo test -p isis-report-lib --features pdf \
 
 ### PDF/A
 
-PDF/A-1b, 2a, 2b, 3a, 3b, 4, 4e and 4f use the same
+PDF/A-1b, 2a, 2b, 2u, 3a, 3b, 3u, 4, 4e and 4f use the same
 profile:
 
 ```rust
@@ -197,10 +197,10 @@ let pdf = report.export_pdf_with_profile(&render, &options, &profile)?;
 
 The output carries an sRGB output intent from the bundled `sRGB2014.icc` and
 `pdfaid` XMP metadata. PDF/A-1b uses PDF 1.4 and adds CIDSet streams for
-subset fonts; PDF/A-2a/2b/3a/3b use PDF 1.7; PDF/A-4, 4e and 4f use PDF 2.0
+subset fonts; PDF/A-2a/2b/2u/3a/3b/3u use PDF 1.7; PDF/A-4, 4e and 4f use PDF 2.0
 and write `pdfaid:rev=2020`. PDF/A-4f requires at least one embedded file.
 PDF/A-3a, PDF/A-3b, PDF/A-4e and PDF/A-4f support embedded files through
-`PdfAttachment`; PDF/A-1b, PDF/A-2a, PDF/A-2b and PDF/A-4 base reject them. PDF/A-2a/2b/3a/3b can be
+`PdfAttachment`; PDF/A-1b, PDF/A-2a, PDF/A-2b, PDF/A-2u and PDF/A-4 base reject them. PDF/A-2a/2b/2u/3a/3b/3u can be
 combined with PDF/UA-1; PDF/A-4 can be combined with PDF/UA-2 because both are
 PDF 2.0. PDF/A-4 omits the legacy Info dictionary.
 Run `verapdf_accepts_pdfa_output` with `VERAPDF` set to validate the flavours.
@@ -389,7 +389,7 @@ cat report.json | isis-report render - --input-format json -o -
 an explicit `--input-format`; PDF/XLSX require a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
-`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-ua-2`, `--pdf-a <1b|2a|2b|3a|3b|4|4e|4f>`,
+`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-ua-2`, `--pdf-a <1b|2a|2b|2u|3a|3b|3u|4|4e|4f>`,
 `--user-password-env`, `--owner-password-env`, `--permissions <list>`,
 `--no-encrypt-metadata`,
 `--author`, `--subject`, `--keywords`, `--attach <path>` (repeatable). The

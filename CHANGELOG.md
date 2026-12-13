@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- PDF/A-2u and PDF/A-3u through `PdfAConformance::A2u`/`A3u` and CLI
+  `--pdf-a 2u|3u`. Level U keeps the PDF/A metadata and output intent; Chromium's
+  embedded fonts already carry ToUnicode mappings, so veraPDF `2u`/`3u` accept
+  the output. PDF/A-3u allows embedded files; PDF/A-2u rejects them.
 - PDF/A-2a and PDF/A-3a through `PdfAConformance::A2a`/`A3a` and CLI
   `--pdf-a 2a|3a`. Level A output is tagged, structure-aware and Unicode-mapped
   like PDF/UA, keeps the PDF/A metadata and output intent, and passes veraPDF

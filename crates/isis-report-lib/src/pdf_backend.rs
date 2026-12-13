@@ -299,12 +299,18 @@ pub enum PdfAConformance {
     /// PDF/A-2b (ISO 19005-2, basic conformance).
     #[serde(rename = "2b")]
     A2b,
+    /// PDF/A-2u (ISO 19005-2, Unicode conformance).
+    #[serde(rename = "2u")]
+    A2u,
     /// PDF/A-3a (ISO 19005-3, accessible conformance; embedded files allowed).
     #[serde(rename = "3a")]
     A3a,
     /// PDF/A-3b (ISO 19005-3, basic conformance; embedded files allowed).
     #[serde(rename = "3b")]
     A3b,
+    /// PDF/A-3u (ISO 19005-3, Unicode conformance; embedded files allowed).
+    #[serde(rename = "3u")]
+    A3u,
     /// PDF/A-4 (ISO 19005-4, PDF 2.0; base conformance).
     #[serde(rename = "4")]
     A4,
@@ -321,8 +327,8 @@ impl PdfAConformance {
     pub fn part(self) -> u8 {
         match self {
             Self::A1b => 1,
-            Self::A2a | Self::A2b => 2,
-            Self::A3a | Self::A3b => 3,
+            Self::A2a | Self::A2b | Self::A2u => 2,
+            Self::A3a | Self::A3b | Self::A3u => 3,
             Self::A4 | Self::A4e | Self::A4f => 4,
         }
     }
@@ -333,6 +339,7 @@ impl PdfAConformance {
         match self {
             Self::A1b | Self::A2b | Self::A3b => "B",
             Self::A2a | Self::A3a => "A",
+            Self::A2u | Self::A3u => "U",
             Self::A4 => "",
             Self::A4e => "E",
             Self::A4f => "F",
@@ -1982,7 +1989,11 @@ fn validate_attachments(attachments: &[PdfAttachment], pdf_a: Option<PdfAConform
     }
     if matches!(
         pdf_a,
-        Some(PdfAConformance::A1b) | Some(PdfAConformance::A2a) | Some(PdfAConformance::A2b) | Some(PdfAConformance::A4)
+        Some(PdfAConformance::A1b)
+            | Some(PdfAConformance::A2a)
+            | Some(PdfAConformance::A2b)
+            | Some(PdfAConformance::A2u)
+            | Some(PdfAConformance::A4)
     ) {
         return Err(PdfError::Message(
             "this PDF/A conformance does not allow embedded files; use PDF/A-3b, PDF/A-4e, PDF/A-4f or no PDF/A profile".to_string(),
@@ -4092,7 +4103,9 @@ mod tests {
         assert_eq!(serde_json::to_string(&PdfAConformance::A1b).unwrap(), "\"1b\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A2a).unwrap(), "\"2a\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A2b).unwrap(), "\"2b\"");
+        assert_eq!(serde_json::to_string(&PdfAConformance::A2u).unwrap(), "\"2u\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A3a).unwrap(), "\"3a\"");
+        assert_eq!(serde_json::to_string(&PdfAConformance::A3u).unwrap(), "\"3u\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A3b).unwrap(), "\"3b\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A4).unwrap(), "\"4\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A4e).unwrap(), "\"4e\"");
@@ -4106,6 +4119,8 @@ mod tests {
         assert!(PdfAConformance::A2a.is_level_a());
         assert!(PdfAConformance::A3a.is_level_a());
         assert!(!PdfAConformance::A2b.is_level_a());
+        assert!(!PdfAConformance::A2u.is_level_a());
+        assert_eq!(PdfAConformance::A2u.conformance(), "U");
         assert_eq!(PdfAConformance::A3b.conformance(), "B");
         assert_eq!(PdfAConformance::A4.part(), 4);
         assert_eq!(PdfAConformance::A4.conformance(), "");
@@ -4591,7 +4606,9 @@ mod tests {
         assert!(validate_attachments(std::slice::from_ref(&attachment), Some(PdfAConformance::A4f)).is_ok());
         assert!(validate_attachments(std::slice::from_ref(&attachment), Some(PdfAConformance::A4e)).is_ok());
         assert!(validate_attachments(std::slice::from_ref(&attachment), Some(PdfAConformance::A3a)).is_ok());
+        assert!(validate_attachments(std::slice::from_ref(&attachment), Some(PdfAConformance::A3u)).is_ok());
         assert!(validate_attachments(std::slice::from_ref(&attachment), Some(PdfAConformance::A2a)).is_err());
+        assert!(validate_attachments(std::slice::from_ref(&attachment), Some(PdfAConformance::A2u)).is_err());
         assert!(validate_attachments(&[attachment], Some(PdfAConformance::A4)).is_err());
         assert!(validate_attachments(&[], None).is_ok());
         let empty = PdfAttachment::new(" ", "text/plain", Vec::new());
@@ -4643,8 +4660,10 @@ mod tests {
             (PdfAConformance::A1b, "1", "1.4", "B"),
             (PdfAConformance::A2a, "2", "1.7", "A"),
             (PdfAConformance::A2b, "2", "1.7", "B"),
+            (PdfAConformance::A2u, "2", "1.7", "U"),
             (PdfAConformance::A3a, "3", "1.7", "A"),
             (PdfAConformance::A3b, "3", "1.7", "B"),
+            (PdfAConformance::A3u, "3", "1.7", "U"),
         ] {
             assert_eq!(level.part().to_string(), part);
             let output = apply_pdf_metadata(minimal_pdf(), &metadata, false, false, Some(level), &[]).unwrap();
@@ -5372,7 +5391,9 @@ mod tests {
         for (level, flavour) in [
             (PdfAConformance::A1b, "1b"),
             (PdfAConformance::A2b, "2b"),
+            (PdfAConformance::A2u, "2u"),
             (PdfAConformance::A3b, "3b"),
+            (PdfAConformance::A3u, "3u"),
             (PdfAConformance::A4, "4"),
             (PdfAConformance::A4e, "4e"),
             (PdfAConformance::A4f, "4f"),
