@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.3.0] - 2026-12-13
 
 ### Added
 - An mdBook documentation site built from `docs/` and deployed to GitHub
@@ -441,7 +441,8 @@ Initial Rust port of the Python `isis-report-lib`.
 - Documentation: README, ADRs, Python-to-Rust migration guide and release
   checklist.
 
-[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/thepaneb/rust-isis-report-lib/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/thepaneb/rust-isis-report-lib/compare/v0.11.0...v1.0.0

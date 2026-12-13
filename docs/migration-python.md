@@ -8,7 +8,7 @@ the common entry points and calls out the differences.
 
 ```toml
 [dependencies]
-isis-report-lib = { version = "1.2.0", features = ["cli"] }
+isis-report-lib = { version = "1.3.0", features = ["cli"] }
 ```
 
 | Feature | Enables |
