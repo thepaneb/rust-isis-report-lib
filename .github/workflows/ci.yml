@@ -57,10 +57,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: actionlint
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest -color
-      - uses: hadolint/hadolint-action@v3
-        with:
-          dockerfile: Dockerfile
-          failure-threshold: warning
+      - name: hadolint
+        run: docker run --rm -i hadolint/hadolint < Dockerfile
 
   semver:
     name: Semver checks

@@ -290,30 +290,18 @@ impl PdfMetadata {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum PdfAConformance {
-    /// PDF/A-1a (ISO 19005-1, PDF 1.4 accessible conformance).
-    #[serde(rename = "1a")]
-    A1a,
+    // The pre-1.3 variants keep their original order: adding a variant in the
+    // middle changes the discriminants of the later ones, which semver-checks
+    // treats as a breaking change. New variants are always appended.
     /// PDF/A-1b (ISO 19005-1, PDF 1.4 basic conformance).
     #[serde(rename = "1b")]
     A1b,
-    /// PDF/A-2a (ISO 19005-2, accessible conformance).
-    #[serde(rename = "2a")]
-    A2a,
     /// PDF/A-2b (ISO 19005-2, basic conformance).
     #[serde(rename = "2b")]
     A2b,
-    /// PDF/A-2u (ISO 19005-2, Unicode conformance).
-    #[serde(rename = "2u")]
-    A2u,
-    /// PDF/A-3a (ISO 19005-3, accessible conformance; embedded files allowed).
-    #[serde(rename = "3a")]
-    A3a,
     /// PDF/A-3b (ISO 19005-3, basic conformance; embedded files allowed).
     #[serde(rename = "3b")]
     A3b,
-    /// PDF/A-3u (ISO 19005-3, Unicode conformance; embedded files allowed).
-    #[serde(rename = "3u")]
-    A3u,
     /// PDF/A-4 (ISO 19005-4, PDF 2.0; base conformance).
     #[serde(rename = "4")]
     A4,
@@ -323,6 +311,21 @@ pub enum PdfAConformance {
     /// PDF/A-4f (ISO 19005-4, PDF 2.0; embedded files allowed).
     #[serde(rename = "4f")]
     A4f,
+    /// PDF/A-1a (ISO 19005-1, PDF 1.4 accessible conformance).
+    #[serde(rename = "1a")]
+    A1a,
+    /// PDF/A-2a (ISO 19005-2, accessible conformance).
+    #[serde(rename = "2a")]
+    A2a,
+    /// PDF/A-2u (ISO 19005-2, Unicode conformance).
+    #[serde(rename = "2u")]
+    A2u,
+    /// PDF/A-3a (ISO 19005-3, accessible conformance; embedded files allowed).
+    #[serde(rename = "3a")]
+    A3a,
+    /// PDF/A-3u (ISO 19005-3, Unicode conformance; embedded files allowed).
+    #[serde(rename = "3u")]
+    A3u,
 }
 
 impl PdfAConformance {
