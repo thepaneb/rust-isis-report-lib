@@ -293,9 +293,15 @@ pub enum PdfAConformance {
     /// PDF/A-1b (ISO 19005-1, PDF 1.4 basic conformance).
     #[serde(rename = "1b")]
     A1b,
+    /// PDF/A-2a (ISO 19005-2, accessible conformance).
+    #[serde(rename = "2a")]
+    A2a,
     /// PDF/A-2b (ISO 19005-2, basic conformance).
     #[serde(rename = "2b")]
     A2b,
+    /// PDF/A-3a (ISO 19005-3, accessible conformance; embedded files allowed).
+    #[serde(rename = "3a")]
+    A3a,
     /// PDF/A-3b (ISO 19005-3, basic conformance; embedded files allowed).
     #[serde(rename = "3b")]
     A3b,
@@ -315,8 +321,8 @@ impl PdfAConformance {
     pub fn part(self) -> u8 {
         match self {
             Self::A1b => 1,
-            Self::A2b => 2,
-            Self::A3b => 3,
+            Self::A2a | Self::A2b => 2,
+            Self::A3a | Self::A3b => 3,
             Self::A4 | Self::A4e | Self::A4f => 4,
         }
     }
@@ -326,10 +332,19 @@ impl PdfAConformance {
     pub fn conformance(self) -> &'static str {
         match self {
             Self::A1b | Self::A2b | Self::A3b => "B",
+            Self::A2a | Self::A3a => "A",
             Self::A4 => "",
             Self::A4e => "E",
             Self::A4f => "F",
         }
+    }
+
+    /// True for the level A (accessible) conformance of PDF/A-2a and 3a.
+    ///
+    /// Level A requires tagged PDF, logical structure and Unicode text
+    /// mapping, so the output is rendered and post-processed like PDF/UA.
+    pub fn is_level_a(self) -> bool {
+        matches!(self, Self::A2a | Self::A3a)
     }
 }
 
@@ -1900,8 +1915,9 @@ pub(crate) async fn render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
         validate_encryption(encryption, pdf_a)?;
     }
     validate_attachments(attachments, pdf_a)?;
-    let tagged = options.tagged || options.outline || ua;
-    let effective = effective_pdf_options(options, ua);
+    let level_a = pdf_a.is_some_and(PdfAConformance::is_level_a);
+    let tagged = options.tagged || options.outline || ua || level_a;
+    let effective = effective_pdf_options(options, ua, level_a);
     let pdf = render_html_to_pdf(html, &effective).await?;
     apply_pdf_metadata_with_toc_ua2(pdf, metadata, pdf_ua, pdf_ua2, tagged, pdf_a, attachments, toc_titles, encryption)
 }
@@ -1910,10 +1926,12 @@ pub(crate) async fn render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
 ///
 /// PDF/UA always needs a tagged PDF. Chromium's generated header/footer is
 /// not part of the tagged structure, so it is disabled for PDF/UA.
-fn effective_pdf_options(options: &PdfOptions, pdf_ua: bool) -> PdfOptions {
+fn effective_pdf_options(options: &PdfOptions, pdf_ua: bool, level_a: bool) -> PdfOptions {
     let mut effective = options.clone();
-    if pdf_ua {
+    if pdf_ua || level_a {
         effective.tagged = true;
+    }
+    if pdf_ua {
         effective.display_header_footer = false;
     }
     effective
@@ -1964,7 +1982,7 @@ fn validate_attachments(attachments: &[PdfAttachment], pdf_a: Option<PdfAConform
     }
     if matches!(
         pdf_a,
-        Some(PdfAConformance::A1b) | Some(PdfAConformance::A2b) | Some(PdfAConformance::A4)
+        Some(PdfAConformance::A1b) | Some(PdfAConformance::A2a) | Some(PdfAConformance::A2b) | Some(PdfAConformance::A4)
     ) {
         return Err(PdfError::Message(
             "this PDF/A conformance does not allow embedded files; use PDF/A-3b, PDF/A-4e, PDF/A-4f or no PDF/A profile".to_string(),
@@ -3122,10 +3140,11 @@ fn apply_pdf_metadata_with_toc_ua2(
     encryption: Option<&PdfEncryption>,
 ) -> Result<Vec<u8>, PdfError> {
     let ua = pdf_ua || pdf_ua2;
+    let accessible = ua || pdf_a.is_some_and(PdfAConformance::is_level_a);
     if ua && encryption.is_some() {
         return Err(PdfError::Message("PDF/UA output cannot be encrypted in this release".to_string()));
     }
-    if metadata.is_empty() && !ua && !tagged && pdf_a.is_none() && attachments.is_empty() && encryption.is_none() {
+    if metadata.is_empty() && !accessible && !tagged && pdf_a.is_none() && attachments.is_empty() && encryption.is_none() {
         return Ok(pdf);
     }
     let mut document = Document::load_mem(&pdf).map_err(|error| PdfError::Message(format!("Cannot parse the generated PDF: {error}")))?;
@@ -3139,7 +3158,7 @@ fn apply_pdf_metadata_with_toc_ua2(
             _ => "1.7".to_string(),
         };
     }
-    if ua {
+    if accessible {
         mark_untagged_content_as_artifacts(&mut document)?;
         apply_link_contents(&mut document, toc_titles);
     }
@@ -4071,7 +4090,9 @@ mod tests {
         assert!(profile.pdf_a.is_none());
         assert!(profile.metadata.is_none());
         assert_eq!(serde_json::to_string(&PdfAConformance::A1b).unwrap(), "\"1b\"");
+        assert_eq!(serde_json::to_string(&PdfAConformance::A2a).unwrap(), "\"2a\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A2b).unwrap(), "\"2b\"");
+        assert_eq!(serde_json::to_string(&PdfAConformance::A3a).unwrap(), "\"3a\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A3b).unwrap(), "\"3b\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A4).unwrap(), "\"4\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A4e).unwrap(), "\"4e\"");
@@ -4082,6 +4103,9 @@ mod tests {
         assert_eq!(profile.pdf_a, Some(PdfAConformance::A4f));
         assert_eq!(PdfAConformance::A1b.part(), 1);
         assert_eq!(PdfAConformance::A1b.conformance(), "B");
+        assert!(PdfAConformance::A2a.is_level_a());
+        assert!(PdfAConformance::A3a.is_level_a());
+        assert!(!PdfAConformance::A2b.is_level_a());
         assert_eq!(PdfAConformance::A3b.conformance(), "B");
         assert_eq!(PdfAConformance::A4.part(), 4);
         assert_eq!(PdfAConformance::A4.conformance(), "");
@@ -4400,10 +4424,10 @@ mod tests {
         let options = PdfOptions::default();
         assert!(options.display_header_footer);
         assert!(!options.tagged);
-        let effective = effective_pdf_options(&options, true);
+        let effective = effective_pdf_options(&options, true, false);
         assert!(effective.tagged);
         assert!(!effective.display_header_footer);
-        let plain = effective_pdf_options(&options, false);
+        let plain = effective_pdf_options(&options, false, false);
         assert!(plain.display_header_footer);
         assert!(!plain.tagged);
     }
@@ -4559,12 +4583,15 @@ mod tests {
     #[test]
     fn attachment_validation_rejects_bad_names() {
         assert!(validate_attachments(&[], Some(PdfAConformance::A1b)).is_ok());
+        assert!(validate_attachments(&[], Some(PdfAConformance::A2a)).is_ok());
         assert!(validate_attachments(&[], Some(PdfAConformance::A2b)).is_ok());
         assert!(validate_attachments(&[], Some(PdfAConformance::A4)).is_ok());
         assert!(validate_attachments(&[], Some(PdfAConformance::A4f)).is_err());
         let attachment = PdfAttachment::new("a.txt", "text/plain", b"x".to_vec());
         assert!(validate_attachments(std::slice::from_ref(&attachment), Some(PdfAConformance::A4f)).is_ok());
         assert!(validate_attachments(std::slice::from_ref(&attachment), Some(PdfAConformance::A4e)).is_ok());
+        assert!(validate_attachments(std::slice::from_ref(&attachment), Some(PdfAConformance::A3a)).is_ok());
+        assert!(validate_attachments(std::slice::from_ref(&attachment), Some(PdfAConformance::A2a)).is_err());
         assert!(validate_attachments(&[attachment], Some(PdfAConformance::A4)).is_err());
         assert!(validate_attachments(&[], None).is_ok());
         let empty = PdfAttachment::new(" ", "text/plain", Vec::new());
@@ -4612,10 +4639,12 @@ mod tests {
     #[test]
     fn pdfa_profile_writes_output_intent_and_xmp() {
         let metadata = PdfMetadata::new().with_title("Archive").with_language("en-US");
-        for (level, part, version) in [
-            (PdfAConformance::A1b, "1", "1.4"),
-            (PdfAConformance::A2b, "2", "1.7"),
-            (PdfAConformance::A3b, "3", "1.7"),
+        for (level, part, version, conformance) in [
+            (PdfAConformance::A1b, "1", "1.4", "B"),
+            (PdfAConformance::A2a, "2", "1.7", "A"),
+            (PdfAConformance::A2b, "2", "1.7", "B"),
+            (PdfAConformance::A3a, "3", "1.7", "A"),
+            (PdfAConformance::A3b, "3", "1.7", "B"),
         ] {
             assert_eq!(level.part().to_string(), part);
             let output = apply_pdf_metadata(minimal_pdf(), &metadata, false, false, Some(level), &[]).unwrap();
@@ -4636,7 +4665,7 @@ mod tests {
             assert_eq!(profile.content.len(), SRGB_ICC.len());
             let xmp = xmp_stream(&document);
             assert!(xmp.contains(&format!("<pdfaid:part>{part}</pdfaid:part>")));
-            assert!(xmp.contains("<pdfaid:conformance>B</pdfaid:conformance>"));
+            assert!(xmp.contains(&format!("<pdfaid:conformance>{conformance}</pdfaid:conformance>")));
             assert!(!xmp.contains("pdfuaid:part"));
         }
 
@@ -5362,6 +5391,45 @@ mod tests {
                 &attachments,
             ))
             .unwrap();
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("report.pdf");
+            std::fs::write(&path, &pdf).unwrap();
+            let output = std::process::Command::new(&binary)
+                .arg("--flavour")
+                .arg(flavour)
+                .arg("--format")
+                .arg("text")
+                .arg(&path)
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(output.status.success(), "veraPDF rejected PDF/A-{flavour}:\n{stdout}\n{stderr}");
+        }
+    }
+
+    #[test]
+    #[ignore = "requires Chromium and VERAPDF pointing to the veraPDF executable"]
+    fn verapdf_accepts_pdfa_level_a_output() {
+        let Some(binary) = std::env::var_os("VERAPDF") else {
+            eprintln!("VERAPDF is not set; install veraPDF and set VERAPDF to its executable to run this test.");
+            return;
+        };
+        let _cleanup = PoolCleanup;
+        let report = crate::Report::from_json(serde_json::json!({
+            "meta": {"title": "PDF/A level A", "locale": "en-US"},
+            "layout": {
+                "name": {"label": "Name", "format_mask": "str"},
+                "total": {"label": "Total", "format_mask": "currency", "alignment": "right", "aggregate": "sum"}
+            },
+            "data": [{"name": "Pen", "total": 10.0}, {"name": "Pencil", "total": 2.5}]
+        }))
+        .unwrap();
+        for (level, flavour) in [(PdfAConformance::A2a, "2a"), (PdfAConformance::A3a, "3a")] {
+            let profile = PdfProfile::new().with_pdf_a(level);
+            let pdf = report
+                .export_pdf_with_profile(&Default::default(), &Default::default(), &profile)
+                .unwrap();
             let directory = tempfile::tempdir().unwrap();
             let path = directory.path().join("report.pdf");
             std::fs::write(&path, &pdf).unwrap();

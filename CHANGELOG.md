@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- PDF/A-2a and PDF/A-3a through `PdfAConformance::A2a`/`A3a` and CLI
+  `--pdf-a 2a|3a`. Level A output is tagged, structure-aware and Unicode-mapped
+  like PDF/UA, keeps the PDF/A metadata and output intent, and passes veraPDF
+  `2a`/`3a`. PDF/A-3a allows embedded files; PDF/A-2a rejects them.
+
 ## [1.2.0] - 2026-12-12
 
 ### Fixed

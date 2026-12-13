@@ -612,7 +612,10 @@ impl ReportService {
         options: &PdfOptions,
         profile: &PdfProfile,
     ) -> Result<Vec<u8>> {
-        let html = self.render_prepared_html_with_accessibility(prepared, profile.is_pdf_ua())?;
+        let html = self.render_prepared_html_with_accessibility(
+            prepared,
+            profile.is_pdf_ua() || profile.pdf_a.is_some_and(crate::pdf_backend::PdfAConformance::is_level_a),
+        )?;
         let metadata = profile.resolved_metadata(&prepared.meta);
         let pdf_ua = profile.pdf_ua;
         let pdf_ua2 = profile.pdf_ua2;
@@ -676,7 +679,10 @@ impl ReportService {
         options: &PdfOptions,
         profile: &PdfProfile,
     ) -> Result<Vec<u8>> {
-        let html = self.render_prepared_html_with_accessibility(prepared, profile.is_pdf_ua())?;
+        let html = self.render_prepared_html_with_accessibility(
+            prepared,
+            profile.is_pdf_ua() || profile.pdf_a.is_some_and(crate::pdf_backend::PdfAConformance::is_level_a),
+        )?;
         let metadata = profile.resolved_metadata(&prepared.meta);
         let toc_titles = Self::toc_titles(prepared);
         crate::pdf_backend::render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
