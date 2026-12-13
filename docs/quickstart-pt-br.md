@@ -1,7 +1,7 @@
 # Guia rápido (PT-BR)
 
 Este é um guia rápido em português. A documentação completa continua em inglês
-no [README](../README.md) e nos demais arquivos de `docs/`.
+no [README](https://github.com/thepaneb/rust-isis-report-lib/blob/main/README.md) e nos demais arquivos de `docs/`.
 
 ## Instalação
 
@@ -132,4 +132,4 @@ isis-report verify relatorio.assinado.pdf --key-file chave.bin
 - [Paridade com o Python](parity.md)
 - [Roadmap](roadmap.md)
 - [Galeria](gallery.md)
-- [Política de suporte](../SUPPORT.md)
+- [Política de suporte](support.md)

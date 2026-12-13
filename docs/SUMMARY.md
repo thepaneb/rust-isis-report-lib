@@ -1,0 +1,49 @@
+# Summary
+
+[Introduction](index.md)
+
+# Guide
+
+- [Quickstart (PT-BR)](quickstart-pt-br.md)
+- [Migrating from Python](migration-python.md)
+- [PDF conformance](pdf-conformance.md)
+- [Gallery](gallery.md)
+- [Feature-gated input adapters](feature-gated-inputs.md)
+
+# Reference
+
+- [API stability](stability.md)
+- [Support policy](support.md)
+- [Upgrading to 1.0](upgrade-1.0.md)
+- [Performance and scale](performance.md)
+- [Python parity audit](parity.md)
+- [PDF/UA-2 spike](spike-pdf-ua-2.md)
+
+# Project
+
+- [Roadmap](roadmap.md)
+- [Release checklist](release.md)
+- [Architecture Decision Records](adr/README.md)
+  - [ADR 0001: Workspace and publishing](adr/0001-workspace-and-publishing.md)
+  - [ADR 0002: Value and Python semantics](adr/0002-value-and-python-semantics.md)
+  - [ADR 0003: Locale strategy](adr/0003-locale-strategy.md)
+  - [ADR 0004: Rendering and exports](adr/0004-rendering-and-exports.md)
+  - [ADR 0005: PDF backend and pool](adr/0005-pdf-backend-and-pool.md)
+  - [ADR 0006: Security model](adr/0006-security-model.md)
+  - [ADR 0007: Testing and parity](adr/0007-testing-and-parity.md)
+
+# Release plans
+
+- [0.2.0](roadmap-0.2.md)
+- [0.2.1](roadmap-0.2.1.md)
+- [0.2.2](roadmap-0.2.2.md)
+- [0.3.0](roadmap-0.3.0.md)
+- [0.4.0](roadmap-0.4.0.md)
+- [0.5.0](roadmap-0.5.0.md)
+- [0.6.0](roadmap-0.6.0.md)
+- [0.6.1](roadmap-0.6.1.md)
+- [0.7.0](roadmap-0.7.0.md)
+- [0.8.0](roadmap-0.8.0.md)
+- [0.9.0](roadmap-0.9.0.md)
+- [0.10.0](roadmap-0.10.0.md)
+- [0.11.0](roadmap-0.11.0.md)

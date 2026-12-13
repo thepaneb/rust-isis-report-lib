@@ -1,6 +1,6 @@
 # Support and release policy
 
-The short version is in [SUPPORT.md](../SUPPORT.md). This page records the
+The short version is in [SUPPORT.md](https://github.com/thepaneb/rust-isis-report-lib/blob/main/SUPPORT.md). This page records the
 details that matter when you operate the crate in production.
 
 ## Release series
@@ -73,4 +73,4 @@ the next minor with a deprecation where one is possible.
 
 Use GitHub Discussions for usage questions and GitHub Issues for reproducible
 bugs. For security issues, open a private advisory as described in
-[SECURITY.md](../SECURITY.md).
+[SECURITY.md](https://github.com/thepaneb/rust-isis-report-lib/blob/main/SECURITY.md).

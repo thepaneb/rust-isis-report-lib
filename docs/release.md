@@ -17,7 +17,7 @@
 - [ ] The feature matrix passes:
       `cargo check -p isis-report-lib --no-default-features` plus each feature
       in isolation.
-- [ ] [SUPPORT.md](../SUPPORT.md), [stability.md](stability.md) and the
+- [ ] [support policy](support.md), [stability.md](stability.md) and the
       [upgrade guide](upgrade-1.0.md) are current.
 - [ ] `cargo run --release -p isis-report-lib --features cli --example perf_check`
       passes.

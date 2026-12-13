@@ -1,0 +1,17 @@
+[book]
+title = "isis-report-lib (Rust)"
+description = "Tabular reports with hierarchical layouts: HTML, PDF, XLSX, CSV and plain text"
+authors = ["Gil Cleber Barboza"]
+language = "en"
+src = "docs"
+
+[build]
+build-dir = "target/book"
+create-missing = false
+
+[output.html]
+site-url = "/rust-isis-report-lib/"
+git-repository-url = "https://github.com/thepaneb/rust-isis-report-lib"
+edit-url-template = "https://github.com/thepaneb/rust-isis-report-lib/edit/main/docs/{path}"
+default-theme = "rust"
+preferred-dark-theme = "ayu"

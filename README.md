@@ -3,6 +3,7 @@
 [![CI](https://github.com/thepaneb/rust-isis-report-lib/actions/workflows/ci.yml/badge.svg)](https://github.com/thepaneb/rust-isis-report-lib/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/isis-report-lib.svg)](https://crates.io/crates/isis-report-lib)
 [![docs.rs](https://docs.rs/isis-report-lib/badge.svg)](https://docs.rs/isis-report-lib)
+[![Docs](https://img.shields.io/badge/docs-thepaneb.github.io-blue)](https://thepaneb.github.io/rust-isis-report-lib/)
 [![MSRV](https://img.shields.io/badge/MSRV-1.89-blue.svg)](https://github.com/thepaneb/rust-isis-report-lib/blob/main/Cargo.toml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -369,6 +370,7 @@ crates/isis-report-lib/tests/fixtures/golden  # generated golden fixtures
 
 ## Documentation
 
+- [Documentation site](https://thepaneb.github.io/rust-isis-report-lib/)
 - [Quickstart (PT-BR)](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/quickstart-pt-br.md)
 - [Gallery](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/gallery.md)
 - [Performance and scale](https://github.com/thepaneb/rust-isis-report-lib/blob/main/docs/performance.md)

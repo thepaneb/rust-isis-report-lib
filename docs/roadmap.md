@@ -104,12 +104,12 @@ Updated after the `1.2.0` release.
 ## Links
 
 - [Release checklist](release.md)
-- [Support policy](../SUPPORT.md)
+- [Support policy](support.md)
 - [API stability](stability.md)
 - [1.0 upgrade guide](upgrade-1.0.md)
 - [Quickstart (PT-BR)](quickstart-pt-br.md)
 - [Gallery](gallery.md)
-- [Demo board pack](../demo/README.md)
+- [Demo board pack](https://github.com/thepaneb/rust-isis-report-lib/blob/main/demo/README.md)
 - [PDF/UA-2 spike](spike-pdf-ua-2.md)
 - [0.2.0 plan (shipped)](roadmap-0.2.md)
 - [0.2.1 docs.rs attempt](roadmap-0.2.1.md)
@@ -128,4 +128,4 @@ Updated after the `1.2.0` release.
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)
 - [ADRs](adr/README.md)
-- [Changelog](../CHANGELOG.md)
+- [Changelog](https://github.com/thepaneb/rust-isis-report-lib/blob/main/CHANGELOG.md)

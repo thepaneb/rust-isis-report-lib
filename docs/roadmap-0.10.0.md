@@ -20,7 +20,7 @@ reference and make the release process boring.
    - Apply `#[non_exhaustive]` to public option structs and enums.
    - Add builders where the attribute removes struct literals.
    - Document the public API in [stability.md](stability.md).
-   - Add [SUPPORT.md](../SUPPORT.md), [support.md](support.md) and
+   - Add [SUPPORT.md](https://github.com/thepaneb/rust-isis-report-lib/blob/main/SUPPORT.md), [support.md](support.md) and
      [upgrade-1.0.md](upgrade-1.0.md).
 2. **Quality**
    - Raise total line coverage to at least 95% and the CI gate to 90%.

@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- An mdBook documentation site built from `docs/` and deployed to GitHub
+  Pages by `.github/workflows/docs.yml`.
 
 - PDF/A-1a through `PdfAConformance::A1a` and CLI `--pdf-a 1a`: PDF 1.4 with
   CIDSet streams, tagged structure and Unicode mapping. veraPDF `1a` accepts

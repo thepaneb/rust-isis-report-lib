@@ -1,8 +1,8 @@
 # Gallery
 
-Real output generated from [`demo/board_pack.json`](../demo/board_pack.json) by
+Real output generated from [`demo/board_pack.json`](https://github.com/thepaneb/rust-isis-report-lib/blob/main/demo/board_pack.json) by
 the `isis-report` CLI. Every file below is committed and can be regenerated with
-the commands in the [demo README](../demo/README.md).
+the commands in the [demo README](https://github.com/thepaneb/rust-isis-report-lib/blob/main/demo/README.md).
 
 ![Board pack HTML preview](assets/gallery/board_pack.png)
 
