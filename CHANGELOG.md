@@ -27,6 +27,12 @@ All notable changes to this project are documented here. The format follows
   transparency groups) and JPEG 2000 images with an actionable error instead of
   writing a file that veraPDF rejects.
 
+### Changed
+- The formatting matrix grew from 13 to 20 locales and now matches Babel for
+  numbers, currencies and percentages, including `it-IT`, `pl-PL`, `de-AT`
+  grouping and the currency symbol/placement of `nl-NL`, `fr-CA`, `es-MX`,
+  `zh-TW`, `uk-UA`, `vi-VN`, `ar-SA` and `fa-IR`.
+
 ## [1.2.0] - 2026-12-12
 
 ### Fixed

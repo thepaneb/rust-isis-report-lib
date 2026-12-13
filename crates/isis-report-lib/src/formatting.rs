@@ -148,7 +148,12 @@ pub fn format_number(value: f64, decimals: usize, locale: &str) -> Result<String
 fn apply_babel_four_digit_grouping(rendered: String, normalized: &str) -> String {
     let separator = match normalized {
         "pt-PT" => "\u{a0}",
-        "es-ES" => ".",
+        "es-ES" | "it-IT" => ".",
+        "pl-PL" => "\u{a0}",
+        "de-AT" => {
+            // CLDR groups de-AT with a no-break space; Babel uses a dot.
+            return rendered.replace('\u{a0}', ".");
+        }
         _ => return rendered,
     };
     let (sign, rest) = match rendered.strip_prefix('-') {
@@ -207,6 +212,8 @@ pub fn default_currency(locale: &str) -> Result<String> {
         "SG" => "SGD",
         "HK" => "HKD",
         "TW" => "TWD",
+        "UA" => "UAH",
+        "IR" => "IRR",
         "TH" => "THB",
         "ID" => "IDR",
         "MY" => "MYR",
@@ -222,7 +229,7 @@ pub fn default_currency(locale: &str) -> Result<String> {
 
 fn currency_decimals(code: &str) -> usize {
     match code {
-        "JPY" | "KRW" | "CLP" | "VND" | "ISK" | "UGX" | "XOF" | "XAF" => 0,
+        "JPY" | "KRW" | "CLP" | "VND" | "ISK" | "UGX" | "XOF" | "XAF" | "IRR" => 0,
         "KWD" | "BHD" | "OMR" | "JOD" | "TND" | "IQD" | "LYD" => 3,
         _ => 2,
     }
@@ -264,6 +271,10 @@ fn currency_symbol(code: &str, language: &str, region: &str) -> String {
         return symbol.to_string();
     }
     match (language, region, code.as_str()) {
+        // Babel uses the locale's own symbol for these currencies.
+        ("zh", "TW", "TWD") | ("fr", "CA", "CAD") | ("es", "MX", "MXN") => "$".to_string(),
+        ("uk", "UA", "UAH") => "\u{20b4}".to_string(),
+        ("fa", "IR", "IRR") => "\u{631}\u{6cc}\u{627}\u{644}".to_string(),
         ("pt", "BR", "USD") => "US$".to_string(),
         ("pt", "BR", "EUR") => "€".to_string(),
         ("en", _, "BRL") => "R$".to_string(),
@@ -359,6 +370,14 @@ pub fn format_currency(value: f64, code: &str, locale: &str) -> Result<String> {
     }
     if language == "he" && region == "IL" {
         return Ok(format!("\u{200f}{number}\u{a0}\u{200f}{symbol}"));
+    }
+    // Babel placement for locales outside the original matrix.
+    match (language.as_str(), region.as_str()) {
+        ("nl", "NL") | ("de", "AT") => return Ok(format!("{sign}{symbol}\u{a0}{magnitude}")),
+        ("fr", "CA") | ("uk", "UA") | ("vi", "VN") => return Ok(format!("{sign}{magnitude}\u{a0}{symbol}")),
+        ("fa", "IR") => return Ok(format!("\u{200e}{symbol}\u{a0}{magnitude}")),
+        ("ar", "SA") => return Ok(format!("\u{200f}{number}\u{a0}{symbol}\u{200f}")),
+        _ => {}
     }
     let suffix = matches!(
         region.as_str(),
@@ -1142,6 +1161,49 @@ mod tests {
         assert_eq!(xlsx_currency_symbol("ILS", "ar-EG"), "₪");
         assert_eq!(xlsx_currency_symbol("EGP", "en-US"), "EGP");
         assert_eq!(xlsx_currency_symbol("USD", "pt-BR"), "US$");
+    }
+
+    #[test]
+    fn extended_locale_matrix_matches_babel() {
+        let cases = [
+            ("it-IT", "1.234,50", "1.234,50\u{a0}\u{20ac}", "9,10%"),
+            ("nl-NL", "1.234,50", "\u{20ac}\u{a0}1.234,50", "9,10%"),
+            ("pl-PL", "1\u{a0}234,50", "1\u{a0}234,50\u{a0}z\u{142}", "9,10%"),
+            ("tr-TR", "1.234,50", "\u{20ba}1.234,50", "9,10%"),
+            ("ko-KR", "1,234.50", "\u{20a9}1,234", "9.10%"),
+            ("zh-TW", "1,234.50", "$1,234.50", "9.10%"),
+            ("fr-CA", "1\u{a0}234,50", "1\u{a0}234,50\u{a0}$", "9,10%"),
+            ("es-MX", "1,234.50", "$1,234.50", "9.10%"),
+            ("de-AT", "1.234,50", "\u{20ac}\u{a0}1.234,50", "9,10%"),
+            ("sv-SE", "1\u{a0}234,50", "1\u{a0}234,50\u{a0}kr", "9,10%"),
+            ("cs-CZ", "1\u{a0}234,50", "1\u{a0}234,50\u{a0}K\u{10d}", "9,10%"),
+            ("uk-UA", "1\u{a0}234,50", "1\u{a0}234,50\u{a0}\u{20b4}", "9,10%"),
+            ("th-TH", "1,234.50", "\u{e3f}1,234.50", "9.10%"),
+            ("vi-VN", "1.234,50", "1.234\u{a0}\u{20ab}", "9,10%"),
+            ("id-ID", "1.234,50", "Rp1.234,50", "9,10%"),
+            ("en-IN", "1,234.50", "\u{20b9}1,234.50", "9.10%"),
+            ("ar-SA", "1,234.50", "\u{200f}1,234.50\u{a0}\u{631}.\u{633}.\u{200f}", "9.10%"),
+            ("fa-IR", "1,234.50", "\u{200e}\u{631}\u{6cc}\u{627}\u{644}\u{a0}1,234", "9.10%"),
+            ("ja-JP", "1,234.50", "\u{ffe5}1,234", "9.10%"),
+            ("pt-PT", "1\u{a0}234,50", "1\u{a0}234,50\u{a0}\u{20ac}", "9,10%"),
+        ];
+        for (locale, number, currency, percent) in cases {
+            assert_eq!(
+                format_value(&Value::Float(1234.5), "float", locale, None, None).unwrap(),
+                number,
+                "float {locale}"
+            );
+            assert_eq!(
+                format_value(&Value::Float(1234.5), "currency", locale, None, None).unwrap(),
+                currency,
+                "currency {locale}"
+            );
+            assert_eq!(
+                format_value(&Value::Float(0.091), "percent", locale, None, None).unwrap(),
+                percent,
+                "percent {locale}"
+            );
+        }
     }
 
     #[test]
