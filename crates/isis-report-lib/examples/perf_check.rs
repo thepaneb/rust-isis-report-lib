@@ -205,6 +205,20 @@ fn main() {
                 black_box(isis_report_lib::generate_many(&batch, 2, None).expect("generate_many"));
             },
         );
+        for (name, level) in [
+            ("generate_pdf_1a", isis_report_lib::PdfAConformance::A1a),
+            ("generate_pdf_2a", isis_report_lib::PdfAConformance::A2a),
+            ("generate_pdf_2u", isis_report_lib::PdfAConformance::A2u),
+        ] {
+            let profile = isis_report_lib::PdfProfile::new().with_pdf_a(level);
+            ok &= measure(name, config["budgets"][name].as_f64().unwrap_or(12.0), repeats, || {
+                black_box(
+                    report
+                        .export_pdf_with_profile(&Default::default(), &Default::default(), &profile)
+                        .expect(name),
+                );
+            });
+        }
         ok &= measure(
             "generate_pdf_ua2",
             config["budgets"]["generate_pdf_ua2"].as_f64().unwrap_or(12.0),
