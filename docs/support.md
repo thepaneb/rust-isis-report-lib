@@ -12,9 +12,9 @@ add API without removing it.
 
 | Series | Status | Fixes |
 | --- | --- | --- |
-| `1.2.x` | Supported | Bug and security fixes |
-| `1.1.x` | Security fixes only | Security fixes |
-| `1.0.x` and earlier | Unsupported | None |
+| `1.3.x` | Supported | Bug and security fixes |
+| `1.2.x` | Security fixes only | Security fixes |
+| `1.1.x` and earlier | Unsupported | None |
 
 The latest two minor releases of the `1.x` series receive fixes. A release leaves support when a third minor is published; the move is
 announced in the changelog.

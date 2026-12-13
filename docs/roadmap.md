@@ -1,28 +1,28 @@
 # Roadmap
 
-Updated for the `1.3.0` release candidate.
+Updated after the `1.3.0` release.
 
 ## Current state
 
-- `isis-report-lib 1.2.0` is published on crates.io and docs.rs; `1.3.0` is in
-  progress on `main` (PDF/A-1a/2a/2u/3a/3u, docs site, fuzzing and coverage).
-- GitHub release `v1.2.0` includes the CycloneDX SBOM; the `Docker` workflow
-  publishes the GHCR image on the same tag.
-- `1.2.0` is a quality release: PDF/UA-2 hardened against a complex corpus,
-  lower memory in quota checks, concurrent-PDF budgets and a parity refresh
-  against the Python suite. The `1.0.0` contract and support policy remain in
-  effect.
+- `isis-report-lib 1.3.0` is published on crates.io and docs.rs.
+- GitHub release `v1.3.0` includes the CycloneDX SBOM; the `Docker` workflow
+  publishes the GHCR image on the same tag, and the `Docs` workflow publishes
+  the mdBook site to GitHub Pages.
+- `1.3.0` completes the PDF/A family (every veraPDF flavour: 1a, 1b, 2a, 2b,
+  2u, 3a, 3b, 3u, 4, 4e, 4f), extends the locale matrix to 20, adds the mdBook
+  documentation site, contribution templates and a PDF-reader fuzz target, and
+  hardens PDF/A-1 against transparency. The `1.0.0` contract remains in effect.
 - `0.2.1` is **yanked**: its docs.rs build failed because DuckDB downloads a
   prebuilt library at build time; `0.2.2`, `0.3.0`, `0.4.0`, `0.5.0`, `0.6.0`,
-  `0.6.1`, `0.6.2`, `0.8.0`, `0.9.0`, `0.10.0`, `0.11.0`, `1.0.0`, `1.1.0` and `1.2.0` supersede it. The
+  `0.6.1`, `0.6.2`, `0.8.0`, `0.9.0`, `0.10.0`, `0.11.0`, `1.0.0`, `1.1.0`, `1.2.0` and `1.3.0` supersede it. The
   `0.7.0` work shipped as part of `0.8.0` and was not published separately.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **426 Rust test entries**, including **11 doctests**; the Python suite has
+- **427 Rust test entries**, including **11 doctests**; the Python suite has
   **31 files / 516 tests** mapped in the [parity audit](parity.md).
-- Line coverage: **96.22%** with `--include-ignored` and the optional veraPDF
-  tests (`pdf_backend` 96.20%); the CI gate is 90%.
+- Line coverage: **96.20%** with `--include-ignored` and the optional veraPDF
+  tests (`pdf_backend` 95.11%); the CI gate is 90%.
 - Rustdoc: `#![warn(missing_docs)]` with **zero missing docs** under default and
   all features; doctests cover the builder, service and input adapters.
 - CI: 13 jobs covering fmt, clippy, semver, fuzz compilation, Linux/Windows/macOS
@@ -35,7 +35,6 @@ Updated for the `1.3.0` release candidate.
 
 ## Now
 
-- `1.3.0` (in progress) completes the PDF/A family (1a, 2a, 2u, 3a, 3u), adds the mdBook docs site, rewrites the README, adds contribution templates and the `pdf_reader` fuzz target, and raises `pdf_backend` coverage to 96.20% with PDF/A performance budgets.
 - `1.2.0` shipped the PDF/UA-2 corpus hardening (`LBody` under `LI`, fallback `Figure` alt text), a counting-writer quota check that avoids a full JSON buffer, large HTML/text and concurrent PDF budgets, and `audit_pdf_fonts_with_password` for encrypted documents.
 - `1.1.0` shipped PDF/UA-2 behind `--pdf-ua-2` (PDF 2.0 namespace,
   structure-tree repairs, structure destinations), PDF/A-1b with CIDSet
@@ -71,15 +70,14 @@ Updated for the `1.3.0` release candidate.
   optional veraPDF test.
 - `0.3.0` shipped incremental I/O: reader-based inputs with early limits,
   writer-based CSV/text/XLSX exports, CLI stdin/stdout and 100k-row benchmarks.
-- Keep CI green and monitor the `1.2.0` release on crates.io/docs.rs.
+- Keep CI green and monitor the `1.3.0` release on crates.io/docs.rs.
 
 ## Next
 
-- Collect feedback on `1.1` and harden PDF/UA-2 against a corpus of complex
-  customer documents before advertising it as production-ready.
-- Plan the next minor.
-- Inspect permissions of encrypted PDFs and sign/verify encrypted documents
-  end to end.
+- Collect feedback on `1.3` and plan the next minor.
+- Enable GitHub Pages with the GitHub Actions source if the docs site is not
+  deployed yet.
+- Keep hardening PDF/UA-2 against real customer documents.
 - Keep total coverage above 95% and the gate at 90%.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
 - Keep the [release checklist](release.md) current after each release.
@@ -106,8 +104,11 @@ Updated for the `1.3.0` release candidate.
 
 ## Links
 
+- [Documentation site](https://thepaneb.github.io/rust-isis-report-lib/)
 - [Release checklist](release.md)
 - [Support policy](support.md)
+- [PDF conformance](pdf-conformance.md)
+- [Performance](performance.md)
 - [API stability](stability.md)
 - [1.0 upgrade guide](upgrade-1.0.md)
 - [Quickstart (PT-BR)](quickstart-pt-br.md)

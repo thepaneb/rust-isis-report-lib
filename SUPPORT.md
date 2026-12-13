@@ -13,8 +13,8 @@ only.
 
 | Version | Supported |
 | --- | --- |
-| `1.2.x` | Yes |
-| `1.1.x` | Security fixes only |
+| `1.3.x` | Yes |
+| `1.2.x` | Security fixes only |
 | Earlier | No |
 
 Security fixes target the latest two minors. A critical issue may be backported
