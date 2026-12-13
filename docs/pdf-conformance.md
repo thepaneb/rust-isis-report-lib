@@ -71,9 +71,10 @@ and the `2a`/`3a` level-A path through `Report`.
 
 ## Limits
 
-- PDF/A-1 inherits the source transparency: a watermark or custom CSS with
-  opacity is not flattened, so veraPDF may reject it. Run the check when you use
-  those features.
+- PDF/A-1 rejects transparency up front: alpha, blend modes, soft masks and
+transparency groups (for example a watermark or CSS opacity) and JPEG 2000
+  images return an actionable error instead of an invalid file. Use PDF/A-2 or
+  later for those documents.
 - PDF/A is about the file, not the HTML. A custom template that produces
   malformed tagging can fail a level A profile even though the library's
   defaults pass.

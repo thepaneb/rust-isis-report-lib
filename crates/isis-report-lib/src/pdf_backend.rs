@@ -2885,6 +2885,105 @@ fn collect_outline_items(document: &Document, node: ObjectId, items: &mut Vec<Ob
     }
 }
 
+/// Reject transparency and JPEG 2000 constructs that PDF/A-1 forbids.
+///
+/// Chromium keeps CSS opacity (for example the watermark) as an ExtGState
+/// alpha, a soft mask or a transparency group, and PDF/A-1 is PDF 1.4 without
+/// transparency. Failing here is better than writing a file that veraPDF will
+/// reject.
+fn validate_pdf_a1_features(document: &Document) -> Result<(), PdfError> {
+    fn number(dictionary: &lopdf::Dictionary, key: &[u8]) -> Option<f64> {
+        match dictionary.get(key).ok()? {
+            Object::Integer(value) => Some(*value as f64),
+            Object::Real(value) => Some(f64::from(*value)),
+            _ => None,
+        }
+    }
+
+    fn check_dictionary(dictionary: &lopdf::Dictionary) -> Result<(), PdfError> {
+        for key in [b"CA".as_slice(), b"ca"] {
+            if number(dictionary, key).is_some_and(|value| value < 1.0) {
+                return Err(PdfError::Message(
+                    "PDF/A-1 does not allow transparency (alpha < 1); disable the watermark or CSS opacity, or use PDF/A-2 or later"
+                        .to_string(),
+                ));
+            }
+        }
+        if let Ok(blend) = dictionary.get(b"BM") {
+            let unsupported = match blend {
+                Object::Name(name) => !matches!(name.as_slice(), b"Normal" | b"Compatible"),
+                Object::Array(names) => names
+                    .iter()
+                    .any(|name| !matches!(name.as_name().unwrap_or_default(), b"Normal" | b"Compatible")),
+                _ => false,
+            };
+            if unsupported {
+                return Err(PdfError::Message(
+                    "PDF/A-1 does not allow transparency blend modes; use PDF/A-2 or later".to_string(),
+                ));
+            }
+        }
+        if dictionary.get(b"SMask").is_ok_and(|mask| mask.as_name().ok() != Some(b"None")) {
+            return Err(PdfError::Message(
+                "PDF/A-1 does not allow soft masks; use PDF/A-2 or later".to_string(),
+            ));
+        }
+        if let Ok(group) = dictionary.get(b"Group").and_then(Object::as_dict) {
+            if group.get(b"S").and_then(Object::as_name).ok() == Some(b"Transparency") {
+                return Err(PdfError::Message(
+                    "PDF/A-1 does not allow transparency groups; use PDF/A-2 or later".to_string(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn has_jpx(object: &Object) -> bool {
+        match object {
+            Object::Name(name) => name == b"JPXDecode",
+            Object::Array(items) => items.iter().any(has_jpx),
+            _ => false,
+        }
+    }
+
+    fn check_object(object: &Object, depth: usize) -> Result<(), PdfError> {
+        if depth > 64 {
+            return Ok(());
+        }
+        match object {
+            Object::Dictionary(dictionary) => {
+                check_dictionary(dictionary)?;
+                for (_, value) in dictionary.iter() {
+                    check_object(value, depth + 1)?;
+                }
+            }
+            Object::Stream(stream) => {
+                check_dictionary(&stream.dict)?;
+                if stream.dict.get(b"Filter").is_ok_and(has_jpx) {
+                    return Err(PdfError::Message(
+                        "PDF/A-1 does not allow JPEG 2000 images (JPXDecode); use PNG or JPEG, or PDF/A-2 or later".to_string(),
+                    ));
+                }
+                for (_, value) in stream.dict.iter() {
+                    check_object(value, depth + 1)?;
+                }
+            }
+            Object::Array(items) => {
+                for item in items {
+                    check_object(item, depth + 1)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    for object in document.objects.values() {
+        check_object(object, 0)?;
+    }
+    Ok(())
+}
+
 fn add_cid_sets(document: &mut Document) -> Result<(), PdfError> {
     let mut used: HashMap<ObjectId, HashSet<u16>> = HashMap::new();
     let pages: Vec<ObjectId> = document.get_pages().into_values().collect();
@@ -3270,6 +3369,7 @@ fn apply_pdf_metadata_with_toc_ua2(
         prepare_pdf_ua2(&mut document)?;
     }
     if pdf_a.is_some_and(|pdf_a| pdf_a.part() == 1) {
+        validate_pdf_a1_features(&document)?;
         add_cid_sets(&mut document)?;
     }
 
@@ -5055,6 +5155,52 @@ mod tests {
             }
         )
         .is_some());
+    }
+
+    #[test]
+    fn rejects_transparency_and_jpx_for_pdfa1() {
+        let document = Document::load_mem(&minimal_pdf()).unwrap();
+        assert!(validate_pdf_a1_features(&document).is_ok());
+
+        let mut document = Document::load_mem(&minimal_pdf()).unwrap();
+        document.add_object(dictionary! { "Type" => "ExtGState", "ca" => Object::Real(0.5) });
+        let error = validate_pdf_a1_features(&document).unwrap_err();
+        assert!(error.to_string().contains("transparency"), "{error}");
+
+        let mut document = Document::load_mem(&minimal_pdf()).unwrap();
+        document.add_object(dictionary! { "Type" => "ExtGState", "CA" => Object::Integer(1) });
+        assert!(validate_pdf_a1_features(&document).is_ok());
+
+        let mut document = Document::load_mem(&minimal_pdf()).unwrap();
+        document.add_object(dictionary! { "Type" => "ExtGState", "BM" => Object::Name(b"Multiply".to_vec()) });
+        assert!(validate_pdf_a1_features(&document).is_err());
+
+        let mut document = Document::load_mem(&minimal_pdf()).unwrap();
+        document.add_object(dictionary! { "SMask" => Object::Name(b"None".to_vec()) });
+        assert!(validate_pdf_a1_features(&document).is_ok());
+        document.add_object(dictionary! { "SMask" => Object::Integer(1) });
+        assert!(validate_pdf_a1_features(&document).is_err());
+
+        let mut document = Document::load_mem(&minimal_pdf()).unwrap();
+        document.add_object(dictionary! {
+            "Group" => Object::Dictionary(dictionary! { "S" => "Transparency", "CS" => "DeviceRGB" })
+        });
+        assert!(validate_pdf_a1_features(&document).is_err());
+
+        let mut document = Document::load_mem(&minimal_pdf()).unwrap();
+        document.add_object(Stream::new(
+            dictionary! { "Filter" => Object::Array(vec![Object::Name(b"JPXDecode".to_vec())]) },
+            Vec::new(),
+        ));
+        let error = validate_pdf_a1_features(&document).unwrap_err();
+        assert!(error.to_string().contains("JPEG 2000"), "{error}");
+
+        let mut document = Document::load_mem(&minimal_pdf()).unwrap();
+        document.add_object(dictionary! { "Type" => "ExtGState", "ca" => Object::Real(0.5) });
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+        let error = apply_pdf_metadata(bytes, &PdfMetadata::default(), false, false, Some(PdfAConformance::A1b), &[]).unwrap_err();
+        assert!(error.to_string().contains("transparency"), "{error}");
     }
 
     #[test]

@@ -22,6 +22,11 @@ All notable changes to this project are documented here. The format follows
   like PDF/UA, keeps the PDF/A metadata and output intent, and passes veraPDF
   `2a`/`3a`. PDF/A-3a allows embedded files; PDF/A-2a rejects them.
 
+### Fixed
+- PDF/A-1 output now rejects transparency (alpha, blend modes, soft masks,
+  transparency groups) and JPEG 2000 images with an actionable error instead of
+  writing a file that veraPDF rejects.
+
 ## [1.2.0] - 2026-12-12
 
 ### Fixed
