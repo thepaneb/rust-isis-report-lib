@@ -24,6 +24,8 @@
 - [ ] PDF e2e passes locally (or in CI):
       `cargo test -p isis-report-lib --features pdf pdf_backend::tests:: -- --ignored --test-threads=1`.
 - [ ] No leftover `isis-report-chromium-*` profile directories.
+- [ ] GitHub Pages is configured with **GitHub Actions** as its source
+      (only needed once; the `Docs` workflow deploys `mdbook build`).
 - [ ] The crates.io account has a verified email address
       (<https://crates.io/settings/profile>).
 - [ ] The `CARGO_REGISTRY_TOKEN` repository secret is configured, or crates.io

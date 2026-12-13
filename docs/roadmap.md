@@ -94,8 +94,8 @@ Updated for the `1.3.0` release candidate.
   and docs.rs.
 - **Browser matrix:** PDF is Chromium-only by design; Firefox/WebKit are out of
   scope.
-- **Additional locales:** the 13-locale matrix matches Babel; locales outside it
-  use ICU4X/CLDR and may differ in edge cases.
+- **Additional locales:** the 20-locale matrix matches Babel; other locales use
+  ICU4X/CLDR and may differ in edge cases.
 
 ## Ongoing
 

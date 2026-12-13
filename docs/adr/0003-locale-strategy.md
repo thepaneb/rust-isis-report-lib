@@ -30,8 +30,9 @@ for `pt-BR` and `en-US`, with documented differences elsewhere.
 ## Consequences
 
 - `pt-BR`/`en-US` fixtures are exact for HTML, CSV, text and XLSX masks.
-- The 13-locale matrix matches Babel for number, currency and medium dates,
-  including 4-digit grouping in `pt-PT`/`es-ES`.
+- The 20-locale matrix matches Babel for number, currency, percentage and
+  medium dates, including 4-digit grouping and locale-specific currency
+  placement.
 - Other locales remain usable through CLDR without pretending to be
   byte-identical to Babel.
 - Currency/date/grouping corrections are localized to one module instead of

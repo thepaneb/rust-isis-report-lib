@@ -5,10 +5,10 @@ details that matter when you operate the crate in production.
 
 ## Release series
 
-The project follows [Semantic Versioning](https://semver.org/). Before `1.0`,
-minor releases may contain breaking changes; the `0.10.0` release is the
-release candidate for the `1.0` contract and the only planned break is the
-`#[non_exhaustive]` sweep described in the [upgrade guide](upgrade-1.0.md).
+The project follows [Semantic Versioning](https://semver.org/). The `1.0.0`
+contract is in effect: the `#[non_exhaustive]` sweep described in the
+[upgrade guide](upgrade-1.0.md) was the last planned break, and minor releases
+add API without removing it.
 
 | Series | Status | Fixes |
 | --- | --- | --- |
@@ -16,8 +16,7 @@ release candidate for the `1.0` contract and the only planned break is the
 | `1.1.x` | Security fixes only | Security fixes |
 | `1.0.x` and earlier | Unsupported | None |
 
-Once `1.0.0` ships, the latest two minor releases of the `1.x` series receive
-fixes. A release leaves support when a third minor is published; the move is
+The latest two minor releases of the `1.x` series receive fixes. A release leaves support when a third minor is published; the move is
 announced in the changelog.
 
 ## Cadence
@@ -28,7 +27,7 @@ when a coherent set of additive changes is ready.
 
 ## MSRV
 
-The MSRV is Rust **1.89** for the `0.10`/`1.0` line. It is tested in CI on every
+The MSRV is Rust **1.89** for the `1.x` line. It is tested in CI on every
 push and pull request. Raising it requires a minor release and a changelog
 entry; patch releases keep the current MSRV.
 

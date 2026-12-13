@@ -98,7 +98,7 @@ isolation and `--all-features`.
 
 ## MSRV
 
-Rust 1.89 is the MSRV for the `0.10`/`1.0` line. It can rise in a minor release
+Rust 1.89 is the MSRV for the `1.x` line. It can rise in a minor release
 and is announced in the changelog. Patch releases keep the current MSRV.
 
 ## Deprecation
