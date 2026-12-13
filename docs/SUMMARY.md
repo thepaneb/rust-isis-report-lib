@@ -23,7 +23,7 @@
 
 - [Roadmap](roadmap.md)
 - [Release checklist](release.md)
-- [Architecture Decision Records](adr/README.md)
+- [Architecture Decision Records](adr/index.md)
   - [ADR 0001: Workspace and publishing](adr/0001-workspace-and-publishing.md)
   - [ADR 0002: Value and Python semantics](adr/0002-value-and-python-semantics.md)
   - [ADR 0003: Locale strategy](adr/0003-locale-strategy.md)

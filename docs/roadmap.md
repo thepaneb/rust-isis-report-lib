@@ -1,10 +1,11 @@
 # Roadmap
 
-Updated after the `1.2.0` release.
+Updated for the `1.3.0` release candidate.
 
 ## Current state
 
-- `isis-report-lib 1.2.0` is published on crates.io and docs.rs.
+- `isis-report-lib 1.2.0` is published on crates.io and docs.rs; `1.3.0` is in
+  progress on `main` (PDF/A-1a/2a/2u/3a/3u, docs site, fuzzing and coverage).
 - GitHub release `v1.2.0` includes the CycloneDX SBOM; the `Docker` workflow
   publishes the GHCR image on the same tag.
 - `1.2.0` is a quality release: PDF/UA-2 hardened against a complex corpus,
@@ -18,21 +19,23 @@ Updated after the `1.2.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **420 Rust test entries**, including **11 doctests**; the Python suite has
+- **423 Rust test entries**, including **11 doctests**; the Python suite has
   **31 files / 516 tests** mapped in the [parity audit](parity.md).
-- Line coverage: **95.66%** with `--include-ignored` and the optional veraPDF
-  tests; the CI gate is 90%.
+- Line coverage: **96.22%** with `--include-ignored` and the optional veraPDF
+  tests (`pdf_backend` 96.20%); the CI gate is 90%.
 - Rustdoc: `#![warn(missing_docs)]` with **zero missing docs** under default and
   all features; doctests cover the builder, service and input adapters.
 - CI: 13 jobs covering fmt, clippy, semver, fuzz compilation, Linux/Windows/macOS
   tests, MSRV, cargo-deny, full Chromium PDF e2e on all three platforms,
-  performance budgets, the feature matrix and coverage. A separate `Docker`
-  workflow builds and pushes the GHCR image on tags.
+  performance budgets, the feature matrix, coverage, and workflow/Dockerfile
+  linting. A separate `Docker` workflow builds and pushes the GHCR image on
+  tags.
 - Distribution: crate, GHCR image, composite GitHub Action, demo, gallery and
   PT-BR quickstart.
 
 ## Now
 
+- `1.3.0` (in progress) completes the PDF/A family (1a, 2a, 2u, 3a, 3u), adds the mdBook docs site, rewrites the README, adds contribution templates and the `pdf_reader` fuzz target, and raises `pdf_backend` coverage to 96.20% with PDF/A performance budgets.
 - `1.2.0` shipped the PDF/UA-2 corpus hardening (`LBody` under `LI`, fallback `Figure` alt text), a counting-writer quota check that avoids a full JSON buffer, large HTML/text and concurrent PDF budgets, and `audit_pdf_fonts_with_password` for encrypted documents.
 - `1.1.0` shipped PDF/UA-2 behind `--pdf-ua-2` (PDF 2.0 namespace,
   structure-tree repairs, structure destinations), PDF/A-1b with CIDSet
@@ -68,7 +71,7 @@ Updated after the `1.2.0` release.
   optional veraPDF test.
 - `0.3.0` shipped incremental I/O: reader-based inputs with early limits,
   writer-based CSV/text/XLSX exports, CLI stdin/stdout and 100k-row benchmarks.
-- Keep CI green and monitor the `1.0.0` release on crates.io/docs.rs.
+- Keep CI green and monitor the `1.2.0` release on crates.io/docs.rs.
 
 ## Next
 
@@ -127,5 +130,5 @@ Updated after the `1.2.0` release.
 - [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)
-- [ADRs](adr/README.md)
+- [ADRs](adr/index.md)
 - [Changelog](https://github.com/thepaneb/rust-isis-report-lib/blob/main/CHANGELOG.md)
