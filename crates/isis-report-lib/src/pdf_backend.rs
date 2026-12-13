@@ -4898,6 +4898,166 @@ mod tests {
     }
 
     #[test]
+    fn ua2_helper_edges() {
+        assert_eq!(object_number(&Object::Integer(3)), Some(3.0));
+        assert_eq!(object_number(&Object::Real(1.5)), Some(1.5));
+        assert_eq!(object_number(&Object::Null), None);
+        assert_eq!(
+            destination_y(&[Object::Integer(1), Object::Name(b"FitH".to_vec()), Object::Integer(10)]),
+            Some(10.0)
+        );
+        assert_eq!(
+            destination_y(&[
+                Object::Integer(1),
+                Object::Name(b"XYZ".to_vec()),
+                Object::Null,
+                Object::Integer(20),
+                Object::Null
+            ]),
+            Some(20.0)
+        );
+        assert_eq!(destination_y(&[Object::Integer(1)]), None);
+
+        assert!(is_content_item(&Object::Integer(1)));
+        assert!(is_content_item(&Object::Dictionary(dictionary! { "Type" => "MCR" })));
+        assert!(is_content_item(&Object::Dictionary(dictionary! { "MCID" => 1 })));
+        assert!(!is_content_item(&Object::Null));
+
+        let node = dictionary! { "Names" => vec![Object::string_literal("a"), Object::Integer(1)] };
+        assert_eq!(lookup_name_tree(&Document::new(), &node, b"a", 0), Some(Object::Integer(1)));
+        assert_eq!(lookup_name_tree(&Document::new(), &node, b"b", 0), None);
+        assert_eq!(lookup_name_tree(&Document::new(), &node, b"a", MAX_STRUCTURE_DEPTH + 1), None);
+
+        let mut empty = Document::with_version("1.7");
+        assert!(prepare_pdf_ua2(&mut empty).is_err());
+        let struct_root = empty.add_object(dictionary! { "Type" => "StructTreeRoot" });
+        let catalog = empty.add_object(dictionary! {
+            "Type" => "Catalog",
+            "StructTreeRoot" => Object::Reference(struct_root),
+        });
+        empty.trailer.set("Root", catalog);
+        assert!(prepare_pdf_ua2(&mut empty).is_err());
+    }
+
+    #[test]
+    fn ua2_converts_named_tree_outline_and_action_destinations() {
+        let mut document = Document::with_version("1.4");
+        let pages_id = document.new_object_id();
+        let content = Content {
+            operations: vec![
+                Operation::new("BT", Vec::new()),
+                Operation::new("Tf", vec![Object::Name(b"F1".to_vec()), Object::Integer(12)]),
+                Operation::new("Tm", vec![1.into(), 0.into(), 0.into(), 1.into(), 0.into(), Object::Integer(40)]),
+                Operation::new(
+                    "BDC",
+                    vec![Object::Name(b"P".to_vec()), Object::Dictionary(dictionary! { "MCID" => 0 })],
+                ),
+                Operation::new("Tj", vec![Object::string_literal("hello")]),
+                Operation::new("EMC", Vec::new()),
+                Operation::new("ET", Vec::new()),
+            ],
+        }
+        .encode()
+        .unwrap();
+        let content_id = document.add_object(Stream::new(dictionary! {}, content));
+        let page_id = document.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 100.into(), 100.into()],
+            "Contents" => Object::Reference(content_id),
+        });
+        document.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![Object::Reference(page_id)],
+                "Count" => 1,
+            }),
+        );
+        let paragraph = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "P",
+            "Pg" => Object::Reference(page_id),
+            "K" => Object::Dictionary(dictionary! {
+                "Type" => "MCR",
+                "MCID" => 0,
+                "Pg" => Object::Reference(page_id),
+            }),
+        });
+        let document_element = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Document",
+            "K" => Object::Reference(paragraph),
+        });
+        let struct_root = document.add_object(dictionary! {
+            "Type" => "StructTreeRoot",
+            "K" => Object::Reference(document_element),
+        });
+        let second_outline = document.add_object(dictionary! {
+            "Title" => Object::string_literal("Second"),
+            "A" => Object::Dictionary(dictionary! {
+                "S" => "GoTo",
+                "D" => Object::Array(vec![
+                    Object::Reference(page_id),
+                    Object::Name(b"FitH".to_vec()),
+                    Object::Integer(30),
+                ]),
+            }),
+        });
+        let first_outline = document.add_object(dictionary! {
+            "Title" => Object::string_literal("First"),
+            "Dest" => Object::Array(vec![
+                Object::Reference(page_id),
+                Object::Name(b"XYZ".to_vec()),
+                Object::Integer(0),
+                Object::Integer(45),
+                Object::Integer(0),
+            ]),
+            "Next" => Object::Reference(second_outline),
+        });
+        let outlines = document.add_object(dictionary! {
+            "Type" => "Outlines",
+            "First" => Object::Reference(first_outline),
+        });
+        let named = document.add_object(dictionary! {
+            "Names" => vec![
+                Object::string_literal("target"),
+                Object::Array(vec![Object::Reference(page_id), Object::Name(b"Fit".to_vec())]),
+            ],
+        });
+        let catalog = document.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+            "StructTreeRoot" => Object::Reference(struct_root),
+            "Outlines" => Object::Reference(outlines),
+            "Names" => Object::Dictionary(dictionary! {
+                "Dests" => Object::Dictionary(dictionary! { "Kids" => vec![Object::Reference(named)] }),
+            }),
+        });
+        document.trailer.set("Root", catalog);
+
+        apply_structure_destinations(&mut document).unwrap();
+
+        let first = document.get_dictionary(first_outline).unwrap();
+        assert!(first.get(b"Dest").unwrap().as_array().unwrap()[0].as_reference().is_ok());
+        let second = document.get_dictionary(second_outline).unwrap();
+        let action = second.get(b"A").unwrap().as_dict().unwrap();
+        assert!(action.get(b"D").unwrap().as_array().unwrap()[0].as_reference().is_ok());
+        let named_dest = named_destination(&document, b"target").unwrap();
+        assert!(structure_destination(
+            &document,
+            &named_dest,
+            &DestinationMap {
+                page_first: HashMap::from([(page_id, paragraph)]),
+                mcid_elements: HashMap::new(),
+                mcid_positions: HashMap::new(),
+                fallback: document_element,
+            }
+        )
+        .is_some());
+    }
+
+    #[test]
     fn pdfa4_base_and_e_write_pdf2_metadata() {
         let metadata = PdfMetadata::new().with_title("Archive").with_language("en-US");
         let output = apply_pdf_metadata(minimal_pdf(), &metadata, false, false, Some(PdfAConformance::A4), &[]).unwrap();
