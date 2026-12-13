@@ -401,15 +401,36 @@ pub fn format_percent(value: f64, locale: &str) -> Result<String> {
     Ok(format!("{number}%"))
 }
 
+/// Locale for date formatting: Babel always uses the Gregorian calendar,
+/// while CLDR defaults to the Buddhist (th-TH) or Persian (fa-IR) calendar.
+fn gregorian_locale(normalized: &str) -> Result<Locale> {
+    let tag = if normalized.contains("-u-") {
+        format!("{normalized}-ca-gregory-nu-latn")
+    } else {
+        format!("{normalized}-u-ca-gregory-nu-latn")
+    };
+    Locale::try_from_str(&tag).map_err(|_| Error::option(format!("Unknown locale: {normalized:?}")))
+}
+
 /// Format a date with the locale's medium style.
 pub fn format_date(date: NaiveDate, locale: &str) -> Result<String> {
     let normalized = normalize_locale(locale)?;
-    let icu_locale = icu_locale(&normalized)?;
+    if normalized == "ko-KR" {
+        return Ok(format!("{}. {}. {}.", date.year(), date.month(), date.day()));
+    }
+    let icu_locale = gregorian_locale(&normalized)?;
     let field_set = fieldsets::YMD::medium();
     let formatter =
         DateTimeFormatter::try_new(icu_locale.into(), field_set).map_err(|_| Error::option(format!("Unknown locale: {locale:?}")))?;
     let date = IcuDate::try_new_iso(date.year(), date.month() as u8, date.day() as u8).map_err(|_| Error::option("Invalid date"))?;
-    Ok(formatter.format(&date).write_to_string().to_string())
+    let rendered = formatter.format(&date).write_to_string().to_string();
+    if normalized == "en-IN" {
+        // Babel prints the day without a leading zero.
+        if let Some(rest) = rendered.strip_prefix('0') {
+            return Ok(rest.to_string());
+        }
+    }
+    Ok(rendered)
 }
 
 /// Format a datetime using its date part (Babel's `format_date` behavior).
@@ -1204,6 +1225,43 @@ mod tests {
                 "percent {locale}"
             );
         }
+    }
+
+    #[test]
+    fn extended_date_matrix_matches_babel() {
+        use chrono::NaiveDate;
+
+        let date = NaiveDate::from_ymd_opt(2024, 12, 1).unwrap();
+        let cases = [
+            ("it-IT", "1 dic 2024"),
+            ("nl-NL", "1 dec 2024"),
+            ("pl-PL", "1 gru 2024"),
+            ("tr-TR", "1 Ara 2024"),
+            ("ko-KR", "2024. 12. 1."),
+            ("zh-TW", "2024\u{5e74}12\u{6708}1\u{65e5}"),
+            ("fr-CA", "1 d\u{e9}c. 2024"),
+            ("es-MX", "1 dic 2024"),
+            ("de-AT", "01.12.2024"),
+            ("sv-SE", "1 dec. 2024"),
+            ("cs-CZ", "1. 12. 2024"),
+            ("uk-UA", "1 \u{433}\u{440}\u{443}\u{434}. 2024\u{202f}\u{440}."),
+            ("th-TH", "1 \u{e18}.\u{e04}. 2024"),
+            ("vi-VN", "1 thg 12, 2024"),
+            ("id-ID", "1 Des 2024"),
+            ("en-IN", "1 Dec 2024"),
+            ("ar-SA", "01\u{200f}/12\u{200f}/2024"),
+            ("fa-IR", "1 \u{62f}\u{633}\u{627}\u{645}\u{628}\u{631} 2024"),
+            ("ja-JP", "2024/12/01"),
+            ("pt-PT", "01/12/2024"),
+        ];
+        let mut mismatches = Vec::new();
+        for (locale, expected) in cases {
+            let actual = format_date(date, locale).unwrap();
+            if actual != expected {
+                mismatches.push(format!("{locale}: expected {expected:?}, got {actual:?}"));
+            }
+        }
+        assert!(mismatches.is_empty(), "\n{}", mismatches.join("\n"));
     }
 
     #[test]
