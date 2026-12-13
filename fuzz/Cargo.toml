@@ -8,7 +8,7 @@ edition = "2021"
 cargo-fuzz = true
 
 [dependencies]
-isis-report-lib = { path = "../crates/isis-report-lib" }
+isis-report-lib = { path = "../crates/isis-report-lib", features = ["pdf"] }
 libfuzzer-sys = "0.4"
 serde_json = "1"
 
@@ -43,6 +43,13 @@ bench = false
 [[bin]]
 name = "signing"
 path = "fuzz_targets/signing.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_reader"
+path = "fuzz_targets/pdf_reader.rs"
 test = false
 doc = false
 bench = false
