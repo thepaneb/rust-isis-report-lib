@@ -106,7 +106,7 @@ output keeps the Python-compatible markup.
 `FontFile`/`FontFile2`/`FontFile3` stream is present; the default templates
 embed their fonts.
 
-PDF/A-1b, 2a, 2b, 2u, 3a, 3b, 3u, 4, 4e and 4f are available
+PDF/A-1a, 1b, 2a, 2b, 2u, 3a, 3b, 3u, 4, 4e and 4f are available
 through the same profile:
 
 ```rust
@@ -125,7 +125,7 @@ subset fonts require; PDF/A-2a/2b/2u/3a/3b/3u use PDF 1.7; PDF/A-4, 4e and 4f us
 and write `pdfaid:rev=2020`. PDF/A-4f requires at least one embedded file.
 PDF/A-3a, PDF/A-3b, PDF/A-3u, PDF/A-4e and PDF/A-4f support attachments through
 `PdfAttachment`;
-PDF/A-1b, PDF/A-2a, PDF/A-2b, PDF/A-2u and PDF/A-4 base reject them. PDF/A-2a/2b/2u/3a/3b/3u can be combined with PDF/UA-1:
+PDF/A-1a, PDF/A-1b, PDF/A-2a, PDF/A-2b, PDF/A-2u and PDF/A-4 base reject them. PDF/A-2a/2b/2u/3a/3b/3u can be combined with PDF/UA-1:
 the XMP packet declares the `pdfuaid` extension schema. PDF/A-4 can be combined
 with PDF/UA-2 (both are PDF 2.0) but not with PDF/UA-1, which requires a PDF 1.7
 header. PDF/A-4 writes no legacy Info dictionary; metadata lives in XMP.
@@ -329,7 +329,7 @@ isis-report attachments extract report.pdf --name data.csv -o data.csv
 explicit `--input-format`, and PDF/XLSX output requires a file path.
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
-`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-ua-2`, `--pdf-a <1b|2a|2b|2u|3a|3b|3u|4|4e|4f>`,
+`--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-ua-2`, `--pdf-a <1a|1b|2a|2b|2u|3a|3b|3u|4|4e|4f>`,
 `--author`, `--subject`, `--keywords`, `--attach <path>` (repeatable),
 `--user-password-env`, `--owner-password-env`, `--permissions <list>` and
 `--no-encrypt-metadata`. The profile, metadata, attachment and encryption flags

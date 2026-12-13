@@ -477,8 +477,8 @@ fn cli_command() -> clap::Command {
                 Arg::new("pdf-a")
                     .long("pdf-a")
                     .value_name("LEVEL")
-                    .value_parser(["1b", "2a", "2b", "2u", "3a", "3b", "3u", "4", "4e", "4f"])
-                    .help("Emit PDF/A-1b, 2a, 2b, 2u, 3a, 3b, 3u, 4, 4e or 4f (PDF only)."),
+                    .value_parser(["1a", "1b", "2a", "2b", "2u", "3a", "3b", "3u", "4", "4e", "4f"])
+                    .help("Emit PDF/A-1a, 1b, 2a, 2b, 2u, 3a, 3b, 3u, 4, 4e or 4f (PDF only)."),
             )
             .arg(
                 Arg::new("user-password-env")
@@ -542,6 +542,7 @@ fn pdf_cli_options(matches: &clap::ArgMatches) -> PdfCliOptions {
         pdf_ua: generate.get_flag("pdf-ua"),
         pdf_ua2: generate.get_flag("pdf-ua-2"),
         pdf_a: generate.get_one::<String>("pdf-a").map(|value| match value.as_str() {
+            "1a" => PdfAConformance::A1a,
             "1b" => PdfAConformance::A1b,
             "2a" => PdfAConformance::A2a,
             "2b" => PdfAConformance::A2b,
@@ -552,7 +553,7 @@ fn pdf_cli_options(matches: &clap::ArgMatches) -> PdfCliOptions {
             "4" => PdfAConformance::A4,
             "4e" => PdfAConformance::A4e,
             "4f" => PdfAConformance::A4f,
-            _ => unreachable!("clap restricts --pdf-a to 1b|2a|2b|2u|3a|3b|3u|4|4e|4f"),
+            _ => unreachable!("clap restricts --pdf-a to 1a|1b|2a|2b|2u|3a|3b|3u|4|4e|4f"),
         }),
         author: generate.get_one::<String>("author").cloned(),
         subject: generate.get_one::<String>("subject").cloned(),

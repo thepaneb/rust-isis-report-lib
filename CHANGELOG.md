@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- PDF/A-1a through `PdfAConformance::A1a` and CLI `--pdf-a 1a`: PDF 1.4 with
+  CIDSet streams, tagged structure and Unicode mapping. veraPDF `1a` accepts
+  the board pack and a simple report.
 - PDF/A-2u and PDF/A-3u through `PdfAConformance::A2u`/`A3u` and CLI
   `--pdf-a 2u|3u`. Level U keeps the PDF/A metadata and output intent; Chromium's
   embedded fonts already carry ToUnicode mappings, so veraPDF `2u`/`3u` accept

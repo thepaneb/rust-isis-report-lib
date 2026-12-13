@@ -290,6 +290,9 @@ impl PdfMetadata {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum PdfAConformance {
+    /// PDF/A-1a (ISO 19005-1, PDF 1.4 accessible conformance).
+    #[serde(rename = "1a")]
+    A1a,
     /// PDF/A-1b (ISO 19005-1, PDF 1.4 basic conformance).
     #[serde(rename = "1b")]
     A1b,
@@ -326,7 +329,7 @@ impl PdfAConformance {
     /// PDF/A part number (`2`, `3` or `4`).
     pub fn part(self) -> u8 {
         match self {
-            Self::A1b => 1,
+            Self::A1a | Self::A1b => 1,
             Self::A2a | Self::A2b | Self::A2u => 2,
             Self::A3a | Self::A3b | Self::A3u => 3,
             Self::A4 | Self::A4e | Self::A4f => 4,
@@ -337,8 +340,8 @@ impl PdfAConformance {
     /// PDF/A-4 base conformance, which has no conformance level.
     pub fn conformance(self) -> &'static str {
         match self {
+            Self::A1a | Self::A2a | Self::A3a => "A",
             Self::A1b | Self::A2b | Self::A3b => "B",
-            Self::A2a | Self::A3a => "A",
             Self::A2u | Self::A3u => "U",
             Self::A4 => "",
             Self::A4e => "E",
@@ -351,7 +354,7 @@ impl PdfAConformance {
     /// Level A requires tagged PDF, logical structure and Unicode text
     /// mapping, so the output is rendered and post-processed like PDF/UA.
     pub fn is_level_a(self) -> bool {
-        matches!(self, Self::A2a | Self::A3a)
+        matches!(self, Self::A1a | Self::A2a | Self::A3a)
     }
 }
 
@@ -1910,9 +1913,9 @@ pub(crate) async fn render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
             "PDF/UA-2 requires PDF 2.0; combine it with PDF/A-4 or no PDF/A profile".to_string(),
         ));
     }
-    if !pdf_ua2 && pdf_ua && pdf_a == Some(PdfAConformance::A1b) {
+    if !pdf_ua2 && pdf_ua && pdf_a.is_some_and(|pdf_a| pdf_a.part() == 1) {
         return Err(PdfError::Message(
-            "PDF/A-1b uses PDF 1.4 and cannot be combined with PDF/UA-1".to_string(),
+            "PDF/A-1 uses PDF 1.4 and cannot be combined with PDF/UA-1".to_string(),
         ));
     }
     if ua && encryption.is_some() {
@@ -1989,7 +1992,8 @@ fn validate_attachments(attachments: &[PdfAttachment], pdf_a: Option<PdfAConform
     }
     if matches!(
         pdf_a,
-        Some(PdfAConformance::A1b)
+        Some(PdfAConformance::A1a)
+            | Some(PdfAConformance::A1b)
             | Some(PdfAConformance::A2a)
             | Some(PdfAConformance::A2b)
             | Some(PdfAConformance::A2u)
@@ -3265,7 +3269,7 @@ fn apply_pdf_metadata_with_toc_ua2(
     if pdf_ua2 {
         prepare_pdf_ua2(&mut document)?;
     }
-    if pdf_a == Some(PdfAConformance::A1b) {
+    if pdf_a.is_some_and(|pdf_a| pdf_a.part() == 1) {
         add_cid_sets(&mut document)?;
     }
 
@@ -3277,7 +3281,7 @@ fn apply_pdf_metadata_with_toc_ua2(
     if pdf_a.is_some() {
         document.trailer.set("ID", pdf_file_id(metadata, &now));
     }
-    if pdf_a == Some(PdfAConformance::A1b) {
+    if pdf_a.is_some_and(|pdf_a| pdf_a.part() == 1) {
         // PDF/A-1 is PDF 1.4: no cross-reference streams or object streams.
         document.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceTable;
     }
@@ -4100,6 +4104,7 @@ mod tests {
         assert!(profile.pdf_ua);
         assert!(profile.pdf_a.is_none());
         assert!(profile.metadata.is_none());
+        assert_eq!(serde_json::to_string(&PdfAConformance::A1a).unwrap(), "\"1a\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A1b).unwrap(), "\"1b\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A2a).unwrap(), "\"2a\"");
         assert_eq!(serde_json::to_string(&PdfAConformance::A2b).unwrap(), "\"2b\"");
@@ -4116,6 +4121,7 @@ mod tests {
         assert_eq!(profile.pdf_a, Some(PdfAConformance::A4f));
         assert_eq!(PdfAConformance::A1b.part(), 1);
         assert_eq!(PdfAConformance::A1b.conformance(), "B");
+        assert!(PdfAConformance::A1a.is_level_a());
         assert!(PdfAConformance::A2a.is_level_a());
         assert!(PdfAConformance::A3a.is_level_a());
         assert!(!PdfAConformance::A2b.is_level_a());
@@ -4640,23 +4646,26 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pdf_ua1_rejects_pdfa1b() {
-        let error = render_html_to_pdf_with_metadata_and_pdf_a(
-            "<html></html>",
-            &PdfOptions::default(),
-            &PdfMetadata::new().with_title("T"),
-            true,
-            Some(PdfAConformance::A1b),
-        )
-        .await
-        .unwrap_err();
-        assert!(error.to_string().contains("PDF/A-1b"), "{error}");
+    async fn pdf_ua1_rejects_pdfa1() {
+        for level in [PdfAConformance::A1a, PdfAConformance::A1b] {
+            let error = render_html_to_pdf_with_metadata_and_pdf_a(
+                "<html></html>",
+                &PdfOptions::default(),
+                &PdfMetadata::new().with_title("T"),
+                true,
+                Some(level),
+            )
+            .await
+            .unwrap_err();
+            assert!(error.to_string().contains("PDF/A-1"), "{error}");
+        }
     }
 
     #[test]
     fn pdfa_profile_writes_output_intent_and_xmp() {
         let metadata = PdfMetadata::new().with_title("Archive").with_language("en-US");
         for (level, part, version, conformance) in [
+            (PdfAConformance::A1a, "1", "1.4", "A"),
             (PdfAConformance::A1b, "1", "1.4", "B"),
             (PdfAConformance::A2a, "2", "1.7", "A"),
             (PdfAConformance::A2b, "2", "1.7", "B"),
@@ -5389,6 +5398,7 @@ mod tests {
 <tbody><tr><td>Pen</td><td>10</td></tr></tbody></table>
 </body></html>"#;
         for (level, flavour) in [
+            (PdfAConformance::A1a, "1a"),
             (PdfAConformance::A1b, "1b"),
             (PdfAConformance::A2b, "2b"),
             (PdfAConformance::A2u, "2u"),
