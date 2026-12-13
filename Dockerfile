@@ -6,6 +6,8 @@ COPY crates ./crates
 RUN cargo build --release --locked -p isis-report-lib --features cli --bin isis-report
 
 FROM debian:bookworm-slim
+# Package versions follow the base image; pinning them breaks on every update.
+# hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install --no-install-recommends --yes \
         ca-certificates \
@@ -38,7 +40,8 @@ RUN useradd --create-home --uid 10001 report \
     && chown report:report /data
 ENV CHROME=/usr/local/bin/chromium-container
 ENV ISIS_REPORT_PDF_WORKERS=1
-USER report
+ENV HOME=/home/report
+USER 10001:10001
 WORKDIR /data
 ENTRYPOINT ["isis-report"]
 CMD ["--help"]

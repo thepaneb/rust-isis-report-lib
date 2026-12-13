@@ -50,6 +50,18 @@ jobs:
           done
       - run: cargo check -p isis-report-lib --all-features
 
+  lint:
+    name: Workflow and Dockerfile lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest -color
+      - uses: hadolint/hadolint-action@v3
+        with:
+          dockerfile: Dockerfile
+          failure-threshold: warning
+
   semver:
     name: Semver checks
     runs-on: ubuntu-latest
