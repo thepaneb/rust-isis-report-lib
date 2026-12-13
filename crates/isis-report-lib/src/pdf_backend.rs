@@ -4419,6 +4419,43 @@ mod tests {
         assert_eq!(file.as_deref(), Some("FontFile"));
     }
 
+    #[cfg(all(unix, feature = "weasyprint-cli"))]
+    #[test]
+    #[ignore = "installs a fake weasyprint executable and runs the external shim"]
+    fn weasyprint_backend_runs_the_external_command() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = tempfile::tempdir().unwrap();
+        let script = directory.path().join("weasyprint");
+        std::fs::write(&script, "#!/bin/sh\nout=\"$4\"\nprintf '%%PDF-1.4\\n%%%%EOF\\n' > \"$out\"\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let previous = std::env::var_os("PATH").unwrap_or_default();
+        let mut paths = vec![directory.path().to_path_buf()];
+        paths.extend(std::env::split_paths(&previous));
+        std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
+
+        let options = PdfOptions {
+            backend: PdfBackend::ExternalWeasyPrint,
+            display_header_footer: false,
+            ..PdfOptions::default()
+        };
+        let result = futures::executor::block_on(render_weasyprint("<html><body><p>Hi</p></body></html>", &options));
+        std::env::set_var("PATH", previous);
+        let pdf = result.unwrap();
+        assert!(pdf.starts_with(b"%PDF-"), "{pdf:?}");
+    }
+
+    #[test]
+    #[ignore = "requires a local Chromium/Chrome installation"]
+    fn debug_dir_rejects_an_empty_path() {
+        let options = PdfOptions {
+            debug_dir: Some(PathBuf::new()),
+            ..PdfOptions::default()
+        };
+        let error = futures::executor::block_on(render_html_to_pdf("<html></html>", &options)).unwrap_err();
+        assert!(error.to_string().contains("non-empty"), "{error}");
+    }
+
     #[test]
     fn print_params_cover_overrides_and_invalid_sizes() {
         let options = PdfOptions {
