@@ -11,6 +11,9 @@ All notable changes to this project are documented here. The format follows
   `PdfMetadata`, `PdfError`, ...) and the `PdfRenderer` port. `pdf_backend`
   now implements the port with `ChromiumRenderer`, and the `generate_pdf*`
   entry points live in `api` as the composition root.
+- `parity/public_api.py` locks the public surface in `parity/public-api.txt`
+  (CI fails when it changes), and `docs/stability.md` documents the curated
+  surface.
 
 ### Changed
 - `service` renders through the `PdfRenderer` port instead of calling

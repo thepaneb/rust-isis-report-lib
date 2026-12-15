@@ -85,8 +85,8 @@ Updated after the `1.3.0` release.
 
 - Move the Chromium backend into `isis-report-pdf` once that crate is
   published: the `PdfRenderer` port already isolates it from the service.
-- Curate the public API: a facade with intentional exports, or `pub(crate)`
-  visibility for what is not part of the contract.
+- At 2.0, hide the non-curated module surface: the curated contract is the
+  crate root, and `parity/public-api.txt` records everything else.
 - Use typed errors where callers must react (today `Payload(String)` and
   `Message(String)` lose the cause).
 
