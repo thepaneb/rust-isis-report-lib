@@ -232,20 +232,52 @@ pub(super) fn xmp_metadata(metadata: &PdfMetadata, pdf_ua: bool, pdf_ua2: bool, 
             description.push_str("<pdfaid:rev>2020</pdfaid:rev>");
         }
     }
-    let pdfa_ua_extension = if (pdf_ua || pdf_ua2) && pdf_a.is_some() {
-        "<pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\">\
-         <pdfaSchema:schema>PDF/UA Universal Accessibility Schema</pdfaSchema:schema>\
-         <pdfaSchema:namespaceURI>http://www.aiim.org/pdfua/ns/id/</pdfaSchema:namespaceURI>\
-         <pdfaSchema:prefix>pdfuaid</pdfaSchema:prefix>\
-         <pdfaSchema:property><rdf:Seq><rdf:li rdf:parseType=\"Resource\">\
-         <pdfaProperty:name>part</pdfaProperty:name>\
-         <pdfaProperty:valueType>Integer</pdfaProperty:valueType>\
-         <pdfaProperty:category>internal</pdfaProperty:category>\
-         <pdfaProperty:description>Part of ISO 14289 standard</pdfaProperty:description>\
-         </rdf:li></rdf:Seq></pdfaSchema:property>\
-         </rdf:li></rdf:Bag></pdfaExtension:schemas>"
+    let mut extension_schemas = String::new();
+    if (pdf_ua || pdf_ua2) && pdf_a.is_some() {
+        extension_schemas.push_str(
+            "<rdf:li rdf:parseType=\"Resource\">\
+             <pdfaSchema:schema>PDF/UA Universal Accessibility Schema</pdfaSchema:schema>\
+             <pdfaSchema:namespaceURI>http://www.aiim.org/pdfua/ns/id/</pdfaSchema:namespaceURI>\
+             <pdfaSchema:prefix>pdfuaid</pdfaSchema:prefix>\
+             <pdfaSchema:property><rdf:Seq><rdf:li rdf:parseType=\"Resource\">\
+             <pdfaProperty:name>part</pdfaProperty:name>\
+             <pdfaProperty:valueType>Integer</pdfaProperty:valueType>\
+             <pdfaProperty:category>internal</pdfaProperty:category>\
+             <pdfaProperty:description>Part of ISO 14289 standard</pdfaProperty:description>\
+             </rdf:li></rdf:Seq></pdfaSchema:property>\
+             </rdf:li>",
+        );
+    }
+    let mut factur_x_namespace = "";
+    if let Some(factur_x) = &metadata.factur_x {
+        description.push_str(&format!(
+            "<fx:DocumentType>INVOICE</fx:DocumentType>\
+             <fx:DocumentFileName>{}</fx:DocumentFileName>\
+             <fx:Version>{}</fx:Version>\
+             <fx:ConformanceLevel>{}</fx:ConformanceLevel>",
+            xml_escape(&factur_x.file_name),
+            xml_escape(&factur_x.version),
+            factur_x.level.as_str()
+        ));
+        extension_schemas.push_str(
+            "<rdf:li rdf:parseType=\"Resource\">\
+             <pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema>\
+             <pdfaSchema:namespaceURI>urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#</pdfaSchema:namespaceURI>\
+             <pdfaSchema:prefix>fx</pdfaSchema:prefix>\
+             <pdfaSchema:property><rdf:Seq>\
+             <rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentFileName</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>name of the embedded XML invoice file</pdfaProperty:description></rdf:li>\
+             <rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentType</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>INVOICE</pdfaProperty:description></rdf:li>\
+             <rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>Version</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The version of the Factur-X XML schema</pdfaProperty:description></rdf:li>\
+             <rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>ConformanceLevel</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The conformance level of the embedded Factur-X XML</pdfaProperty:description></rdf:li>\
+             </rdf:Seq></pdfaSchema:property>\
+             </rdf:li>",
+        );
+        factur_x_namespace = "xmlns:fx=\"urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#\" ";
+    }
+    let pdfa_extensions = if extension_schemas.is_empty() {
+        String::new()
     } else {
-        ""
+        format!("<pdfaExtension:schemas><rdf:Bag>{extension_schemas}</rdf:Bag></pdfaExtension:schemas>")
     };
     format!(
         "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n\
@@ -257,7 +289,7 @@ pub(super) fn xmp_metadata(metadata: &PdfMetadata, pdf_ua: bool, pdf_ua2: bool, 
          xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" \
          xmlns:pdfaExtension=\"http://www.aiim.org/pdfa/ns/extension/\" \
          xmlns:pdfaSchema=\"http://www.aiim.org/pdfa/ns/schema#\" \
-         xmlns:pdfaProperty=\"http://www.aiim.org/pdfa/ns/property#\">{description}{pdfa_ua_extension}</rdf:Description>\n\
+         xmlns:pdfaProperty=\"http://www.aiim.org/pdfa/ns/property#\" {factur_x_namespace}>{description}{pdfa_extensions}</rdf:Description>\n\
          </rdf:RDF>\n\
          </x:xmpmeta>\n\
          <?xpacket end=\"w\"?>"
@@ -308,6 +340,29 @@ pub(super) fn apply_pdf_metadata_with_toc_ua2(
     if ua && encryption.is_some() {
         return Err(PdfError::Message("PDF/UA output cannot be encrypted in this release".to_string()));
     }
+    let factur_x_attachment = metadata.factur_x.as_ref().map(FacturX::attachment);
+    if let Some(factur_x) = factur_x_attachment.as_ref() {
+        if pdf_a != Some(PdfAConformance::A3b) {
+            return Err(PdfError::Message(
+                "Factur-X requires PDF/A-3b; use PdfProfile::with_factur_x".to_string(),
+            ));
+        }
+        if attachments.iter().any(|attachment| attachment.name == factur_x.name) {
+            return Err(PdfError::Message(format!("Factur-X is already attached as {:?}", factur_x.name)));
+        }
+    }
+    let merged_attachments;
+    let attachments: &[PdfAttachment] = match &factur_x_attachment {
+        Some(extra) => {
+            merged_attachments = attachments
+                .iter()
+                .cloned()
+                .chain(std::iter::once(extra.clone()))
+                .collect::<Vec<_>>();
+            &merged_attachments
+        }
+        None => attachments,
+    };
     if metadata.is_empty() && !accessible && !tagged && pdf_a.is_none() && attachments.is_empty() && encryption.is_none() {
         return Ok(pdf);
     }

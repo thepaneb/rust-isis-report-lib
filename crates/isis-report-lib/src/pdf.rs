@@ -170,6 +170,9 @@ pub struct PdfMetadata {
     pub creator: Option<String>,
     /// BCP-47 language tag.
     pub language: Option<String>,
+    /// Factur-X/ZUGFeRD invoice description; requires PDF/A-3b.
+    #[serde(default)]
+    pub factur_x: Option<FacturX>,
 }
 
 impl PdfMetadata {
@@ -214,6 +217,12 @@ impl PdfMetadata {
         self
     }
 
+    /// Attach a Factur-X/ZUGFeRD invoice description (requires PDF/A-3b).
+    pub fn with_factur_x(mut self, factur_x: FacturX) -> Self {
+        self.factur_x = Some(factur_x);
+        self
+    }
+
     /// Return `true` when no metadata fields are set.
     pub fn is_empty(&self) -> bool {
         self.title.is_none()
@@ -222,6 +231,7 @@ impl PdfMetadata {
             && self.keywords.is_none()
             && self.creator.is_none()
             && self.language.is_none()
+            && self.factur_x.is_none()
     }
 
     /// Derive metadata from the normalized report metadata.
@@ -233,6 +243,7 @@ impl PdfMetadata {
             keywords: meta.keywords().map(str::to_string),
             creator: None,
             language: Some(meta.locale()),
+            ..Self::default()
         }
     }
 
@@ -255,6 +266,9 @@ impl PdfMetadata {
         }
         if overrides.language.is_some() {
             self.language = overrides.language.clone();
+        }
+        if overrides.factur_x.is_some() {
+            self.factur_x = overrides.factur_x.clone();
         }
         self
     }
@@ -437,6 +451,91 @@ impl PdfAttachment {
     pub fn with_relationship(mut self, relationship: PdfAttachmentRelationship) -> Self {
         self.relationship = relationship;
         self
+    }
+}
+
+/// Factur-X/ZUGFeRD conformance level of the embedded invoice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[non_exhaustive]
+pub enum FacturXLevel {
+    /// MINIMUM profile.
+    Minimum,
+    /// BASIC WL profile.
+    BasicWl,
+    /// BASIC profile.
+    Basic,
+    /// EN 16931 profile (default).
+    #[default]
+    En16931,
+    /// EXTENDED profile.
+    Extended,
+}
+
+impl FacturXLevel {
+    /// The level name declared in the XMP metadata.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Minimum => "MINIMUM",
+            Self::BasicWl => "BASIC WL",
+            Self::Basic => "BASIC",
+            Self::En16931 => "EN16931",
+            Self::Extended => "EXTENDED",
+        }
+    }
+}
+
+/// A Factur-X (ZUGFeRD 2.x) invoice embedded in a PDF/A-3 document.
+///
+/// The XML is attached as `factur-x.xml` with the `/Data` relationship and the
+/// XMP metadata declares it, as the Factur-X specification requires. Use
+/// [`PdfProfile::with_factur_x`], which also selects PDF/A-3b.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct FacturX {
+    /// The CII XML invoice.
+    pub xml: String,
+    /// Embedded file name.
+    pub file_name: String,
+    /// Factur-X version declared in the metadata.
+    pub version: String,
+    /// Conformance level declared in the metadata.
+    pub level: FacturXLevel,
+}
+
+impl FacturX {
+    /// Create a Factur-X invoice from its CII XML (EN 16931, version 1.0).
+    pub fn new(xml: impl Into<String>) -> Self {
+        Self {
+            xml: xml.into(),
+            file_name: "factur-x.xml".to_string(),
+            version: "1.0".to_string(),
+            level: FacturXLevel::En16931,
+        }
+    }
+
+    /// Set the embedded file name.
+    pub fn with_file_name(mut self, name: impl Into<String>) -> Self {
+        self.file_name = name.into();
+        self
+    }
+
+    /// Set the Factur-X version declared in the metadata.
+    pub fn with_version(mut self, version: impl Into<String>) -> Self {
+        self.version = version.into();
+        self
+    }
+
+    /// Set the conformance level.
+    pub fn with_level(mut self, level: FacturXLevel) -> Self {
+        self.level = level;
+        self
+    }
+
+    /// The embedded-file attachment for this invoice.
+    pub fn attachment(&self) -> PdfAttachment {
+        PdfAttachment::new(self.file_name.clone(), "application/xml", self.xml.clone().into_bytes())
+            .with_description("Factur-X invoice")
+            .with_relationship(PdfAttachmentRelationship::Data)
     }
 }
 
@@ -698,6 +797,13 @@ impl PdfProfile {
     /// Set the PDF/A conformance target.
     pub fn with_pdf_a(mut self, pdf_a: PdfAConformance) -> Self {
         self.pdf_a = Some(pdf_a);
+        self
+    }
+
+    /// Attach a Factur-X/ZUGFeRD invoice and select PDF/A-3b.
+    pub fn with_factur_x(mut self, factur_x: FacturX) -> Self {
+        self.pdf_a = Some(PdfAConformance::A3b);
+        self.metadata.get_or_insert_with(PdfMetadata::new).factur_x = Some(factur_x);
         self
     }
 

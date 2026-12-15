@@ -19,7 +19,7 @@ use crate::signing::{generate_ed25519_keypair, generate_hmac_key, sign_pdf, veri
 use crate::value::Value;
 
 #[cfg(feature = "pdf")]
-use crate::{PageFormat, PdfAConformance, PdfAttachment, PdfEncryption, PdfMetadata, PdfPermissions, PdfProfile};
+use crate::{FacturX, FacturXLevel, PageFormat, PdfAConformance, PdfAttachment, PdfEncryption, PdfMetadata, PdfPermissions, PdfProfile};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -260,6 +260,10 @@ pub struct PdfCliOptions {
     pub keywords: Option<String>,
     /// Attachment paths.
     pub attachments: Vec<PathBuf>,
+    /// Factur-X/ZUGFeRD invoice XML path.
+    pub factur_x: Option<PathBuf>,
+    /// Factur-X conformance level.
+    pub factur_x_level: Option<String>,
     /// Environment variable holding the user password.
     pub user_password_env: Option<String>,
     /// Environment variable holding the owner password.
@@ -531,6 +535,20 @@ fn cli_command() -> clap::Command {
                     .action(ArgAction::Append)
                     .help("Attach a file (PDF/A-3b, PDF/A-4e, PDF/A-4f or PDF; repeatable)."),
             )
+            .arg(
+                Arg::new("factur-x")
+                    .long("factur-x")
+                    .value_name("XML")
+                    .help("Embed a Factur-X/ZUGFeRD invoice XML and select PDF/A-3b (PDF only)."),
+            )
+            .arg(
+                Arg::new("factur-x-level")
+                    .long("factur-x-level")
+                    .value_name("LEVEL")
+                    .value_parser(["minimum", "basic-wl", "basic", "en16931", "extended"])
+                    .requires("factur-x")
+                    .help("Factur-X conformance level declared in the metadata (default: en16931)."),
+            )
     })
 }
 
@@ -562,6 +580,8 @@ fn pdf_cli_options(matches: &clap::ArgMatches) -> PdfCliOptions {
             .get_many::<String>("attach")
             .map(|values| values.map(PathBuf::from).collect())
             .unwrap_or_default(),
+        factur_x: generate.get_one::<String>("factur-x").map(PathBuf::from),
+        factur_x_level: generate.get_one::<String>("factur-x-level").cloned(),
         user_password_env: generate.get_one::<String>("user-password-env").cloned(),
         owner_password_env: generate.get_one::<String>("owner-password-env").cloned(),
         permissions: generate.get_one::<String>("permissions").cloned(),
@@ -877,6 +897,9 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
     if args.debug_dir.is_some() && output_format != "pdf" {
         return Err(Error::option("--debug-dir only applies to PDF output"));
     }
+    if pdf.factur_x.is_none() && pdf.factur_x_level.is_some() {
+        return Err(Error::option("--factur-x-level requires --factur-x"));
+    }
     if output_format != "pdf"
         && (pdf.pdf_ua
             || pdf.pdf_ua2
@@ -884,6 +907,7 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
             || pdf.author.is_some()
             || pdf.subject.is_some()
             || pdf.keywords.is_some()
+            || pdf.factur_x.is_some()
             || !pdf.attachments.is_empty())
     {
         return Err(Error::option("--pdf-ua/--author/--subject/--keywords only apply to PDF output"));
@@ -954,6 +978,23 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
                 for path in &pdf.attachments {
                     profile = profile.with_attachment(read_attachment(path)?);
                 }
+            }
+            if let Some(path) = &pdf.factur_x {
+                if pdf.pdf_a.is_some_and(|pdf_a| pdf_a != PdfAConformance::A3b) {
+                    return Err(Error::option("--factur-x requires PDF/A-3b; omit --pdf-a or use --pdf-a 3b"));
+                }
+                let xml = read_text(path, "Factur-X XML")?;
+                let mut invoice = FacturX::new(xml);
+                if let Some(level) = &pdf.factur_x_level {
+                    invoice = invoice.with_level(match level.as_str() {
+                        "minimum" => FacturXLevel::Minimum,
+                        "basic-wl" => FacturXLevel::BasicWl,
+                        "basic" => FacturXLevel::Basic,
+                        "extended" => FacturXLevel::Extended,
+                        _ => FacturXLevel::En16931,
+                    });
+                }
+                profile = profile.with_factur_x(invoice);
             }
             if let Some(encryption) = encryption_from_options(&pdf)? {
                 if pdf.pdf_a.is_some() {
@@ -1488,6 +1529,24 @@ mod tests {
         assert!(!parsed.pdf.pdf_ua);
         assert_eq!(parsed.pdf.pdf_a, Some(PdfAConformance::A4e));
         assert!(parse_from(["isis-report", "generate", "in.json", "--pdf-ua", "--pdf-ua-2"]).is_err());
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn parses_factur_x_flags() {
+        let parsed = parse_from([
+            "isis-report",
+            "generate",
+            "in.json",
+            "--factur-x",
+            "invoice.xml",
+            "--factur-x-level",
+            "minimum",
+        ])
+        .unwrap();
+        assert_eq!(parsed.pdf.factur_x.as_deref(), Some(std::path::Path::new("invoice.xml")));
+        assert_eq!(parsed.pdf.factur_x_level.as_deref(), Some("minimum"));
+        assert!(parse_from(["isis-report", "generate", "in.json", "--factur-x-level", "minimum"]).is_err());
     }
 
     #[test]

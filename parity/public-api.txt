@@ -267,6 +267,7 @@ payload: fn with_title
 payload: struct Limits
 payload: struct Meta
 payload: struct Payload
+pdf: enum FacturXLevel
 pdf: enum PageFormat
 pdf: enum PdfAConformance
 pdf: enum PdfAttachmentRelationship
@@ -274,6 +275,8 @@ pdf: enum PdfBackend
 pdf: enum PdfError
 pdf: fn all
 pdf: fn all_embedded
+pdf: fn as_str
+pdf: fn attachment
 pdf: fn conformance
 pdf: fn default_footer
 pdf: fn deserialize
@@ -304,6 +307,8 @@ pdf: fn with_description
 pdf: fn with_display_header_footer
 pdf: fn with_encrypt_metadata
 pdf: fn with_encryption
+pdf: fn with_factur_x
+pdf: fn with_file_name
 pdf: fn with_fill_forms
 pdf: fn with_footer_template
 pdf: fn with_format
@@ -313,6 +318,7 @@ pdf: fn with_keywords
 pdf: fn with_landscape
 pdf: fn with_language
 pdf: fn with_left
+pdf: fn with_level
 pdf: fn with_margin
 pdf: fn with_metadata
 pdf: fn with_modify
@@ -335,7 +341,9 @@ pdf: fn with_tagged
 pdf: fn with_timeout_ms
 pdf: fn with_title
 pdf: fn with_top
+pdf: fn with_version
 pdf: fn without_encryption
+pdf: struct FacturX
 pdf: struct Margins
 pdf: struct PdfAttachment
 pdf: struct PdfEncryption

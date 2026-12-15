@@ -1335,6 +1335,35 @@ mod tests {
     }
 
     #[test]
+    fn factur_x_embeds_the_invoice_and_declares_it_in_xmp() {
+        let profile = PdfProfile::new().with_factur_x(FacturX::new("<rsm:CrossIndustryInvoice/>"));
+        assert_eq!(profile.pdf_a, Some(PdfAConformance::A3b));
+        assert!(profile.metadata.as_ref().unwrap().factur_x.is_some());
+
+        let invoice = FacturX::new("<rsm:CrossIndustryInvoice></rsm:CrossIndustryInvoice>").with_level(FacturXLevel::Minimum);
+        let metadata = PdfMetadata::new().with_title("Invoice").with_factur_x(invoice);
+        let output = apply_pdf_metadata(minimal_pdf(), &metadata, false, false, Some(PdfAConformance::A3b), &[]).unwrap();
+        let document = Document::load_mem(&output).unwrap();
+        let catalog = document.catalog().unwrap();
+        assert!(catalog.get(b"Names").unwrap().as_dict().unwrap().has(b"EmbeddedFiles"));
+        let associated = catalog.get(b"AF").unwrap().as_array().unwrap();
+        assert_eq!(associated.len(), 1);
+        let filespec = match &associated[0] {
+            Object::Reference(id) => document.get_object(*id).unwrap().as_dict().unwrap(),
+            object => object.as_dict().unwrap(),
+        };
+        assert_eq!(filespec.get(b"F").unwrap().as_str().unwrap(), b"factur-x.xml");
+        assert_eq!(filespec.get(b"AFRelationship").unwrap().as_name().unwrap(), b"Data");
+        let xmp = xmp_stream(&document);
+        assert!(xmp.contains("<fx:DocumentType>INVOICE</fx:DocumentType>"));
+        assert!(xmp.contains("<fx:ConformanceLevel>MINIMUM</fx:ConformanceLevel>"));
+        assert!(xmp.contains("<pdfaSchema:prefix>fx</pdfaSchema:prefix>"));
+
+        let error = apply_pdf_metadata(minimal_pdf(), &metadata, false, false, Some(PdfAConformance::A2b), &[]).unwrap_err();
+        assert!(error.to_string().contains("PDF/A-3b"), "{error}");
+    }
+
+    #[test]
     fn pdf_ua2_xmp_markers() {
         let metadata = PdfMetadata::new().with_title("T").with_language("en-US");
         let xmp = xmp_metadata(&metadata, false, true, None);
