@@ -818,12 +818,15 @@ mod tests {
         ];
         assert_eq!(item_footnotes(&items).len(), 1);
 
-        assert_eq!(margin_value(None, "1in").unwrap(), "1in");
-        assert_eq!(margin_value(Some(&Value::Int(2)), "1in").unwrap(), "2in");
-        assert_eq!(margin_value(Some(&Value::UInt(3)), "1in").unwrap(), "3in");
-        assert_eq!(margin_value(Some(&Value::Float(0.5)), "1in").unwrap(), "0.5in");
-        assert!(margin_value(Some(&Value::Bool(true)), "1in").is_err());
-        assert!(margin_value(Some(&Value::Int(-1)), "1in").is_err());
+        #[cfg(feature = "pdf")]
+        {
+            assert_eq!(margin_value(None, "1in").unwrap(), "1in");
+            assert_eq!(margin_value(Some(&Value::Int(2)), "1in").unwrap(), "2in");
+            assert_eq!(margin_value(Some(&Value::UInt(3)), "1in").unwrap(), "3in");
+            assert_eq!(margin_value(Some(&Value::Float(0.5)), "1in").unwrap(), "0.5in");
+            assert!(margin_value(Some(&Value::Bool(true)), "1in").is_err());
+            assert!(margin_value(Some(&Value::Int(-1)), "1in").is_err());
+        }
 
         let meta = Meta::new();
         let body = value(json!({"type": "text", "title": "Body", "body": "Paragraph"}))
