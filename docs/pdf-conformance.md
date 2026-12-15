@@ -43,6 +43,19 @@ fonts' ToUnicode mappings, which Chromium already embeds.
 Encryption is available for regular PDFs only (AES-256, user/owner passwords
 and permissions).
 
+## Factur-X / ZUGFeRD
+
+`PdfProfile::with_factur_x(FacturX::new(xml))` (or
+`isis-report generate report.json -o invoice.pdf --factur-x invoice.xml`)
+produces a Factur-X hybrid PDF: it selects PDF/A-3b, embeds the CII XML as
+`factur-x.xml` with the `/Data` relationship and declares the invoice in the
+XMP extension schema (`fx:DocumentType`, `fx:DocumentFileName`, `fx:Version`,
+`fx:ConformanceLevel`). The level defaults to EN16931 and can be set with
+`--factur-x-level minimum|basic-wl|basic|en16931|extended`.
+
+The XML must match the declared level; the crate does not validate it against
+the Factur-X schema. veraPDF accepts the output as PDF/A-3b.
+
 ## CLI examples
 
 ```console
