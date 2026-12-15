@@ -99,8 +99,8 @@ Updated after the `1.3.0` release.
 
 ### Product and strategy
 
-- Extend the wasm wrapper with a published JS package and `wasm-bindgen-test`
-  coverage; the [spike](spike-wasm.md) documents the bindings and the glue.
+- Publish the wasm JS package (npm) once the wrapper's JavaScript shims are
+  packaged; the [spike](spike-wasm.md) documents the bindings and the tests.
 
 ## Later or deferred
 
