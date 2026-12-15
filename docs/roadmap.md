@@ -101,9 +101,9 @@ Updated after the `1.3.0` release.
 
 ### Product and strategy
 
-- Run the fulgur comparison now that the experimental `FulgurRenderer` exists
-  behind the `fulgur` feature: gallery documents, veraPDF, throughput and
-  memory against the Chromium pool ([spike](spike-pure-rust-html-pdf.md)).
+- Extend the fulgur comparison: throughput and memory against the Chromium
+  pool and more gallery documents (the board pack comparison, the text overlap
+  and the PDF/UA-1 gap are recorded in the [spike](spike-pure-rust-html-pdf.md)).
 - Evaluate a wasm target for the outputs that do not need a browser
   (HTML/CSV/text), a differentiator Typst already demonstrates.
 - Publish throughput numbers in the book (`docs/performance.md`) to compete

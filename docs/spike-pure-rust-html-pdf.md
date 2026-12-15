@@ -77,6 +77,25 @@ tracked in the roadmap. Both renderer tests pass on Windows: a simple document
 renders to a valid PDF in milliseconds, in-process, and the conformance
 rejections fail closed as expected.
 
+## Experiment results (board pack, Windows)
+
+`cargo run --example fulgur_compare --features fulgur` renders
+`demo/board_pack.json` with both engines and writes four PDFs to
+`target/fulgur-compare/`:
+
+| Metric | Chromium | fulgur |
+| --- | --- | --- |
+| Pages | 2 | 2 |
+| Bytes (plain) | 93,683 | 76,069 |
+| Words extracted | 56 | 59 |
+| Text overlap (Jaccard) | 0.77 | |
+| veraPDF PDF/UA-1 | **PASS** | **FAIL** |
+
+The fulgur PDF/UA-1 output fails exactly one rule: ISO 14289-1:2014 §7.1-3
+("content shall be marked as Artifact or tagged as real content"), with 127
+failed checks on `SESimpleContentItem`. Everything else in the profile passes
+(105 rules, 3,456 checks).
+
 ## Recommendation
 
 Keep Chromium as the default for now. fulgur is the most promising route to a

@@ -36,6 +36,11 @@ path = "examples/xlsx.rs"
 required-features = ["xlsx"]
 
 [[example]]
+name = "fulgur_compare"
+path = "examples/fulgur_compare.rs"
+required-features = ["fulgur"]
+
+[[example]]
 name = "perf_check"
 path = "examples/perf_check.rs"
 required-features = ["xlsx"]
