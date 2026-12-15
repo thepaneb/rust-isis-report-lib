@@ -19,6 +19,7 @@ features = ["cli", "arrow", "sqlite", "weasyprint-cli"]
 [lib]
 name = "isis_report_lib"
 path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
 
 [[bin]]
 name = "isis-report"
@@ -91,6 +92,7 @@ polars = ["dep:polars"]
 duckdb = ["dep:duckdb"]
 sqlite = ["dep:rusqlite"]
 schema = []
+wasm = ["dep:wasm-bindgen", "schema"]
 weasyprint-cli = ["pdf"]
 fulgur = ["pdf", "dep:fulgur"]
 cli = ["dep:clap", "pdf", "xlsx", "email", "sign", "schema"]
@@ -139,3 +141,8 @@ proptest = "1"
 roxmltree = "0.20"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 criterion = "0.8"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = { version = "0.2", optional = true }
+getrandom = { version = "0.3", features = ["wasm_js"] }
+chrono = { workspace = true, features = ["wasmbind"] }

@@ -76,6 +76,8 @@ pub mod signing;
 pub mod text;
 pub mod toon;
 pub mod value;
+#[cfg(all(feature = "wasm", target_arch = "wasm32"))]
+pub mod wasm;
 
 pub use api::{
     agenerate_csv, agenerate_csv_from_toon, agenerate_many, agenerate_pdf, agenerate_pdf_from_toon, agenerate_xlsx,

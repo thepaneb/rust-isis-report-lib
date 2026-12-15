@@ -43,6 +43,7 @@ const OUTER: &[&str] = &[
     "rendering",
     "report",
     "signing",
+    "wasm",
 ];
 
 /// Infrastructure that the application may still reach directly: `rendering`

@@ -125,6 +125,17 @@ jobs:
           ISIS_REPORT_PDF_WORKERS: "1"
         run: "cargo test -p isis-report-lib --features cli --lib pdf_backend::tests:: -- --ignored --test-threads=1"
 
+  wasm:
+    name: wasm32 check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p isis-report-lib --target wasm32-unknown-unknown --no-default-features --features wasm
+
   msrv:
     name: MSRV 1.89
     runs-on: ubuntu-latest
