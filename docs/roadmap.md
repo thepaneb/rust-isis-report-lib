@@ -101,6 +101,38 @@ Updated after the `1.3.0` release.
 
 - Publish the wasm JS package (npm) once the wrapper's JavaScript shims are
   packaged; the [spike](spike-wasm.md) documents the bindings and the tests.
+- Factur-X / ZUGFeRD: package the invoice XML as a PDF/A-3b embedded file with
+  the right metadata - the conformance and attachment support already exists.
+- Real PDF signatures (PAdES/PKCS#7) with a timestamp authority, next to the
+  origin/integrity seal.
+- More input adapters (Parquet and Excel through Arrow) and a template lint
+  command that validates MiniJinja templates against a payload.
+- PyO3 bindings so the Python reference can opt into the Rust implementation.
+- Packaging beyond crates.io (Homebrew, winget, Scoop), shell completions, man
+  pages and a web playground.
+
+### Quality and engineering
+
+- Model-check the PDF pool with `loom` (threads, mutexes, mpsc, restarts and
+  cancellation).
+- Differential fuzzing Rust against Python using the golden fixtures.
+- `tracing` spans and metrics next to the optional `log` feature.
+- Run the fulgur benchmarks in CI; keep the weekly mutants run advisory.
+
+### Performance and determinism
+
+- Close the fulgur conformance gap (PDF/UA-1 fails one veraPDF rule today) and
+  adopt it as the official alternative backend.
+- Measure and document the Chromium pool cold start.
+- Expose the streaming CSV/text/XLSX writers as public APIs so large exports do
+  not materialize the whole output.
+
+### Documentation and community
+
+- A cookbook (board pack, invoice, RTL, crosstab) and a PT-BR translation of
+  the book.
+- A "coming from ReportLab/WeasyPrint" guide next to the Python migration page.
+- Issue/PR templates for this repository and a public roadmap page.
 
 ## Later or deferred
 
