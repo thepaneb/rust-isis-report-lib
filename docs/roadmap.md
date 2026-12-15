@@ -97,8 +97,9 @@ Updated after the `1.3.0` release.
 
 ### Product and strategy
 
-- Evaluate a wasm target for the outputs that do not need a browser
-  (HTML/CSV/text), a differentiator Typst already demonstrates.
+- Add a wasm wrapper for the browser-free outputs: the [spike](spike-wasm.md)
+  shows the core compiles for `wasm32-unknown-unknown`, but it needs a
+  `wasm-bindgen` entry point plus JavaScript glue for randomness and time.
 
 ## Later or deferred
 
