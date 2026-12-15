@@ -28,6 +28,7 @@ jobs:
       - run: |
           mkdir -p _site/book
           cp -r target/book/* _site/book/
+          printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=book/"><link rel="canonical" href="book/"><title>isis-report-lib (Rust)</title>\n' > _site/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
