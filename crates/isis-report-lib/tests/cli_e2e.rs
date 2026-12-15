@@ -729,11 +729,9 @@ fn binary_generates_pdfa3_with_attachment() {
     assert!(xmp.contains("<pdfaid:part>3</pdfaid:part>"));
 }
 
-#[cfg(all(unix, feature = "sign"))]
+#[cfg(feature = "sign")]
 #[test]
 fn binary_warns_about_world_readable_keys_and_can_require_strict_modes() {
-    use std::os::unix::fs::PermissionsExt;
-
     let directory = tempfile::tempdir().unwrap();
     let key = directory.path().join("key.bin");
     let output = Command::new(binary())
@@ -741,37 +739,63 @@ fn binary_warns_about_world_readable_keys_and_can_require_strict_modes() {
         .output()
         .unwrap();
     assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
-    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
 
     let pdf = directory.path().join("input.pdf");
     std::fs::write(&pdf, b"%PDF-1.4\ntrailer\n%%EOF\n").unwrap();
     let signed = directory.path().join("signed.pdf");
-    let output = Command::new(binary())
-        .args([
-            "sign",
-            pdf.to_str().unwrap(),
-            "--key-file",
-            key.to_str().unwrap(),
-            "--output",
-            signed.to_str().unwrap(),
-        ])
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("chmod 600"));
 
-    let output = Command::new(binary())
-        .args([
-            "sign",
-            pdf.to_str().unwrap(),
-            "--key-file",
-            key.to_str().unwrap(),
-            "--require-key-permissions",
-        ])
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("readable by group/others"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        let output = Command::new(binary())
+            .args([
+                "sign",
+                pdf.to_str().unwrap(),
+                "--key-file",
+                key.to_str().unwrap(),
+                "--output",
+                signed.to_str().unwrap(),
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("chmod 600"));
+
+        let output = Command::new(binary())
+            .args([
+                "sign",
+                pdf.to_str().unwrap(),
+                "--key-file",
+                key.to_str().unwrap(),
+                "--require-key-permissions",
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("readable by group/others"));
+    }
+
+    #[cfg(not(unix))]
+    {
+        // Windows has no POSIX permission bits: the strict flag is accepted and
+        // signing succeeds.
+        let output = Command::new(binary())
+            .args([
+                "sign",
+                pdf.to_str().unwrap(),
+                "--key-file",
+                key.to_str().unwrap(),
+                "--output",
+                signed.to_str().unwrap(),
+                "--require-key-permissions",
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    }
 }
 
 #[test]

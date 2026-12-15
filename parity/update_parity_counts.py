@@ -34,7 +34,7 @@ PYTHON_GREW = re.compile(r"(The Python suite grew to )\d+( files / )\d+( tests)"
 # Matrix rows: | `test_api_docs.py` | 1 | rustdoc ... |
 MATRIX_ROW = re.compile(r"^(\| \`)(test_[a-z_]+\.py)(\` \| )\d+( \|)", re.MULTILINE)
 RUST_ENTRIES = re.compile(
-    r"(Rust workspace currently has \*\*)\d+( test entries\*\* \(including )\d+( doctests\))"
+    r"(Rust workspace\s+currently has \*\*)\d+( test entries\*\* \(including )\d+( doctests\))"
 )
 RUST_SUITE = re.compile(r"(The Rust suite is now at \*\*)\d+( entries\*\*)")
 

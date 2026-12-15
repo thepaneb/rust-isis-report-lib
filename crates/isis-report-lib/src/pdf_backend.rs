@@ -4422,34 +4422,39 @@ mod tests {
         assert_eq!(file.as_deref(), Some("FontFile"));
     }
 
-    #[cfg(all(unix, feature = "weasyprint-cli"))]
+    #[cfg(feature = "weasyprint-cli")]
     #[test]
     #[ignore = "installs a fake weasyprint executable and runs the external shim"]
     fn weasyprint_backend_runs_the_external_command() {
-        use std::os::unix::fs::PermissionsExt;
+        // The fake executable is a shell script, so the test only runs on Unix;
+        // it is compiled everywhere to keep the test counts stable.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
 
-        // The test changes the process PATH, so it only runs on request.
-        if std::env::var_os("ISIS_REPORT_WEASYPRINT_TEST").is_none() {
-            return;
+            // The test changes the process PATH, so it only runs on request.
+            if std::env::var_os("ISIS_REPORT_WEASYPRINT_TEST").is_none() {
+                return;
+            }
+            let directory = tempfile::tempdir().unwrap();
+            let script = directory.path().join("weasyprint");
+            std::fs::write(&script, "#!/bin/sh\nout=\"$4\"\nprintf '%%PDF-1.4\\n%%%%EOF\\n' > \"$out\"\n").unwrap();
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let previous = std::env::var_os("PATH").unwrap_or_default();
+            let mut paths = vec![directory.path().to_path_buf()];
+            paths.extend(std::env::split_paths(&previous));
+            std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
+
+            let options = PdfOptions {
+                backend: PdfBackend::ExternalWeasyPrint,
+                display_header_footer: false,
+                ..PdfOptions::default()
+            };
+            let result = futures::executor::block_on(render_weasyprint("<html><body><p>Hi</p></body></html>", &options));
+            std::env::set_var("PATH", previous);
+            let pdf = result.unwrap();
+            assert!(pdf.starts_with(b"%PDF-"), "{pdf:?}");
         }
-        let directory = tempfile::tempdir().unwrap();
-        let script = directory.path().join("weasyprint");
-        std::fs::write(&script, "#!/bin/sh\nout=\"$4\"\nprintf '%%PDF-1.4\\n%%%%EOF\\n' > \"$out\"\n").unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let previous = std::env::var_os("PATH").unwrap_or_default();
-        let mut paths = vec![directory.path().to_path_buf()];
-        paths.extend(std::env::split_paths(&previous));
-        std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
-
-        let options = PdfOptions {
-            backend: PdfBackend::ExternalWeasyPrint,
-            display_header_footer: false,
-            ..PdfOptions::default()
-        };
-        let result = futures::executor::block_on(render_weasyprint("<html><body><p>Hi</p></body></html>", &options));
-        std::env::set_var("PATH", previous);
-        let pdf = result.unwrap();
-        assert!(pdf.starts_with(b"%PDF-"), "{pdf:?}");
     }
 
     #[test]
