@@ -80,6 +80,46 @@ Updated after the `1.3.0` release.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
 - Keep the [release checklist](release.md) current after each release.
 
+### Architecture
+
+- Introduce a `PdfRenderer` port (trait) and move the backend into
+  `isis-report-pdf`, so Chromium, WeasyPrint and a future in-process engine
+  can be swapped without touching the service layer.
+- Split `pdf_backend.rs` into submodules by responsibility (pool/CDP, PDF/A,
+  PDF/UA, XMP, encryption, fonts, attachments); the Python reference already
+  separates `pdf.py`, `pdf_backends.py` and `pdf_metadata.py`.
+- Break the `value <-> pyops` module cycle.
+- Curate the public API: a facade with intentional exports, or `pub(crate)`
+  visibility for what is not part of the contract.
+- Use typed errors where callers must react (today `Payload(String)` and
+  `Message(String)` lose the cause).
+
+### Python parity
+
+- Add a native WeasyPrint backend (Rust currently only ships the
+  `weasyprint-cli` shim).
+- Bring the Python site's "comparison" and "security model (ASVS)" content
+  into the book.
+- Generate `docs/parity.md` from the real test counts instead of maintaining
+  it by hand.
+
+### Quality and CI
+
+- Add CodeQL for Rust and `cargo-mutants` (Python already runs Semgrep/CodeQL
+  and a mutmut smoke).
+- Check the book's links (some point at the site root, which now redirects).
+- Add architecture tests that lock the module dependency rule.
+
+### Product and strategy
+
+- Evaluate a deterministic in-process backend (Typst or similar) behind the
+  same port: it cuts the Chromium operational cost and improves
+  reproducibility for signed reports.
+- Evaluate a wasm target for the outputs that do not need a browser
+  (HTML/CSV/text), a differentiator Typst already demonstrates.
+- Publish throughput numbers in the book (`docs/performance.md`) to compete
+  in the comparison with the alternatives.
+
 ## Later or deferred
 
 - **Python logger filter:** Python installs a logging filter; Rust exposes the
