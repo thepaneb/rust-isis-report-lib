@@ -7,6 +7,12 @@ This repository is maintained with AI assistance.
 - [`EDITORIAL.md`](EDITORIAL.md) — editorial, brand and publication policy.
 - [`README.md`](README.md) — project overview and setup.
 
+## Working style
+
+- Ask first: when a request is ambiguous or a meaningful choice is involved
+  (scope, priority, trade-off, irreversible action), use the question tool with
+  concrete options and a recommended one instead of guessing.
+
 <!-- paneb-editorial:begin -->
 ## Editorial, brand and publications
 
