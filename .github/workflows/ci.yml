@@ -95,6 +95,8 @@ jobs:
       - run: cargo test --workspace --all-features
       - name: Parity counts are current
         run: python3 parity/update_parity_counts.py --check
+      - name: Public API surface is locked
+        run: python3 parity/public_api.py --check
 
   test-platform:
     name: Test (${{ matrix.os }}, cli + PDF e2e)

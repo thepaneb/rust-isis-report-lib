@@ -26,6 +26,18 @@ Behavior that is documented (locale formatting, missing-value handling, quota
 enforcement, fail-closed validation) is part of the contract and is covered by
 tests.
 
+## Curated surface
+
+The crate root re-exports are the curated surface: they are documented in this
+book and used by the examples. Everything else reachable through a `pub` module
+follows the same 1.x rules (no removal within 1.x) but is not curated: it is
+reviewed at the next major release and may be hidden or moved then.
+
+`parity/public-api.txt` records every public item of the crate, and CI fails
+when the surface changes. Adding a `pub` item or a `pub use` is therefore a
+deliberate decision: regenerate the snapshot with
+`python parity/public_api.py` and keep the curated list in mind.
+
 ## Versioning
 
 - **Patch** (`x.y.Z`): bug and security fixes; no new API and no behavior
