@@ -103,8 +103,6 @@ Updated after the `1.3.0` release.
 
 - Evaluate a wasm target for the outputs that do not need a browser
   (HTML/CSV/text), a differentiator Typst already demonstrates.
-- Publish throughput numbers in the book (`docs/performance.md`) to compete
-  in the comparison with the alternatives.
 
 ## Later or deferred
 

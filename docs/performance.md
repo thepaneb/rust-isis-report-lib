@@ -24,29 +24,45 @@ cargo bench -p isis-report-lib --features pdf  --bench security
 Budgets live in `crates/isis-report-lib/benches/budgets.json`. They are
 deliberately generous because CI runners are shared.
 
-## Latest local numbers (1.1.0)
+## Latest local numbers (1.3.0)
 
 | Measurement | Time | Budget |
 | --- | ---: | ---: |
-| `render_html` (300 rows) | 0.009 s | 0.5 s |
-| `generate_csv` | 0.007 s | 0.5 s |
-| `generate_xlsx` | 0.007 s | 0.75 s |
-| `large_csv` (100k rows) | 1.54 s | 10 s |
-| `large_html` (100k rows) | 3.34 s | 10 s |
-| `large_text` (100k rows) | 1.52 s | 5 s |
+| `render_html` (300 rows) | 0.0090 s | 0.5 s |
+| `generate_csv` | 0.0068 s | 0.5 s |
+| `generate_xlsx` | 0.0067 s | 0.75 s |
+| `large_csv` (100k rows) | 1.63 s | 10 s |
+| `large_html` (100k rows) | 3.55 s | 10 s |
+| `large_text` (100k rows) | 1.64 s | 5 s |
 | `large_xlsx` (100k rows) | 1.71 s | 30 s |
-| `generate_pdf` | 0.30 s | 12 s |
-| `generate_many` (4 PDFs, concurrency 2) | 0.72 s | 20 s |
+| `generate_pdf` | 0.322 s | 12 s |
 | `attach_list` | 0.0002 s | 0.5 s |
 | `attach_extract` | 0.0003 s | 0.5 s |
-| `generate_pdf_1a` | 0.34 s | 12 s |
-| `generate_pdf_2a` | 0.27 s | 12 s |
-| `generate_pdf_2u` | 0.19 s | 12 s |
-| `generate_pdf_ua2` | 0.24 s | 12 s |
-| `generate_pdf_a1b` | 0.22 s | 12 s |
+| `generate_many_4` (4 PDFs, concurrency 2) | 0.74 s | 20 s |
+| `generate_pdf_1a` | 0.337 s | 12 s |
+| `generate_pdf_2a` | 0.260 s | 12 s |
+| `generate_pdf_2u` | 0.192 s | 12 s |
+| `generate_pdf_ua2` | 0.251 s | 12 s |
+| `generate_pdf_a1b` | 0.193 s | 12 s |
 
 These are medians on one Windows machine with a warm Chromium pool; compare
 medians across runs, not single samples.
+
+## Renderer comparison (board pack)
+
+The `fulgur` feature adds a pure-Rust renderer next to Chromium. On the demo
+board pack (Windows, debug build, 5 warm renders, peak working set of the
+process tree, measured with `examples/fulgur_throughput`):
+
+| Metric | Chromium | fulgur |
+| --- | ---: | ---: |
+| ms per render | 130 | 147 |
+| Peak memory | 573 MB | 6 MB |
+
+fulgur uses about 95x less memory with comparable speed in an unoptimized
+build. The [pure-Rust HTML to PDF spike](spike-pure-rust-html-pdf.md) has the
+conformance details: the fulgur PDF/UA-1 output currently fails one veraPDF
+rule, and PDF/A, attachments and encryption are not supported by it.
 
 ## Where the scale comes from
 
