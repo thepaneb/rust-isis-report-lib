@@ -1,0 +1,55 @@
+name: Mutants
+
+on:
+  schedule:
+    # Weekly, Monday 04:41 UTC. Advisory only: it never blocks a pull request.
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  mutants:
+    name: cargo-mutants (shard ${{ matrix.shard }}/6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants@27.1.0
+      # Pure-domain modules: the mutation score that matters most and the
+      # fastest suite. `--tests` skips doctests; the PDF e2e tests are ignored.
+      - name: Mutate the pure-domain modules
+        run: >
+          cargo mutants --workspace --shard ${{ matrix.shard }}/6 -j 2 --no-times
+          --cargo-test-arg --tests
+          --annotations github
+          -f crates/isis-report-lib/src/pyops.rs
+          -f crates/isis-report-lib/src/value.rs
+          -f crates/isis-report-lib/src/payload.rs
+          -f crates/isis-report-lib/src/layout.rs
+          -f crates/isis-report-lib/src/formatting.rs
+          -f crates/isis-report-lib/src/toon.rs
+          -f crates/isis-report-lib/src/crosstab.rs
+          -f crates/isis-report-lib/src/text.rs
+          -f crates/isis-report-lib/src/media.rs
+          -f crates/isis-report-lib/src/options.rs
+          -f crates/isis-report-lib/src/error.rs
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutants-shard-${{ matrix.shard }}
+          path: mutants.out/
+          retention-days: 30
