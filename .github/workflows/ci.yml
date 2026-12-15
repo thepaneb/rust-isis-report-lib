@@ -93,6 +93,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --all-features
+      - name: Parity counts are current
+        run: python3 parity/update_parity_counts.py --check
 
   test-platform:
     name: Test (${{ matrix.os }}, cli + PDF e2e)

@@ -3,7 +3,7 @@
 Reference: Python `tests/test_*.py` in
 [`thepaneb/isis-report-lib`](https://github.com/thepaneb/isis-report-lib/tree/main/tests).
 
-The Python suite has **31 test files / 516 test functions**. The Rust workspace
+The Python suite has **31 test files / 549 test functions**. The Rust workspace
 currently has **427 test entries** (including 11 doctests); the counts are not
 directly comparable
 because several Python tests are parametrized or cover Python-only integrations,
@@ -25,7 +25,7 @@ Status legend:
 | --- | ---: | --- | --- |
 | `test_api_docs.py` | 1 | rustdoc/docs.rs; `cargo doc -D warnings`, crate-level quickstart | N/A |
 | `test_charts.py` | 8 | `charts::tests`, `charts::extra_tests` | Covered |
-| `test_cli.py` | 37 | `cli::tests`, `cli::extra_tests`, `tests/cli_e2e.rs` | Covered |
+| `test_cli.py` | 43 | `cli::tests`, `cli::extra_tests`, `tests/cli_e2e.rs` | Covered |
 | `test_crosstab.py` | 9 | `crosstab::tests`, `crosstab::extra_tests`, export/service tests | Covered |
 | `test_demo.py` | 1 | `examples/quickstart`, README examples | N/A |
 | `test_email.py` | 5 | `tests/regressions/email.rs` | Exact |
@@ -43,8 +43,8 @@ Status legend:
 | `test_pdf_e2e.py` | 13 | ignored `pdf_backend` e2e tests, `api_aliases` PDF tests | Covered |
 | `test_pdf_optional.py` | 3 | Cargo feature gating replaces optional imports | N/A |
 | `test_pdf_options.py` | 6 | `pdf_backend::tests`, `service::tests` | Covered |
-| `test_pdf_metadata.py` | 39 | `pdf_backend::tests` (Info/XMP, PDF/A variants, encryption, font audit, signing) | Covered |
-| `test_pdf_metadata_service.py` | 11 | `service::tests`, `pdf_backend::tests` | Covered |
+| `test_pdf_metadata.py` | 63 | `pdf_backend::tests` (Info/XMP, PDF/A variants, encryption, font audit, signing) | Covered |
+| `test_pdf_metadata_service.py` | 13 | `service::tests`, `pdf_backend::tests` | Covered |
 | `test_pdf_pool.py` | 19 | `pdf_backend::tests` (pool reuse, limits, idle, recovery) | Covered |
 | `test_properties.py` | 5 | `tests/regressions/properties.rs` | Exact |
 | `test_rtl.py` | 3 | `parity::rtl`, `rendering::tests` | Covered |
@@ -68,7 +68,7 @@ tracked for later work.
 3. **API reference test** - Python checks a Markdown API reference; Rust uses
    rustdoc and docs.rs, verified with `cargo doc -D warnings`.
 
-The Python suite grew to 31 files / 516 tests for the PDF metadata and encrypted-reading work; the Rust suite now covers the same behaviour, including `audit_pdf_fonts_with_password` and `decrypt_pdf` for permission-only documents.
+The Python suite grew to 31 files / 549 tests for the PDF metadata and encrypted-reading work; the Rust suite now covers the same behaviour, including `audit_pdf_fonts_with_password` and `decrypt_pdf` for permission-only documents.
 
 The crosstab HTML/CSV/XLSX path, the CLI PDF flag forwarding
 (`--header-template`, `--footer-template`, `--allowed-hosts`, `--debug-dir`) and
