@@ -217,6 +217,7 @@ impl Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(any(feature = "xlsx", feature = "arrow"))]
     use std::error::Error as _;
 
     #[test]

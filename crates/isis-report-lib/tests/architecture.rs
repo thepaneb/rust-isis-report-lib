@@ -8,6 +8,8 @@
 //! Add a module to the matching layer when you create one; the
 //! `every_module_is_classified` test fails otherwise.
 
+#![cfg(not(target_arch = "wasm32"))]
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 

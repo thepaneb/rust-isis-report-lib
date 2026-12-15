@@ -137,6 +137,8 @@ env_logger = { version = "0.11", optional = true }
 
 [dev-dependencies]
 tempfile = "3"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 proptest = "1"
 roxmltree = "0.20"
 zip = { version = "9", default-features = false, features = ["deflate"] }
@@ -146,3 +148,6 @@ criterion = "0.8"
 wasm-bindgen = { version = "0.2", optional = true }
 getrandom = { version = "0.3", features = ["wasm_js"] }
 chrono = { workspace = true, features = ["wasmbind"] }
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"

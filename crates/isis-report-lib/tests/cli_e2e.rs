@@ -1,6 +1,6 @@
 //! End-to-end checks that spawn the real `isis-report` binary.
 
-#![cfg(feature = "cli")]
+#![cfg(all(feature = "cli", not(target_arch = "wasm32")))]
 
 use std::io::Write;
 use std::process::{Command, Stdio};

@@ -1,5 +1,7 @@
 //! Consolidated regression suite (one test binary to keep link times bounded).
 
+#![cfg(not(target_arch = "wasm32"))]
+
 #[path = "regressions/api_aliases.rs"]
 mod api_aliases;
 #[path = "regressions/email.rs"]

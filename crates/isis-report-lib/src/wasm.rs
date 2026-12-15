@@ -52,3 +52,36 @@ pub fn generate_xlsx(payload_json: &str) -> Result<Vec<u8>, JsValue> {
 pub fn payload_schema() -> Result<String, JsValue> {
     serde_json::to_string_pretty(&crate::inputs::payload_schema()).map_err(|error| JsValue::from_str(&error.to_string()))
 }
+
+#[cfg(test)]
+mod tests {
+    use wasm_bindgen_test::wasm_bindgen_test;
+
+    use super::*;
+
+    const PAYLOAD: &str = r#"{"meta":{"title":"Hi"},"layout":{"a":{"label":"A"}},"data":[{"a":1}]}"#;
+
+    #[wasm_bindgen_test]
+    fn renders_html_from_json() {
+        let html = render_html(PAYLOAD).unwrap();
+        assert!(html.contains("Hi"), "{html}");
+    }
+
+    #[wasm_bindgen_test]
+    fn renders_text_and_csv() {
+        assert!(render_text(PAYLOAD).unwrap().contains('1'));
+        let csv = generate_csv(PAYLOAD, Some(";".to_string()), Some(true)).unwrap();
+        assert!(csv.contains('A'), "{csv}");
+        assert!(csv.starts_with('\u{feff}'), "expected the BOM");
+    }
+
+    #[wasm_bindgen_test]
+    fn exports_the_schema() {
+        assert!(payload_schema().unwrap().contains("ReportPayload"));
+    }
+
+    #[wasm_bindgen_test]
+    fn invalid_payloads_throw() {
+        assert!(render_html("{").is_err());
+    }
+}

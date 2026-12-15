@@ -135,6 +135,12 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - run: cargo build -p isis-report-lib --target wasm32-unknown-unknown --no-default-features --features wasm
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+      - name: Test the wasm bindings
+        working-directory: crates/isis-report-lib
+        run: wasm-pack test --node --no-default-features --features wasm
 
   msrv:
     name: MSRV 1.89

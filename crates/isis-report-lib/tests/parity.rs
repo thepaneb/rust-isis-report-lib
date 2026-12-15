@@ -1,5 +1,7 @@
 //! Golden parity checks generated from the Python implementation.
 
+#![cfg(not(target_arch = "wasm32"))]
+
 use isis_report_lib::{generate_csv, render_html, render_text, Value};
 
 #[cfg(feature = "xlsx")]

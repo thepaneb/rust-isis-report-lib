@@ -20,6 +20,7 @@
 /debug
 /mutants.out
 /mutants.out.old
+/pkg
 sbom.json
 *.cdx.json
 .venv/
