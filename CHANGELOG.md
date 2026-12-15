@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- The `pdf` module with the PDF vocabulary (`PdfOptions`, `PdfProfile`,
+  `PdfMetadata`, `PdfError`, ...) and the `PdfRenderer` port. `pdf_backend`
+  now implements the port with `ChromiumRenderer`, and the `generate_pdf*`
+  entry points live in `api` as the composition root.
+
+### Changed
+- `service` renders through the `PdfRenderer` port instead of calling
+  `pdf_backend` directly, enforced by the architecture test.
+
 ### Fixed
 - The `Docs` workflow deploys again: GitHub Pages is enabled with the GitHub
   Actions source, so the mdBook site is published at
