@@ -25,11 +25,11 @@ Updated after the `1.3.0` release.
   tests (`pdf_backend` 95.11%); the CI gate is 90%.
 - Rustdoc: `#![warn(missing_docs)]` with **zero missing docs** under default and
   all features; doctests cover the builder, service and input adapters.
-- CI: 13 jobs covering fmt, clippy, semver, fuzz compilation, Linux/Windows/macOS
-  tests, MSRV, cargo-deny, full Chromium PDF e2e on all three platforms,
-  performance budgets, the feature matrix, coverage, and workflow/Dockerfile
-  linting. A separate `Docker` workflow builds and pushes the GHCR image on
-  tags.
+- CI: 14 jobs covering fmt, clippy, semver, fuzz compilation, Linux/Windows/macOS
+  tests, a wasm32 build, MSRV, cargo-deny, full Chromium PDF e2e on all three
+  platforms, performance budgets, the feature matrix, coverage, and
+  workflow/Dockerfile linting. A separate `Docker` workflow builds and pushes
+  the GHCR image on tags.
 - Distribution: crate, GHCR image, composite GitHub Action, demo, gallery and
   PT-BR quickstart.
 
@@ -97,9 +97,8 @@ Updated after the `1.3.0` release.
 
 ### Product and strategy
 
-- Add a wasm wrapper for the browser-free outputs: the [spike](spike-wasm.md)
-  shows the core compiles for `wasm32-unknown-unknown`, but it needs a
-  `wasm-bindgen` entry point plus JavaScript glue for randomness and time.
+- Extend the wasm wrapper with a published JS package and `wasm-bindgen-test`
+  coverage; the [spike](spike-wasm.md) documents the bindings and the glue.
 
 ## Later or deferred
 

@@ -19,6 +19,10 @@ All notable changes to this project are documented here. The format follows
 - `ErrorKind` and `Error::kind()` classify failures without matching message
   text, and the Arrow/Polars/DuckDB/SQLite/XLSX conversions keep the original
   error as `source()`.
+- The `wasm` feature: `wasm-bindgen` bindings (`renderHtml`, `renderText`,
+  `generateCsv`, `generateXlsx`, `payloadSchema`) for
+  `wasm32-unknown-unknown`, with the `getrandom`/`chrono` glue configured and a
+  `wasm32 check` CI job.
 
 ### Changed
 - `service` renders through the `PdfRenderer` port instead of calling

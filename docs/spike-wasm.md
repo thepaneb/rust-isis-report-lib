@@ -54,3 +54,22 @@ hard blocker, and it already sits behind the `pdf` feature.
 Feasible for HTML, CSV, text, XLSX, email and signing, with a dedicated wrapper
 crate and JavaScript glue for randomness and time. Not worth adding to CI until
 the wrapper exists; the PDF path stays native.
+
+## Implemented
+
+The `wasm` feature now ships the wrapper in `src/wasm.rs` (compiled only for
+`wasm32`), exposing JSON-in/JSON-out bindings:
+
+| JS name | Rust export | Output |
+| --- | --- | --- |
+| `renderHtml` | `wasm::render_html` | intermediate HTML |
+| `renderText` | `wasm::render_text` | visible-only, sanitized text |
+| `generateCsv` | `wasm::generate_csv` | CSV text (`delimiter`, `bom`) |
+| `generateXlsx` | `wasm::generate_xlsx` | XLSX bytes (with the `xlsx` feature) |
+| `payloadSchema` | `wasm::payload_schema` | payload JSON Schema |
+
+Errors are thrown as JS exceptions with the error message. The crate builds a
+valid `cdylib` for the target (77 KB debug on the first build) and the CI job
+`wasm32 check` keeps it compiling. The consuming page still needs the
+`wasm-bindgen` glue and the `getrandom`/`chrono` JavaScript shims described
+above; `wasm-pack build --target web --features wasm` is the expected path.
