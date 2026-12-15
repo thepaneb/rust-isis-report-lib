@@ -92,8 +92,10 @@ Updated after the `1.3.0` release.
 
 ### Python parity
 
-- Add a native WeasyPrint backend (Rust currently only ships the
-  `weasyprint-cli` shim).
+- Contribute the missing PDF/A, PDF/UA-2, attachment and encryption support
+  upstream to fulgur instead of writing an own engine (the
+  [spike](spike-pure-rust-html-pdf.md) compares the options); the WeasyPrint
+  shim stays as the external fallback.
 
 ### Product and strategy
 

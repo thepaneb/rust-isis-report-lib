@@ -113,6 +113,33 @@ includes the whole pool and its browser processes. Memory is the decisive
 number - about 95x less - while speed is comparable, with fulgur slightly
 slower in this unoptimized configuration.
 
+## Build our own engine?
+
+The building blocks exist in the Rust ecosystem, but they cover the easy half:
+
+| Stage | Crate(s) | Gap for this project |
+| --- | --- | --- |
+| HTML parsing | `html5ever`, `markup5ever` | none |
+| CSS parsing/matching | `stylo` (Servo) | needs a DOM implementation (`blitz-dom` or our own) |
+| Box layout | `taffy` | block/inline flow, tables and fragmentation are not taffy's job |
+| Text shaping | `parley`, `harfrust`, `swash` | line breaking with floats and widow/orphan control is ours |
+| Paged media | - | page breaks, running headers/footers, margin boxes, footnotes: the hard part |
+| PDF writing | `krilla`, `printpdf`, `pdf-writer` | nothing to write ourselves |
+| Font embedding | `skrifa`, `subsetter` | none |
+
+In other words, the ecosystem already solves parsing, styling, layout and PDF
+serialization. The missing piece is exactly the one that makes WeasyPrint
+WeasyPrint: CSS Paged Media and fragmentation (splitting tables, keeping
+headings with content, repeated table headers, page counters). fulgur is the
+current best effort at that; its own WPT numbers (24% of `css-page`) show how
+much remains even with a dedicated team.
+
+Estimated effort for parity with the current Chromium output: months of work
+for a subset, with the PDF/A, PDF/UA-2, encryption and attachment
+post-processing still on top. The recommendation is to adopt or contribute to
+fulgur instead of writing a fourth engine, and to keep Chromium as the
+reference until the conformance gap closes.
+
 ## Recommendation
 
 Keep Chromium as the default for now. fulgur is the most promising route to a
