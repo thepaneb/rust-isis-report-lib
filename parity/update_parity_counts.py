@@ -96,7 +96,22 @@ def main() -> int:
     original = PARITY_DOC.read_text(encoding="utf-8")
     if args.check:
         if text != original:
-            print("docs/parity.md is stale; run: python parity/update_parity_counts.py", file=sys.stderr)
+            import difflib
+
+            diff = difflib.unified_diff(
+                original.splitlines(),
+                text.splitlines(),
+                "docs/parity.md (committed)",
+                "docs/parity.md (computed)",
+                lineterm="",
+                n=0,
+            )
+            print("\n".join(diff), file=sys.stderr)
+            print(
+                f"docs/parity.md is stale ({rust_entries} Rust test entries, {doctests} doctests); "
+                "run: python parity/update_parity_counts.py",
+                file=sys.stderr,
+            )
             return 1
         print(f"docs/parity.md is current ({rust_entries} Rust test entries, {doctests} doctests)")
         return 0
