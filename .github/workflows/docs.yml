@@ -25,9 +25,12 @@ jobs:
         with:
           mdbook-version: "latest"
       - run: mdbook build
+      - run: |
+          mkdir -p _site/book
+          cp -r target/book/* _site/book/
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: target/book
+          path: _site
 
   deploy:
     name: Deploy to Pages

@@ -10,7 +10,7 @@ build-dir = "target/book"
 create-missing = false
 
 [output.html]
-site-url = "/rust-isis-report-lib/"
+site-url = "/rust-isis-report-lib/book/"
 git-repository-url = "https://github.com/thepaneb/rust-isis-report-lib"
 edit-url-template = "https://github.com/thepaneb/rust-isis-report-lib/edit/main/docs/{path}"
 default-theme = "rust"
