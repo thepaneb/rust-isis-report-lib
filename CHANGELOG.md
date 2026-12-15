@@ -15,6 +15,9 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 - `service` renders through the `PdfRenderer` port instead of calling
   `pdf_backend` directly, enforced by the architecture test.
+- `pdf_backend` is split into submodules (`pool`, `render`, `metadata`,
+  `structure`, `pdfa`, `inspect`, `weasyprint`) with no public API change; the
+  architecture test now also covers nested module files.
 
 ### Fixed
 - The `Docs` workflow deploys again: GitHub Pages is enabled with the GitHub

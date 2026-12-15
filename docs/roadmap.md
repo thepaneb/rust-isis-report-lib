@@ -85,9 +85,6 @@ Updated after the `1.3.0` release.
 
 - Move the Chromium backend into `isis-report-pdf` once that crate is
   published: the `PdfRenderer` port already isolates it from the service.
-- Split `pdf_backend.rs` into submodules by responsibility (pool/CDP, PDF/A,
-  PDF/UA, XMP, encryption, fonts, attachments); the Python reference already
-  separates `pdf.py`, `pdf_backends.py` and `pdf_metadata.py`.
 - Break the `value <-> pyops` module cycle.
 - Curate the public API: a facade with intentional exports, or `pub(crate)`
   visibility for what is not part of the contract.
