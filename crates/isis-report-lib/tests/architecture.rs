@@ -53,18 +53,49 @@ fn source_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
 }
 
+/// Every `.rs` file grouped by its root module: `pdf_backend/pool.rs` belongs
+/// to `pdf_backend`, and `bin/` targets are not library modules.
+fn module_files() -> Vec<(String, PathBuf)> {
+    let mut files = Vec::new();
+    let mut directories = vec![source_dir()];
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(&directory).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                directories.push(path);
+                continue;
+            }
+            if !path.extension().is_some_and(|extension| extension == "rs") {
+                continue;
+            }
+            let relative = path.strip_prefix(source_dir()).unwrap();
+            let first = relative.components().next().unwrap().as_os_str().to_string_lossy().to_string();
+            let root = first.trim_end_matches(".rs").to_string();
+            if root != "lib" && root != "bin" {
+                files.push((root, path));
+            }
+        }
+    }
+    files
+}
+
 /// Production code only: modules keep their `#[cfg(test)]` tests at the end of
 /// the file, and tests may exercise the public API across layers. Line comments
 /// are dropped because documentation links do not create dependencies.
 fn source(module: &str) -> String {
-    let path = source_dir().join(format!("{module}.rs"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
-    let production = match text.find("#[cfg(test)]") {
-        Some(position) => &text[..position],
-        None => &text,
-    };
-    production
-        .lines()
+    let mut text = String::new();
+    for (root, path) in module_files() {
+        if root != module {
+            continue;
+        }
+        let file = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+        match file.find("#[cfg(test)]") {
+            Some(position) => text.push_str(&file[..position]),
+            None => text.push_str(&file),
+        }
+        text.push('\n');
+    }
+    text.lines()
         .filter(|line| !line.trim_start().starts_with("//"))
         .collect::<Vec<_>>()
         .join("\n")
@@ -140,16 +171,7 @@ fn the_infrastructure_does_not_reference_the_pipeline() {
 
 #[test]
 fn every_module_is_classified() {
-    let mut found = BTreeSet::new();
-    for entry in std::fs::read_dir(source_dir()).unwrap() {
-        let path = entry.unwrap().path();
-        let Some(name) = path.file_stem().and_then(|stem| stem.to_str()) else {
-            continue;
-        };
-        if path.extension().is_some_and(|extension| extension == "rs") && name != "lib" {
-            found.insert(name.to_string());
-        }
-    }
+    let found: BTreeSet<String> = module_files().into_iter().map(|(root, _)| root).collect();
     let mut classified = BTreeSet::new();
     for module in DOMAIN.iter().chain(APPLICATION).chain(OUTER) {
         classified.insert((*module).to_string());
