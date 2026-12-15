@@ -99,11 +99,6 @@ Updated after the `1.3.0` release.
 - Generate `docs/parity.md` from the real test counts instead of maintaining
   it by hand.
 
-### Quality and CI
-
-- Schedule `cargo-mutants` (evaluated: works, ~36 s per mutant, 3143 mutants)
-  as a sharded weekly advisory run on the core modules, not a per-push gate.
-
 ### Product and strategy
 
 - Evaluate a deterministic in-process backend (Typst or similar) behind the

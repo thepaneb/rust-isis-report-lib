@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows
 - `parity/public_api.py` locks the public surface in `parity/public-api.txt`
   (CI fails when it changes), and `docs/stability.md` documents the curated
   surface.
+- A weekly advisory `Mutants` workflow runs `cargo-mutants` in six shards over
+  the pure-domain modules (evaluated at ~36 s per mutant locally).
 
 ### Changed
 - `service` renders through the `PdfRenderer` port instead of calling
