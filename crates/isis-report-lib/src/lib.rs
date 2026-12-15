@@ -125,6 +125,8 @@ pub use pdf_attachments::{
 };
 #[cfg(feature = "pdf")]
 pub use pdf_backend::ChromiumRenderer;
+#[cfg(feature = "fulgur")]
+pub use pdf_backend::FulgurRenderer;
 #[cfg(feature = "pdf")]
 pub use pdf_backend::{
     audit_pdf_fonts, audit_pdf_fonts_with_password, default_footer, inspect_pdf_security, is_host_allowed, pdf_pool_stats,

@@ -44,7 +44,13 @@ mod render;
 mod structure;
 mod weasyprint;
 
+#[cfg(feature = "fulgur")]
+mod fulgur_backend;
+
 pub use inspect::*;
+
+#[cfg(feature = "fulgur")]
+pub use fulgur_backend::FulgurRenderer;
 use metadata::*;
 use pdfa::*;
 pub use pool::*;

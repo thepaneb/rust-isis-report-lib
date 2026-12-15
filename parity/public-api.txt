@@ -184,6 +184,7 @@ lib: use media::{normalize_image_src, normalize_watermark, Watermark}
 lib: use options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions}
 lib: use pdf::{PdfRenderFuture, PdfRenderRequest, PdfRenderer}
 lib: use pdf_backend::ChromiumRenderer
+lib: use pdf_backend::FulgurRenderer
 lib: use rendering::{render_report_html, resolve_css_vars}
 lib: use report::{Report, ReportBuilder}
 lib: use service::{prepare_report, PreparedReport, ReportService, TabularReportService}
@@ -358,9 +359,11 @@ pdf_attachments: fn list_pdf_attachments_with_password
 pdf_attachments: struct PdfAttachmentInfo
 pdf_backend: struct ChromiumRenderer
 pdf_backend: use crate::pdf::*
+pdf_backend: use fulgur_backend::FulgurRenderer
 pdf_backend: use inspect::*
 pdf_backend: use pool::*
 pdf_backend: use render::*
+pdf_backend::fulgur_backend: struct FulgurRenderer
 pdf_backend::inspect: fn audit_pdf_fonts
 pdf_backend::inspect: fn audit_pdf_fonts_with_password
 pdf_backend::inspect: fn inspect_pdf_security
