@@ -1,0 +1,70 @@
+# Spike: a pure-Rust HTML to PDF backend
+
+Status: research only - no code yet. The `PdfRenderer` port makes the
+experiment cheap to wire when it starts.
+
+## Why look at it
+
+The Chromium backend is the only heavy runtime dependency of the crate: a
+browser process per pool worker, a large container image and output that can
+change between Chromium versions. A deterministic, in-process renderer would
+cut the operational cost, make signed reports reproducible and open the door to
+a `wasm` target for the HTML/CSV/text exports.
+
+## What exists (reviewed December 2026)
+
+| Stack | What it is | Paged media | Deterministic | Notes |
+| --- | --- | --- | --- | --- |
+| **fulgur** (Blitz + Krilla) | HTML/CSS to PDF library and CLI | Yes: page splitting, `break-*`, orphans/widows, GCPM margin boxes, running headers/footers | Yes, except system-font fallback | MiniJinja built in, tagged PDF/PDF/UA-1, font subsetting, MSRV 1.89 |
+| **Typst** | Typesetting language and engine | Yes (native) | Yes | No HTML input: HTML *export* is experimental; converting HTML to Typst markup drops CSS |
+| **Blitz alone** | HTML parse, style and layout (Stylo + Taffy + Parley) | No PDF output | n/a | The layout half of fulgur; a PDF writer and pagination would be ours to build |
+| **Chromium (current)** | Full browser via CDP | Yes (print CSS) | No across versions | Complete CSS, but a browser process per worker |
+
+fulgur is the only stack that already covers the pipeline this project needs
+(HTML + CSS in, paginated PDF out) with a Rust-native implementation. Its WPT
+pass rates are honest and low for the paged-media suites (`css-page` ~24%,
+`css-multicol` ~5%), so the supported surface is a curated subset, not a
+browser.
+
+## Fit against this project
+
+Needs of the bundled templates and the PDF profiles:
+
+| Requirement | fulgur today | Risk |
+| --- | --- | --- |
+| Tables that break across pages, repeated headers | Page splitting exists; verify with the board pack | Medium |
+| RTL documents (`meta.direction`) | Blitz/Parley handle bidi; verify | Medium |
+| CJK and locale fonts | Font bundling and subsetting; system-font fallback is non-deterministic | Medium |
+| Header/footer templates | GCPM margin boxes and running elements | Medium |
+| PDF/A (1-4), PDF/UA-2, attachments, AES-256 encryption | Only tagged PDF/PDF/UA-1 mentioned; no PDF/A, attachments or encryption | High |
+| Signature seal | Independent of the backend (appends after EOF) | Low |
+| Output stability across versions | Young project (v0.41, first release 2026-03) | High |
+
+The PDF conformance profiles are the hard part: this project post-processes
+Chromium output for PDF/A, PDF/UA-2, encryption and attachments. With a
+different renderer, the post-processing would need to work on its output (the
+`pdf_backend` post-processing is already lopdf-based, which helps) or be
+reimplemented.
+
+## Experiment plan
+
+1. Add `fulgur` behind an optional feature and implement `PdfRenderer` for it
+   (`FulgurRenderer`); no default change.
+2. Render the gallery payloads (board pack, statement, RTL report, 300-row
+   ledger) with both renderers and compare page counts, text extraction and
+   screenshots.
+3. Run the PDF/A and PDF/UA validators (veraPDF) on the fulgur output through
+   the existing post-processing.
+4. Measure cold start, throughput and peak memory against the Chromium pool.
+5. Decide: keep Chromium as the default, adopt fulgur as an alternative
+   backend, or file the gaps upstream and revisit in six months.
+
+Success criteria for adoption: every gallery document renders, veraPDF accepts
+the profiles the Python reference accepts, RTL and CJK look right, and the
+deterministic output is byte-identical across two runs.
+
+## Recommendation
+
+Keep Chromium as the default for now. fulgur is the most promising route to a
+deterministic backend and the port makes the comparison cheap; the conformance
+gap (PDF/A, PDF/UA-2, encryption, attachments) is what decides it.

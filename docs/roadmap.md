@@ -101,9 +101,10 @@ Updated after the `1.3.0` release.
 
 ### Product and strategy
 
-- Evaluate a deterministic in-process backend (Typst or similar) behind the
-  same port: it cuts the Chromium operational cost and improves
-  reproducibility for signed reports.
+- Prototype a pure-Rust HTML to PDF backend (fulgur/Blitz + Krilla) behind the
+  `PdfRenderer` port and compare it with Chromium; the
+  [spike](spike-pure-rust-html-pdf.md) documents the plan and the conformance
+  gap.
 - Evaluate a wasm target for the outputs that do not need a browser
   (HTML/CSV/text), a differentiator Typst already demonstrates.
 - Publish throughput numbers in the book (`docs/performance.md`) to compete
