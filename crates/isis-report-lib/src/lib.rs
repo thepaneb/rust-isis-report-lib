@@ -63,6 +63,8 @@ pub mod media;
 pub mod options;
 pub mod payload;
 #[cfg(feature = "pdf")]
+pub mod pdf;
+#[cfg(feature = "pdf")]
 mod pdf_attachments;
 #[cfg(feature = "pdf")]
 pub mod pdf_backend;
@@ -115,10 +117,14 @@ pub use payload::{
     check_quotas, normalize_limits, normalize_payload, validate_payload_shape, Limits, Meta, Payload, DEFAULT_MAX_BYTES, DEFAULT_MAX_ROWS,
 };
 #[cfg(feature = "pdf")]
+pub use pdf::{PdfRenderFuture, PdfRenderRequest, PdfRenderer};
+#[cfg(feature = "pdf")]
 pub use pdf_attachments::{
     decrypt_pdf, extract_pdf_attachment, extract_pdf_attachment_with_password, list_pdf_attachments, list_pdf_attachments_with_password,
     PdfAttachmentInfo, PDF_ATTACHMENT_MAX_BYTES, PDF_ATTACHMENT_MAX_COUNT,
 };
+#[cfg(feature = "pdf")]
+pub use pdf_backend::ChromiumRenderer;
 #[cfg(feature = "pdf")]
 pub use pdf_backend::{
     audit_pdf_fonts, audit_pdf_fonts_with_password, default_footer, inspect_pdf_security, is_host_allowed, pdf_pool_stats,

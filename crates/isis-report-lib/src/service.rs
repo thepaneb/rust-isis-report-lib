@@ -17,7 +17,7 @@ use crate::pyops;
 use crate::value::Value;
 
 #[cfg(feature = "pdf")]
-use crate::pdf_backend::{Margins, PageFormat, PdfBackend, PdfOptions, PdfProfile};
+use crate::pdf::{default_footer, Margins, PageFormat, PdfAConformance, PdfBackend, PdfOptions, PdfProfile, PdfRenderRequest, PdfRenderer};
 
 /// Prepared report: dataset, layout and normalized metadata.
 #[derive(Debug, Clone)]
@@ -521,10 +521,7 @@ impl ReportService {
         }
 
         if options.backend != PdfBackend::ExternalWeasyPrint && options.display_header_footer && options.footer_template.is_none() {
-            options.footer_template = Some(crate::pdf_backend::default_footer(
-                meta.printed_at_text().as_deref(),
-                &meta.locale(),
-            ));
+            options.footer_template = Some(default_footer(meta.printed_at_text().as_deref(), &meta.locale()));
         }
         if options.backend == PdfBackend::ExternalWeasyPrint && options.header_template.is_none() && options.footer_template.is_none() {
             // WeasyPrint has no Playwright header/footer templates.
@@ -582,122 +579,76 @@ impl ReportService {
         )
     }
 
-    /// Generate a PDF synchronously with the resolved options.
+    /// Render a PDF from an already prepared report with an explicit profile
+    /// through the given renderer.
     #[cfg(feature = "pdf")]
-    pub fn generate_pdf(&self, payload: &Value) -> Result<Vec<u8>> {
-        self.generate_pdf_with_profile(payload, &PdfProfile::default())
-    }
-
-    /// Generate a PDF synchronously with document metadata and accessibility
-    /// overrides resolved against `meta`.
-    #[cfg(feature = "pdf")]
-    pub fn generate_pdf_with_profile(&self, payload: &Value, profile: &PdfProfile) -> Result<Vec<u8>> {
-        let prepared = self.prepare(payload)?;
-        let options = self.resolve_pdf_options(&prepared.meta)?;
-        self.generate_pdf_prepared_with_profile(&prepared, &options, profile)
-    }
-
-    /// Generate a PDF from an already prepared report.
-    #[cfg(feature = "pdf")]
-    pub fn generate_pdf_prepared(&self, prepared: &PreparedReport, options: &PdfOptions) -> Result<Vec<u8>> {
-        self.generate_pdf_prepared_with_profile(prepared, options, &PdfProfile::default())
-    }
-
-    /// Generate a PDF from an already prepared report with an explicit PDF
-    /// profile.
-    #[cfg(feature = "pdf")]
-    pub fn generate_pdf_prepared_with_profile(
+    pub fn render_pdf_prepared_with_profile(
         &self,
         prepared: &PreparedReport,
         options: &PdfOptions,
         profile: &PdfProfile,
+        renderer: &dyn PdfRenderer,
     ) -> Result<Vec<u8>> {
         let html = self.render_prepared_html_with_accessibility(
             prepared,
-            profile.is_pdf_ua() || profile.pdf_a.is_some_and(crate::pdf_backend::PdfAConformance::is_level_a),
+            profile.is_pdf_ua() || profile.pdf_a.is_some_and(PdfAConformance::is_level_a),
         )?;
         let metadata = profile.resolved_metadata(&prepared.meta);
-        let pdf_ua = profile.pdf_ua;
-        let pdf_ua2 = profile.pdf_ua2;
-        let pdf_a = profile.pdf_a;
-        let attachments = profile.attachments.clone();
-        let encryption = profile.encryption.clone();
-        let options = options.clone();
         let toc_titles = Self::toc_titles(prepared);
-        let outcome = std::thread::spawn(move || -> std::result::Result<Vec<u8>, String> {
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|error| format!("Cannot start the PDF runtime: {error}"))?;
-            runtime
-                .block_on(crate::pdf_backend::render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
-                    &html,
-                    &options,
-                    &metadata,
-                    pdf_ua,
-                    pdf_ua2,
-                    pdf_a,
-                    &attachments,
-                    &toc_titles,
-                    encryption.as_ref(),
-                ))
-                .map_err(|error| error.to_string())
+        std::thread::scope(|scope| {
+            scope
+                .spawn(|| -> std::result::Result<Vec<u8>, String> {
+                    let runtime = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .map_err(|error| format!("Cannot start the PDF runtime: {error}"))?;
+                    let request = PdfRenderRequest {
+                        html: &html,
+                        options,
+                        metadata: &metadata,
+                        pdf_ua: profile.pdf_ua,
+                        pdf_ua2: profile.pdf_ua2,
+                        pdf_a: profile.pdf_a,
+                        attachments: &profile.attachments,
+                        toc: &toc_titles,
+                        encryption: profile.encryption.as_ref(),
+                    };
+                    runtime.block_on(renderer.render_async(request)).map_err(|error| error.to_string())
+                })
+                .join()
         })
-        .join()
-        .map_err(|_| Error::pdf("PDF worker thread panicked"))?;
-        outcome.map_err(Error::pdf)
+        .map_err(|_| Error::pdf("PDF worker thread panicked"))?
+        .map_err(Error::pdf)
     }
 
-    /// Generate a PDF asynchronously with the resolved options.
+    /// Render a PDF from an already prepared report without blocking, with an
+    /// explicit profile and renderer.
     #[cfg(feature = "pdf")]
-    pub async fn generate_pdf_async(&self, payload: &Value) -> Result<Vec<u8>> {
-        self.generate_pdf_with_profile_async(payload, &PdfProfile::default()).await
-    }
-
-    /// Generate a PDF asynchronously with document metadata and accessibility
-    /// overrides resolved against `meta`.
-    #[cfg(feature = "pdf")]
-    pub async fn generate_pdf_with_profile_async(&self, payload: &Value, profile: &PdfProfile) -> Result<Vec<u8>> {
-        let prepared = self.prepare(payload)?;
-        let options = self.resolve_pdf_options(&prepared.meta)?;
-        self.generate_pdf_prepared_with_profile_async(&prepared, &options, profile).await
-    }
-
-    /// Generate a PDF from an already prepared report without blocking.
-    #[cfg(feature = "pdf")]
-    pub async fn generate_pdf_prepared_async(&self, prepared: &PreparedReport, options: &PdfOptions) -> Result<Vec<u8>> {
-        self.generate_pdf_prepared_with_profile_async(prepared, options, &PdfProfile::default())
-            .await
-    }
-
-    /// Generate a PDF from an already prepared report without blocking, with
-    /// an explicit PDF profile.
-    #[cfg(feature = "pdf")]
-    pub async fn generate_pdf_prepared_with_profile_async(
+    pub async fn render_pdf_prepared_with_profile_async(
         &self,
         prepared: &PreparedReport,
         options: &PdfOptions,
         profile: &PdfProfile,
+        renderer: &dyn PdfRenderer,
     ) -> Result<Vec<u8>> {
         let html = self.render_prepared_html_with_accessibility(
             prepared,
-            profile.is_pdf_ua() || profile.pdf_a.is_some_and(crate::pdf_backend::PdfAConformance::is_level_a),
+            profile.is_pdf_ua() || profile.pdf_a.is_some_and(PdfAConformance::is_level_a),
         )?;
         let metadata = profile.resolved_metadata(&prepared.meta);
         let toc_titles = Self::toc_titles(prepared);
-        crate::pdf_backend::render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
-            &html,
+        let request = PdfRenderRequest {
+            html: &html,
             options,
-            &metadata,
-            profile.pdf_ua,
-            profile.pdf_ua2,
-            profile.pdf_a,
-            &profile.attachments,
-            &toc_titles,
-            profile.encryption.as_ref(),
-        )
-        .await
-        .map_err(|error| Error::pdf(error.to_string()))
+            metadata: &metadata,
+            pdf_ua: profile.pdf_ua,
+            pdf_ua2: profile.pdf_ua2,
+            pdf_a: profile.pdf_a,
+            attachments: &profile.attachments,
+            toc: &toc_titles,
+            encryption: profile.encryption.as_ref(),
+        };
+        renderer.render_async(request).await.map_err(|error| Error::pdf(error.to_string()))
     }
 
     /// Validate and shape a payload with this service's quotas.

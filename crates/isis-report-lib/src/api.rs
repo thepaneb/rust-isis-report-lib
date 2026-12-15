@@ -8,7 +8,13 @@ use std::path::Path;
 
 use crate::error::{Error, Result};
 use crate::export::{build_workbook, collect_tables, render_csv};
+#[cfg(feature = "pdf")]
+use crate::pdf::{PdfOptions, PdfProfile};
+#[cfg(feature = "pdf")]
+use crate::pdf_backend::ChromiumRenderer;
 use crate::service::prepare_report;
+#[cfg(feature = "pdf")]
+use crate::service::PreparedReport;
 use crate::text::{sanitize_text, wrap_report_text};
 use crate::toon::parse_toon;
 use crate::value::Value;
@@ -375,4 +381,71 @@ pub async fn agenerate_many(payloads: &[Value], max_concurrency: usize, limits: 
 #[cfg(not(feature = "pdf"))]
 pub async fn agenerate_many(_payloads: &[Value], _max_concurrency: usize, _limits: Option<Limits>) -> Result<Vec<Vec<u8>>> {
     Err(Error::FeatureDisabled("PDF generation requires the 'pdf' feature and Chromium"))
+}
+
+/// PDF entry points on the service, wired to the built-in Chromium renderer.
+///
+/// The service itself only knows the [`crate::pdf::PdfRenderer`] port; this
+/// block is the composition point that picks the default backend.
+#[cfg(feature = "pdf")]
+impl ReportService {
+    /// Generate a PDF synchronously with the resolved options.
+    pub fn generate_pdf(&self, payload: &Value) -> Result<Vec<u8>> {
+        self.generate_pdf_with_profile(payload, &PdfProfile::default())
+    }
+
+    /// Generate a PDF synchronously with document metadata and accessibility
+    /// overrides resolved against `meta`.
+    pub fn generate_pdf_with_profile(&self, payload: &Value, profile: &PdfProfile) -> Result<Vec<u8>> {
+        let prepared = self.prepare(payload)?;
+        let options = self.resolve_pdf_options(&prepared.meta)?;
+        self.generate_pdf_prepared_with_profile(&prepared, &options, profile)
+    }
+
+    /// Generate a PDF from an already prepared report.
+    pub fn generate_pdf_prepared(&self, prepared: &PreparedReport, options: &PdfOptions) -> Result<Vec<u8>> {
+        self.generate_pdf_prepared_with_profile(prepared, options, &PdfProfile::default())
+    }
+
+    /// Generate a PDF from an already prepared report with an explicit PDF
+    /// profile.
+    pub fn generate_pdf_prepared_with_profile(
+        &self,
+        prepared: &PreparedReport,
+        options: &PdfOptions,
+        profile: &PdfProfile,
+    ) -> Result<Vec<u8>> {
+        self.render_pdf_prepared_with_profile(prepared, options, profile, &ChromiumRenderer)
+    }
+
+    /// Generate a PDF asynchronously with the resolved options.
+    pub async fn generate_pdf_async(&self, payload: &Value) -> Result<Vec<u8>> {
+        self.generate_pdf_with_profile_async(payload, &PdfProfile::default()).await
+    }
+
+    /// Generate a PDF asynchronously with document metadata and accessibility
+    /// overrides resolved against `meta`.
+    pub async fn generate_pdf_with_profile_async(&self, payload: &Value, profile: &PdfProfile) -> Result<Vec<u8>> {
+        let prepared = self.prepare(payload)?;
+        let options = self.resolve_pdf_options(&prepared.meta)?;
+        self.generate_pdf_prepared_with_profile_async(&prepared, &options, profile).await
+    }
+
+    /// Generate a PDF from an already prepared report without blocking.
+    pub async fn generate_pdf_prepared_async(&self, prepared: &PreparedReport, options: &PdfOptions) -> Result<Vec<u8>> {
+        self.generate_pdf_prepared_with_profile_async(prepared, options, &PdfProfile::default())
+            .await
+    }
+
+    /// Generate a PDF from an already prepared report without blocking, with
+    /// an explicit PDF profile.
+    pub async fn generate_pdf_prepared_with_profile_async(
+        &self,
+        prepared: &PreparedReport,
+        options: &PdfOptions,
+        profile: &PdfProfile,
+    ) -> Result<Vec<u8>> {
+        self.render_pdf_prepared_with_profile_async(prepared, options, profile, &ChromiumRenderer)
+            .await
+    }
 }

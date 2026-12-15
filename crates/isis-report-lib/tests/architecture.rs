@@ -21,6 +21,7 @@ const DOMAIN: &[&str] = &[
     "media",
     "options",
     "payload",
+    "pdf",
     "pyops",
     "text",
     "toon",
@@ -44,24 +45,29 @@ const OUTER: &[&str] = &[
     "signing",
 ];
 
-/// Infrastructure that the application may still reach directly: `pdf_backend`
-/// is the known debt tracked by the `PdfRenderer` port and `rendering` is the
-/// HTML stage the pipeline orchestrates.
-const APPLICATION_ALLOWED: &[&str] = &["pdf_backend", "rendering"];
+/// Infrastructure that the application may still reach directly: `rendering`
+/// is the HTML stage the pipeline orchestrates.
+const APPLICATION_ALLOWED: &[&str] = &["rendering"];
 
 fn source_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
 }
 
 /// Production code only: modules keep their `#[cfg(test)]` tests at the end of
-/// the file, and tests may exercise the public API across layers.
+/// the file, and tests may exercise the public API across layers. Line comments
+/// are dropped because documentation links do not create dependencies.
 fn source(module: &str) -> String {
     let path = source_dir().join(format!("{module}.rs"));
     let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
-    match text.find("#[cfg(test)]") {
-        Some(position) => text[..position].to_string(),
-        None => text,
-    }
+    let production = match text.find("#[cfg(test)]") {
+        Some(position) => &text[..position],
+        None => &text,
+    };
+    production
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Whether `source` references `module` through `crate::module`,
