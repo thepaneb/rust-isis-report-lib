@@ -16,6 +16,8 @@
 - [Support policy](support.md)
 - [Upgrading to 1.0](upgrade-1.0.md)
 - [Performance and scale](performance.md)
+- [How it compares](comparison.md)
+- [Security model (ASVS)](security-model.md)
 - [Python parity audit](parity.md)
 - [PDF/UA-2 spike](spike-pdf-ua-2.md)
 - [Pure-Rust HTML to PDF spike](spike-pure-rust-html-pdf.md)

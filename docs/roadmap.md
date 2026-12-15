@@ -94,10 +94,6 @@ Updated after the `1.3.0` release.
 
 - Add a native WeasyPrint backend (Rust currently only ships the
   `weasyprint-cli` shim).
-- Bring the Python site's "comparison" and "security model (ASVS)" content
-  into the book.
-- Generate `docs/parity.md` from the real test counts instead of maintaining
-  it by hand.
 
 ### Product and strategy
 
