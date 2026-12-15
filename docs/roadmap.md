@@ -77,7 +77,8 @@ Updated after the `1.3.0` release.
 - Collect feedback on `1.3` and plan the next minor.
 - Keep hardening PDF/UA-2 against real customer documents.
 - Keep total coverage above 95% and the gate at 90%.
-- Refresh the parity matrix test counts and keep `docs/parity.md` current.
+- Refresh the parity matrix statuses when a Python test changes; the counts are
+  refreshed by `parity/update_parity_counts.py` (enforced in CI).
 - Keep the [release checklist](release.md) current after each release.
 
 ### Architecture
@@ -105,10 +106,10 @@ Updated after the `1.3.0` release.
 
 ### Quality and CI
 
-- Add CodeQL for Rust and `cargo-mutants` (Python already runs Semgrep/CodeQL
-  and a mutmut smoke).
-- Check the book's links (some point at the site root, which now redirects).
+- Add CodeQL for Rust (Python already runs Semgrep/CodeQL).
 - Add architecture tests that lock the module dependency rule.
+- Schedule `cargo-mutants` (evaluated: works, ~36 s per mutant, 3143 mutants)
+  as a sharded weekly advisory run on the core modules, not a per-push gate.
 
 ### Product and strategy
 
@@ -142,7 +143,7 @@ Updated after the `1.3.0` release.
 
 ## Links
 
-- [Documentation site](https://thepaneb.github.io/rust-isis-report-lib/)
+- [Documentation site](https://thepaneb.github.io/rust-isis-report-lib/book/)
 - [Release checklist](release.md)
 - [Support policy](support.md)
 - [PDF conformance](pdf-conformance.md)

@@ -29,7 +29,7 @@ fn payload(df: &DataFrame) -> isis_report_lib::Result<Value> {
 ```
 
 `from_polars` keeps the dataframe column order and maps the supported Polars
-dtypes to [`Value`](https://docs.rs/isis-report-lib/0.2.2/isis_report_lib/enum.Value.html).
+dtypes to [`Value`](https://docs.rs/isis-report-lib/0.2.2/isis_report_lib/value/enum.Value.html).
 
 ## DuckDB
 

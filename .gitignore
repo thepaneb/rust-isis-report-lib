@@ -18,6 +18,8 @@
 /demo/out
 /out
 /debug
+/mutants.out
+/mutants.out.old
 sbom.json
 *.cdx.json
 .venv/
