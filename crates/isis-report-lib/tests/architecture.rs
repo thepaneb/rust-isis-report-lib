@@ -170,6 +170,15 @@ fn the_infrastructure_does_not_reference_the_pipeline() {
 }
 
 #[test]
+fn the_value_module_does_not_depend_on_pyops() {
+    assert_no_reference(
+        "value",
+        &["pyops"],
+        "Python semantics depend on the value type, never the other way around",
+    );
+}
+
+#[test]
 fn every_module_is_classified() {
     let found: BTreeSet<String> = module_files().into_iter().map(|(root, _)| root).collect();
     let mut classified = BTreeSet::new();

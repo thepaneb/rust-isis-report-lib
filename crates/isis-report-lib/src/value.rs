@@ -16,8 +16,6 @@ use indexmap::IndexMap;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::pyops;
-
 /// A dynamic report value.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Value {
@@ -163,31 +161,6 @@ impl Value {
         if let Some(array) = self.as_array_mut() {
             array.push(value.into());
         }
-    }
-
-    /// Convert with Python float semantics.
-    pub fn as_f64(&self) -> Option<f64> {
-        pyops::py_float(self).ok()
-    }
-
-    /// Convert with Python integer semantics.
-    pub fn as_i64(&self) -> Option<i64> {
-        pyops::py_int(self).ok()
-    }
-
-    /// Format with Python `str()` semantics.
-    pub fn py_str(&self) -> String {
-        pyops::py_str(self)
-    }
-
-    /// Format with Python `repr()` semantics.
-    pub fn py_repr(&self) -> String {
-        pyops::py_repr(self)
-    }
-
-    /// Evaluate with Python truthiness rules.
-    pub fn truthy(&self) -> bool {
-        pyops::py_truthy(self)
     }
 
     /// Convert to a `serde_json::Value` (dates/decimals become strings, NaN/inf

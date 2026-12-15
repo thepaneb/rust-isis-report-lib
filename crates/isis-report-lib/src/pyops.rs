@@ -463,6 +463,37 @@ pub fn sort_key(value: &Value) -> SortKey {
     }
 }
 
+/// Python-semantics conversions on [`Value`].
+///
+/// These methods live here, not in `value`, so the dependency only points
+/// from `pyops` to `value`.
+impl Value {
+    /// Convert with Python float semantics.
+    pub fn as_f64(&self) -> Option<f64> {
+        py_float(self).ok()
+    }
+
+    /// Convert with Python integer semantics.
+    pub fn as_i64(&self) -> Option<i64> {
+        py_int(self).ok()
+    }
+
+    /// Format with Python `str()` semantics.
+    pub fn py_str(&self) -> String {
+        py_str(self)
+    }
+
+    /// Format with Python `repr()` semantics.
+    pub fn py_repr(&self) -> String {
+        py_repr(self)
+    }
+
+    /// Evaluate with Python truthiness rules.
+    pub fn truthy(&self) -> bool {
+        py_truthy(self)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
