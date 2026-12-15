@@ -19,7 +19,7 @@ Updated after the `1.3.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **435 Rust test entries**, including **11 doctests**; the Python suite has
+- **437 Rust test entries**, including **11 doctests**; the Python suite has
   **31 files / 549 tests** mapped in the [parity audit](parity.md).
 - Line coverage: **96.20%** with `--include-ignored` and the optional veraPDF
   tests (`pdf_backend` 95.11%); the CI gate is 90%.
@@ -101,10 +101,9 @@ Updated after the `1.3.0` release.
 
 ### Product and strategy
 
-- Prototype a pure-Rust HTML to PDF backend (fulgur/Blitz + Krilla) behind the
-  `PdfRenderer` port and compare it with Chromium; the
-  [spike](spike-pure-rust-html-pdf.md) documents the plan and the conformance
-  gap.
+- Run the fulgur comparison now that the experimental `FulgurRenderer` exists
+  behind the `fulgur` feature: gallery documents, veraPDF, throughput and
+  memory against the Chromium pool ([spike](spike-pure-rust-html-pdf.md)).
 - Evaluate a wasm target for the outputs that do not need a browser
   (HTML/CSV/text), a differentiator Typst already demonstrates.
 - Publish throughput numbers in the book (`docs/performance.md`) to compete

@@ -63,6 +63,20 @@ Success criteria for adoption: every gallery document renders, veraPDF accepts
 the profiles the Python reference accepts, RTL and CJK look right, and the
 deterministic output is byte-identical across two runs.
 
+## Experiment (implemented)
+
+The `fulgur` feature adds `fulgur = { version = "0.41", optional = true }` and
+`FulgurRenderer`, which implements `PdfRenderer`. It maps the page size,
+margins, orientation, bookmarks, tagged/PDF/UA-1 and document metadata. PDF/A,
+PDF/UA-2, attachments, encryption, allowed hosts, page ranges, scale, timeout,
+debug artifacts and header/footer templates fail closed with an explicit error,
+like the WeasyPrint shim does.
+
+The remaining steps of the plan (gallery comparison, veraPDF, throughput) are
+tracked in the roadmap. Both renderer tests pass on Windows: a simple document
+renders to a valid PDF in milliseconds, in-process, and the conformance
+rejections fail closed as expected.
+
 ## Recommendation
 
 Keep Chromium as the default for now. fulgur is the most promising route to a
