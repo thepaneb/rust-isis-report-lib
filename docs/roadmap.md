@@ -19,7 +19,7 @@ Updated after the `1.3.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **434 Rust test entries**, including **11 doctests**; the Python suite has
+- **435 Rust test entries**, including **11 doctests**; the Python suite has
   **31 files / 549 tests** mapped in the [parity audit](parity.md).
 - Line coverage: **96.20%** with `--include-ignored` and the optional veraPDF
   tests (`pdf_backend` 95.11%); the CI gate is 90%.
@@ -87,8 +87,8 @@ Updated after the `1.3.0` release.
   published: the `PdfRenderer` port already isolates it from the service.
 - At 2.0, hide the non-curated module surface: the curated contract is the
   crate root, and `parity/public-api.txt` records everything else.
-- Use typed errors where callers must react (today `Payload(String)` and
-  `Message(String)` lose the cause).
+- At 2.0, replace the string payloads of `Error` variants with typed fields:
+  `ErrorKind` and the source-preserving adapter variants already landed in 1.x.
 
 ### Python parity
 

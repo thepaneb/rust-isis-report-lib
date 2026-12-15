@@ -52,6 +52,8 @@ crosstab: fn has_data
 crosstab: fn to_value
 crosstab: struct Crosstab
 error: enum Error
+error: enum ErrorKind
+error: fn kind
 error: fn layout
 error: fn message
 error: fn option

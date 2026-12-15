@@ -45,47 +45,139 @@ pub enum Error {
     /// CSV parsing/serialization error.
     #[error("CSV error: {0}")]
     Csv(#[from] csv::Error),
+    /// XLSX serialization error.
+    #[cfg(feature = "xlsx")]
+    #[error("XLSX error: {0}")]
+    Xlsx(#[source] rust_xlsxwriter::XlsxError),
+    /// Arrow adapter error.
+    #[cfg(feature = "arrow")]
+    #[error("Arrow error: {0}")]
+    Arrow(#[source] Box<arrow::error::ArrowError>),
+    /// Polars adapter error.
+    #[cfg(feature = "polars")]
+    #[error("Polars error: {0}")]
+    Polars(#[source] Box<polars::prelude::PolarsError>),
+    /// DuckDB adapter error.
+    #[cfg(feature = "duckdb")]
+    #[error("DuckDB error: {0}")]
+    DuckDb(#[source] Box<duckdb::Error>),
+    /// SQLite adapter error.
+    #[cfg(feature = "sqlite")]
+    #[error("SQLite error: {0}")]
+    Sqlite(#[source] Box<rusqlite::Error>),
     /// Any other error with a ready message.
     #[error("{0}")]
     Message(String),
 }
 
+/// Coarse, matchable classification of [`Error`].
+///
+/// The variants carry free-form messages, so use the kind when reacting to a
+/// family of failures (retry, fall back, report to the caller) instead of
+/// matching message text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ErrorKind {
+    /// Invalid payload shape or values.
+    Payload,
+    /// Layout building failure.
+    Layout,
+    /// Invalid option or argument.
+    Option,
+    /// Template resolution or rendering failure.
+    Template,
+    /// PDF backend failure.
+    Pdf,
+    /// Signature or verification failure.
+    Signature,
+    /// The requested feature was compiled out.
+    FeatureDisabled,
+    /// The configured template directory does not exist.
+    TemplateDirNotFound,
+    /// Filesystem error.
+    Io,
+    /// JSON serialization/deserialization error.
+    Json,
+    /// CSV parsing/serialization error.
+    Csv,
+    /// XLSX serialization error.
+    Xlsx,
+    /// Arrow adapter error.
+    Arrow,
+    /// Polars adapter error.
+    Polars,
+    /// DuckDB adapter error.
+    DuckDb,
+    /// SQLite adapter error.
+    Sqlite,
+    /// Any other error with a ready message.
+    Message,
+}
+
 #[cfg(feature = "xlsx")]
 impl From<rust_xlsxwriter::XlsxError> for Error {
     fn from(error: rust_xlsxwriter::XlsxError) -> Self {
-        Self::Message(format!("XLSX error: {error}"))
+        Self::Xlsx(error)
     }
 }
 
 #[cfg(feature = "arrow")]
 impl From<arrow::error::ArrowError> for Error {
     fn from(error: arrow::error::ArrowError) -> Self {
-        Self::option(format!("Arrow error: {error}"))
+        Self::Arrow(Box::new(error))
     }
 }
 
 #[cfg(feature = "polars")]
 impl From<polars::prelude::PolarsError> for Error {
     fn from(error: polars::prelude::PolarsError) -> Self {
-        Self::option(format!("Polars error: {error}"))
+        Self::Polars(Box::new(error))
     }
 }
 
 #[cfg(feature = "duckdb")]
 impl From<duckdb::Error> for Error {
     fn from(error: duckdb::Error) -> Self {
-        Self::option(format!("DuckDB error: {error}"))
+        Self::DuckDb(Box::new(error))
     }
 }
 
 #[cfg(feature = "sqlite")]
 impl From<rusqlite::Error> for Error {
     fn from(error: rusqlite::Error) -> Self {
-        Self::option(format!("SQLite error: {error}"))
+        Self::Sqlite(Box::new(error))
     }
 }
 
 impl Error {
+    /// Coarse classification for callers that must react to a family of errors.
+    pub fn kind(&self) -> ErrorKind {
+        match self {
+            Self::Payload(_) => ErrorKind::Payload,
+            Self::Layout(_) => ErrorKind::Layout,
+            Self::Option(_) => ErrorKind::Option,
+            Self::Template(_) => ErrorKind::Template,
+            Self::Pdf(_) => ErrorKind::Pdf,
+            Self::Signature(_) => ErrorKind::Signature,
+            Self::FeatureDisabled(_) => ErrorKind::FeatureDisabled,
+            Self::TemplateDirNotFound(_) => ErrorKind::TemplateDirNotFound,
+            Self::Io(_) => ErrorKind::Io,
+            Self::Json(_) => ErrorKind::Json,
+            Self::Csv(_) => ErrorKind::Csv,
+            #[cfg(feature = "xlsx")]
+            Self::Xlsx(_) => ErrorKind::Xlsx,
+            #[cfg(feature = "arrow")]
+            Self::Arrow(_) => ErrorKind::Arrow,
+            #[cfg(feature = "polars")]
+            Self::Polars(_) => ErrorKind::Polars,
+            #[cfg(feature = "duckdb")]
+            Self::DuckDb(_) => ErrorKind::DuckDb,
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(_) => ErrorKind::Sqlite,
+            Self::Message(_) => ErrorKind::Message,
+        }
+    }
+
     /// Create a payload error.
     pub fn payload(message: impl Into<String>) -> Self {
         Self::Payload(message.into())
@@ -125,6 +217,7 @@ impl Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::error::Error as _;
 
     #[test]
     fn constructors_and_display_cover_every_variant() {
@@ -149,16 +242,42 @@ mod tests {
         {
             let error = Error::from(rust_xlsxwriter::XlsxError::RowColumnLimitError);
             assert!(error.to_string().contains("XLSX error"));
+            assert_eq!(error.kind(), ErrorKind::Xlsx);
+            assert!(error.source().is_some());
         }
         #[cfg(feature = "arrow")]
         {
             let error = Error::from(arrow::error::ArrowError::ComputeError("x".into()));
             assert!(error.to_string().contains("Arrow error"));
+            assert_eq!(error.kind(), ErrorKind::Arrow);
+            assert!(error.source().is_some_and(|source| source.to_string().contains('x')));
         }
         #[cfg(feature = "polars")]
         {
             let error = Error::from(polars::prelude::PolarsError::ComputeError("x".into()));
             assert!(error.to_string().contains("Polars error"));
+            assert_eq!(error.kind(), ErrorKind::Polars);
         }
+    }
+
+    #[test]
+    fn kind_classifies_every_family() {
+        assert_eq!(Error::payload("x").kind(), ErrorKind::Payload);
+        assert_eq!(Error::layout("x").kind(), ErrorKind::Layout);
+        assert_eq!(Error::option("x").kind(), ErrorKind::Option);
+        assert_eq!(Error::template("x").kind(), ErrorKind::Template);
+        assert_eq!(Error::pdf("x").kind(), ErrorKind::Pdf);
+        assert_eq!(Error::signature("x").kind(), ErrorKind::Signature);
+        assert_eq!(Error::message("x").kind(), ErrorKind::Message);
+        assert_eq!(Error::FeatureDisabled("x").kind(), ErrorKind::FeatureDisabled);
+        assert_eq!(
+            Error::TemplateDirNotFound(PathBuf::from("x")).kind(),
+            ErrorKind::TemplateDirNotFound
+        );
+        assert_eq!(Error::from(std::io::Error::other("x")).kind(), ErrorKind::Io);
+        assert_eq!(
+            Error::from(serde_json::from_str::<serde_json::Value>("{").unwrap_err()).kind(),
+            ErrorKind::Json
+        );
     }
 }
