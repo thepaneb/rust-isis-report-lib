@@ -96,6 +96,23 @@ The fulgur PDF/UA-1 output fails exactly one rule: ISO 14289-1:2014 §7.1-3
 failed checks on `SESimpleContentItem`. Everything else in the profile passes
 (105 rules, 3,456 checks).
 
+## Throughput and memory (board pack, Windows, debug build)
+
+`cargo build --example fulgur_throughput --features fulgur`, then
+`fulgur_throughput <chromium|fulgur> 5` per process, with the peak working set
+of the process tree sampled while it runs:
+
+| Metric | Chromium | fulgur |
+| --- | ---: | ---: |
+| ms per render (5 renders, warm pool) | 130 | 147 |
+| Peak memory (process tree) | 573 MB | 6 MB |
+
+Two caveats: the example is a debug build, so fulgur's in-process layout runs
+unoptimized while the browser is already optimized; and the Chromium figure
+includes the whole pool and its browser processes. Memory is the decisive
+number - about 95x less - while speed is comparable, with fulgur slightly
+slower in this unoptimized configuration.
+
 ## Recommendation
 
 Keep Chromium as the default for now. fulgur is the most promising route to a
