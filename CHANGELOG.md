@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- The `Docs` workflow deploys again: GitHub Pages is enabled with the GitHub
+  Actions source, so the mdBook site is published at
+  https://thepaneb.github.io/rust-isis-report-lib/.
+
 ## [1.3.0] - 2026-12-13
 
 ### Added

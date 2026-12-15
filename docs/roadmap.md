@@ -75,8 +75,6 @@ Updated after the `1.3.0` release.
 ## Next
 
 - Collect feedback on `1.3` and plan the next minor.
-- Enable GitHub Pages with the GitHub Actions source if the docs site is not
-  deployed yet.
 - Keep hardening PDF/UA-2 against real customer documents.
 - Keep total coverage above 95% and the gate at 90%.
 - Refresh the parity matrix test counts and keep `docs/parity.md` current.
