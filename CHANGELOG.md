@@ -16,6 +16,9 @@ All notable changes to this project are documented here. The format follows
   surface.
 - A weekly advisory `Mutants` workflow runs `cargo-mutants` in six shards over
   the pure-domain modules (evaluated at ~36 s per mutant locally).
+- `ErrorKind` and `Error::kind()` classify failures without matching message
+  text, and the Arrow/Polars/DuckDB/SQLite/XLSX conversions keep the original
+  error as `source()`.
 
 ### Changed
 - `service` renders through the `PdfRenderer` port instead of calling
