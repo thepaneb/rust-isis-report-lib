@@ -19,7 +19,7 @@ Updated after the `1.3.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **433 Rust test entries**, including **11 doctests**; the Python suite has
+- **434 Rust test entries**, including **11 doctests**; the Python suite has
   **31 files / 549 tests** mapped in the [parity audit](parity.md).
 - Line coverage: **96.20%** with `--include-ignored` and the optional veraPDF
   tests (`pdf_backend` 95.11%); the CI gate is 90%.
@@ -85,7 +85,6 @@ Updated after the `1.3.0` release.
 
 - Move the Chromium backend into `isis-report-pdf` once that crate is
   published: the `PdfRenderer` port already isolates it from the service.
-- Break the `value <-> pyops` module cycle.
 - Curate the public API: a facade with intentional exports, or `pub(crate)`
   visibility for what is not part of the contract.
 - Use typed errors where callers must react (today `Payload(String)` and

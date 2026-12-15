@@ -18,6 +18,9 @@ All notable changes to this project are documented here. The format follows
 - `pdf_backend` is split into submodules (`pool`, `render`, `metadata`,
   `structure`, `pdfa`, `inspect`, `weasyprint`) with no public API change; the
   architecture test now also covers nested module files.
+- The `value <-> pyops` cycle is gone: the Python-semantics conversions
+  (`as_f64`, `as_i64`, `py_str`, `py_repr`, `truthy`) are inherent `Value`
+  methods defined in `pyops`, and the architecture test locks the direction.
 
 ### Fixed
 - The `Docs` workflow deploys again: GitHub Pages is enabled with the GitHub
