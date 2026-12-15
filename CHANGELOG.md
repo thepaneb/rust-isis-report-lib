@@ -9,7 +9,7 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 - The `Docs` workflow deploys again: GitHub Pages is enabled with the GitHub
   Actions source, so the mdBook site is published at
-  https://thepaneb.github.io/rust-isis-report-lib/.
+  https://thepaneb.github.io/rust-isis-report-lib/book/.
 
 ## [1.3.0] - 2026-12-13
 
