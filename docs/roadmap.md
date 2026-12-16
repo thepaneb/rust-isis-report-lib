@@ -19,7 +19,7 @@ Updated after the `1.3.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **442 Rust test entries**, including **11 doctests**; the Python suite has
+- **444 Rust test entries**, including **11 doctests**; the Python suite has
   **31 files / 549 tests** mapped in the [parity audit](parity.md).
 - Line coverage: **96.20%** with `--include-ignored` and the optional veraPDF
   tests (`pdf_backend` 95.11%); the CI gate is 90%.
@@ -103,8 +103,7 @@ Updated after the `1.3.0` release.
   packaged; the [spike](spike-wasm.md) documents the bindings and the tests.
 - Real PDF signatures (PAdES/PKCS#7) with a timestamp authority, next to the
   origin/integrity seal.
-- More input adapters (Parquet and Excel through Arrow) and a template lint
-  command that validates MiniJinja templates against a payload.
+- More input adapters (Parquet and Excel through Arrow).
 - Packaging beyond crates.io (Homebrew, winget, Scoop), shell completions, man
   pages and a web playground.
 

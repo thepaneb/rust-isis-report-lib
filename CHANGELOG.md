@@ -33,6 +33,9 @@ All notable changes to this project are documented here. The format follows
   shutdown signalling and in-flight accounting); the
   [loom spike](spike-loom-pool.md) records why full model checking is not
   applied to the browser-backed pool.
+- `isis-report lint <template>` (and `rendering::lint_template`) reports the
+  variables a template reads and the ones the rendering context does not
+  provide; `--input` binds the payload metadata.
 
 ### Changed
 - `service` renders through the `PdfRenderer` port instead of calling
