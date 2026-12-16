@@ -200,7 +200,7 @@ jobs:
   perf:
     name: Performance budgets
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -217,6 +217,8 @@ jobs:
       - name: Point chromiumoxide at the installed browser
         run: echo "CHROME=${{ steps.setup-chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
       - run: cargo run --release -p isis-report-lib --features cli --example perf_check
+      - name: Renderer throughput (fulgur)
+        run: cargo run --release -p isis-report-lib --features fulgur --example fulgur_throughput -- fulgur 5 2000
 
   deny:
     name: cargo-deny
