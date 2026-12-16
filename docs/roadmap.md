@@ -101,8 +101,9 @@ Updated after the `1.3.0` release.
 
 - Publish the wasm JS package (npm) once the wrapper's JavaScript shims are
   packaged; the [spike](spike-wasm.md) documents the bindings and the tests.
-- Real PDF signatures (PAdES/PKCS#7) with a timestamp authority, next to the
-  origin/integrity seal.
+- Implement PAdES B-B (detached CMS signature) from the
+  [spike](spike-pades.md) design, then B-T through the `TimestampAuthority`
+  trait; the origin/integrity seal stays for integrity-only cases.
 - Packaging beyond crates.io (Homebrew, winget, Scoop), shell completions, man
   pages and a web playground.
 

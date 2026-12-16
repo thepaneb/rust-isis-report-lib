@@ -22,6 +22,7 @@
 - [Security model (ASVS)](security-model.md)
 - [Python parity audit](parity.md)
 - [PDF/UA-2 spike](spike-pdf-ua-2.md)
+- [PAdES spike](spike-pades.md)
 - [Pure-Rust HTML to PDF spike](spike-pure-rust-html-pdf.md)
 - [wasm target spike](spike-wasm.md)
 - [loom pool spike](spike-loom-pool.md)
