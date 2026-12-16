@@ -19,7 +19,7 @@ Updated after the `1.3.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **448 Rust test entries**, including **11 doctests**; the Python suite has
+- **450 Rust test entries**, including **11 doctests**; the Python suite has
   **31 files / 549 tests** mapped in the [parity audit](parity.md).
 - Line coverage: **96.20%** with `--include-ignored` and the optional veraPDF
   tests (`pdf_backend` 95.11%); the CI gate is 90%.
@@ -101,9 +101,8 @@ Updated after the `1.3.0` release.
 
 - Publish the wasm JS package (npm) once the wrapper's JavaScript shims are
   packaged; the [spike](spike-wasm.md) documents the bindings and the tests.
-- Implement PAdES B-B (detached CMS signature) from the
-  [spike](spike-pades.md) design, then B-T through the `TimestampAuthority`
-  trait; the origin/integrity seal stays for integrity-only cases.
+- Add PAdES B-T (RFC 3161 timestamp) on top of the B-B signature; the
+  origin/integrity seal stays for integrity-only cases.
 - Packaging beyond crates.io (Homebrew, winget, Scoop), shell completions, man
   pages and a web playground.
 

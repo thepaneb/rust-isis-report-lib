@@ -75,3 +75,21 @@ RustCrypto primitives.
 Start with **B-B** (no TSA) using a self-signed fixture, then add **B-T**
 through the `TimestampAuthority` trait. Keep the existing seal for the cases
 that only need integrity.
+
+## Implemented
+
+The `pades` feature wraps the [`underskrift`](https://crates.io/crates/underskrift)
+crate (BSD-2-Clause, MSRV 1.75) instead of assembling CMS by hand:
+
+```rust
+let signed = sign_pdf_pades(&pdf, &pkcs12_bytes, "password")?;
+```
+
+`sign_pdf_pades` loads a PKCS#12 identity and `sign_pdf_pades_with_key` takes
+an RSA DER key plus a certificate chain; both produce a PAdES B-B signature
+with the ETSI.CAdES.detached subfilter. The PKCS#12 parser only understands
+the classic encryption, so DER key material is the portable path. The tests
+sign a gallery PDF with a synthetic self-signed identity
+(`tests/fixtures/pades-key.der` and `pades-cert.der`) and check that the
+original bytes are preserved and the signature dictionary is appended. B-T
+(timestamp) stays a follow-up because it needs a TSA at runtime.
