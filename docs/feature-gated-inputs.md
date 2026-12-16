@@ -7,6 +7,8 @@ instead of on docs.rs:
 | --- | --- | --- |
 | `polars` | `from_polars` | Kept out of the docs.rs build to keep it light and fast. |
 | `duckdb` | `from_duckdb`, `from_duckdb_connection` | `libduckdb-sys` downloads a prebuilt library at build time, but the docs.rs sandbox has no network. |
+| `parquet` | `from_parquet` | Builds on `arrow`, which docs.rs does not build with Parquet support. |
+| `excel` | `from_excel`, `from_excel_reader` | `calamine` is kept out of the docs.rs build. |
 
 Enable the feature in `Cargo.toml`:
 
@@ -59,7 +61,39 @@ fn from_connection(connection: &duckdb::Connection) -> isis_report_lib::Result<V
 the default table/query. `from_duckdb_connection` reuses an existing
 `duckdb::Connection`. Both accept optional `meta` and `layout` overrides.
 
+## Parquet
+
+```rust
+use isis_report_lib::{from_parquet, Value};
+
+fn payload() -> isis_report_lib::Result<Value> {
+    from_parquet("sales.parquet", None, None)
+}
+```
+
+`from_parquet` reads every record batch through Arrow (the `parquet` feature
+implies `arrow`) and keeps the column names and order.
+
+## Excel
+
+```rust
+use isis_report_lib::{from_excel, from_excel_reader, Value};
+
+fn from_file() -> isis_report_lib::Result<Value> {
+    from_excel("sales.xlsx", Some("Orders"), None, None)
+}
+
+fn from_bytes(bytes: Vec<u8>) -> isis_report_lib::Result<Value> {
+    from_excel_reader(std::io::Cursor::new(bytes), None, None, None)
+}
+```
+
+The first row of the sheet is the header row; `None` selects the first sheet.
+Integers, floats, booleans and text keep their type, Excel dates become
+`Value::DateTime` and error cells become their error text.
+
 ## Related
 
 - [Input adapters on docs.rs](https://docs.rs/isis-report-lib/0.2.2/isis_report_lib/inputs/index.html)
 - [Python migration guide](migration-python.md)
+

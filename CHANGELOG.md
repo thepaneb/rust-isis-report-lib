@@ -29,6 +29,8 @@ All notable changes to this project are documented here. The format follows
 - The `python` feature: `PyO3` bindings (`isis_report_rs`, an `abi3` module)
   for the browser-free exports, so the Python reference can opt into the Rust
   implementation.
+- Parquet input (`parquet` feature: `from_parquet`) and Excel input (`excel`
+  feature: `from_excel`, `from_excel_reader`) adapters.
 - Fake-worker unit tests for the PDF pool coordination (`pick` balancing,
   shutdown signalling and in-flight accounting); the
   [loom spike](spike-loom-pool.md) records why full model checking is not
