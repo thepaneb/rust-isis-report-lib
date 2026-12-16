@@ -92,6 +92,10 @@ Updated after the `1.3.0` release.
 
 ### Python parity
 
+- Align the bundled templates with the Python reference: the
+  [differential harness](parity.md) reports the drift (`base.jinja`,
+  `sections.jinja`, `tabular_sections.jinja`, the `<title>` handling and the
+  Python-only `interactive.jinja`).
 - Contribute the missing PDF/A, PDF/UA-2, attachment and encryption support
   upstream to fulgur instead of writing an own engine (the
   [spike](spike-pure-rust-html-pdf.md) compares the options); the WeasyPrint
@@ -109,7 +113,6 @@ Updated after the `1.3.0` release.
 
 ### Quality and engineering
 
-- Differential fuzzing Rust against Python using the golden fixtures.
 - Run the fulgur benchmarks in CI; keep the weekly mutants run advisory.
 
 ### Performance and determinism

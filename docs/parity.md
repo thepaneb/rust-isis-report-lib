@@ -88,6 +88,17 @@ statuses: the new tests cover attachment limits and encrypted reading, section
 validation, CLI error paths, formatting fallbacks, payload defaults and
 signing failures.
 
+## Differential fuzzing
+
+`parity/differential.py --python-repo <checkout>` generates random payloads from
+a seed, renders them with the Python reference and the Rust binary, and compares
+HTML, CSV and text byte for byte (mismatches are written to
+`target/differential/`). Its first run found template drift between the two
+bundled template sets: `base.jinja` (+16/-15 lines: colors, logo `aria-label`,
+whitespace), `sections.jinja` (5), `tabular_sections.jinja` (30), different
+`<title>` handling in `tabular.jinja`, and the Python-only `interactive.jinja`.
+Aligning them is tracked in the roadmap.
+
 ## How to maintain this matrix
 
 When adding or changing a Python test:
