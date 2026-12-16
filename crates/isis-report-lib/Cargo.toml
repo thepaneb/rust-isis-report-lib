@@ -106,7 +106,7 @@ weasyprint-cli = ["pdf"]
 fulgur = ["pdf", "dep:fulgur"]
 pades = ["pdf", "dep:underskrift"]
 pades-timestamp = ["pades", "underskrift/tsp"]
-cli = ["dep:clap", "pdf", "xlsx", "email", "sign", "schema"]
+cli = ["dep:clap", "dep:clap_complete", "dep:clap_mangen", "pdf", "xlsx", "email", "sign", "schema"]
 
 [dependencies]
 serde.workspace = true
@@ -140,6 +140,8 @@ css-inline = { version = "0.25", optional = true }
 ed25519-dalek = { version = "3", features = ["pkcs8", "pem"], optional = true }
 pkcs8 = { version = "0.11", features = ["pem"], optional = true }
 clap = { version = "4", features = ["derive"], optional = true }
+clap_complete = { version = "4.6", optional = true }
+clap_mangen = { version = "0.3", optional = true }
 arrow = { version = "60", optional = true }
 parquet = { version = "60", optional = true }
 calamine = { version = "0.40", optional = true, features = ["chrono"] }

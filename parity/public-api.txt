@@ -33,6 +33,7 @@ cli: enum Command
 cli: enum InputFormat
 cli: enum KeyKind
 cli: enum OutputFormat
+cli: enum ShellArg
 cli: fn is_attachments_invocation
 cli: fn main
 cli: fn parse_from

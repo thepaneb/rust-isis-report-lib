@@ -117,6 +117,42 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Print shell completions for the CLI.
+    Completions {
+        /// Target shell.
+        #[arg(value_enum)]
+        shell: ShellArg,
+    },
+    /// Print the roff man page for the CLI.
+    Man,
+}
+
+/// Target shell for `isis-report completions`.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+#[non_exhaustive]
+pub enum ShellArg {
+    /// Bash.
+    Bash,
+    /// Zsh.
+    Zsh,
+    /// Fish.
+    Fish,
+    /// PowerShell.
+    PowerShell,
+    /// Elvish.
+    Elvish,
+}
+
+impl From<ShellArg> for clap_complete::Shell {
+    fn from(shell: ShellArg) -> Self {
+        match shell {
+            ShellArg::Bash => Self::Bash,
+            ShellArg::Zsh => Self::Zsh,
+            ShellArg::Fish => Self::Fish,
+            ShellArg::PowerShell => Self::PowerShell,
+            ShellArg::Elvish => Self::Elvish,
+        }
+    }
 }
 
 /// Input file format.
@@ -1273,6 +1309,16 @@ pub fn main() -> std::process::ExitCode {
             require_key_permissions,
         } => run_verify(&input, &key_file, alg, json, require_key_permissions),
         Command::Inspect { input, password_env, json } => run_inspect(&input, password_env.as_deref(), json).map(|_| true),
+        Command::Completions { shell } => {
+            let mut command = cli_command();
+            let shell: clap_complete::Shell = shell.into();
+            clap_complete::generate(shell, &mut command, "isis-report", &mut std::io::stdout());
+            Ok(true)
+        }
+        Command::Man => clap_mangen::Man::new(cli_command())
+            .render(&mut std::io::stdout())
+            .map(|_| true)
+            .map_err(Error::from),
     };
     let code = match result {
         Ok(true) => std::process::ExitCode::SUCCESS,
@@ -1345,6 +1391,16 @@ pub fn run_with_args(args: &[&str]) -> i32 {
             require_key_permissions,
         } => run_verify(&input, &key_file, alg, json, require_key_permissions),
         Command::Inspect { input, password_env, json } => run_inspect(&input, password_env.as_deref(), json).map(|_| true),
+        Command::Completions { shell } => {
+            let mut command = cli_command();
+            let shell: clap_complete::Shell = shell.into();
+            clap_complete::generate(shell, &mut command, "isis-report", &mut std::io::stdout());
+            Ok(true)
+        }
+        Command::Man => clap_mangen::Man::new(cli_command())
+            .render(&mut std::io::stdout())
+            .map(|_| true)
+            .map_err(Error::from),
     };
     let code = match result {
         Ok(true) => 0,
@@ -1609,6 +1665,15 @@ mod tests {
     #[test]
     fn lint_command_accepts_the_bundled_template() {
         assert_eq!(run_with_args(&["isis-report", "lint", "tabular.jinja"]), 0);
+    }
+
+    #[test]
+    fn completions_and_man_pages_are_generated() {
+        assert_eq!(run_with_args(&["isis-report", "completions", "bash"]), 0);
+        let parsed = parse_from(["isis-report", "completions", "zsh"]).unwrap();
+        assert!(matches!(parsed.cli.command, Command::Completions { .. }));
+        let parsed = parse_from(["isis-report", "man"]).unwrap();
+        assert!(matches!(parsed.cli.command, Command::Man));
     }
 
     #[test]
