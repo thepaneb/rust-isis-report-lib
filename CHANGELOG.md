@@ -36,6 +36,8 @@ All notable changes to this project are documented here. The format follows
 - `isis-report lint <template>` (and `rendering::lint_template`) reports the
   variables a template reads and the ones the rendering context does not
   provide; `--input` binds the payload metadata.
+- The `tracing` feature: spans on payload preparation, HTML rendering, PDF
+  rendering and the PDF pool, next to the optional `log` support.
 
 ### Changed
 - `service` renders through the `PdfRenderer` port instead of calling
