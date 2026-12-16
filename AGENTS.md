@@ -10,8 +10,10 @@ This repository is maintained with AI assistance.
 ## Working style
 
 - Ask first: when a request is ambiguous or a meaningful choice is involved
-  (scope, priority, trade-off, irreversible action), use the question tool with
-  concrete options and a recommended one instead of guessing.
+  (scope, priority, trade-off, irreversible action), ask the user with concrete
+  options and a recommended one instead of guessing.
+- Always use the actual question tool for that: never write the question as
+  plain text or as pseudo tool-call markup.
 
 <!-- paneb-editorial:begin -->
 ## Editorial, brand and publications
