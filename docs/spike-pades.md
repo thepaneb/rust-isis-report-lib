@@ -91,5 +91,9 @@ with the ETSI.CAdES.detached subfilter. The PKCS#12 parser only understands
 the classic encryption, so DER key material is the portable path. The tests
 sign a gallery PDF with a synthetic self-signed identity
 (`tests/fixtures/pades-key.der` and `pades-cert.der`) and check that the
-original bytes are preserved and the signature dictionary is appended. B-T
-(timestamp) stays a follow-up because it needs a TSA at runtime.
+original bytes are preserved and the signature dictionary is appended.
+
+B-T (a timestamp on the signature) is `sign_pdf_pades_with_timestamp` behind
+the `pades-timestamp` feature: it uses `underskrift`'s RFC 3161 client, so the
+caller passes the TSA URL and the network stack is only compiled when the
+feature is enabled. Its test is ignored unless `TSA_URL` is set.

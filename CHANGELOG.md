@@ -36,7 +36,8 @@ All notable changes to this project are documented here. The format follows
   feature: `from_excel`, `from_excel_reader`) adapters.
 - PAdES B-B signatures: the `pades` feature adds `sign_pdf_pades` (PKCS#12
   identity) and `sign_pdf_pades_with_key` (RSA DER key + certificate chain)
-  through the `underskrift` crate.
+  through the `underskrift` crate; `pades-timestamp` adds
+  `sign_pdf_pades_with_timestamp` (B-T with an RFC 3161 TSA).
 - Fake-worker unit tests for the PDF pool coordination (`pick` balancing,
   shutdown signalling and in-flight accounting); the
   [loom spike](spike-loom-pool.md) records why full model checking is not
