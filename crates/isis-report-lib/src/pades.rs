@@ -58,11 +58,13 @@ pub fn sign_pdf_pades_with_timestamp(
     let chain: Vec<Vec<u8>> = certificate_chain.into_iter().map(Into::into).collect();
     let signer = underskrift::SoftwareSigner::from_rsa_der(key_der, chain)
         .map_err(|error| Error::signature(format!("Invalid RSA key or certificate: {error}")))?;
-    let mut options = underskrift::SigningOptions::default();
-    options.pades_level = underskrift::PadesLevel::BT;
-    options.tsa_url = Some(tsa_url.to_string());
-    // A timestamp token does not fit in the default 8 KiB placeholder.
-    options.content_size = 16384;
+    let options = underskrift::SigningOptions {
+        pades_level: underskrift::PadesLevel::BT,
+        tsa_url: Some(tsa_url.to_string()),
+        // A timestamp token does not fit in the default 8 KiB placeholder.
+        content_size: 16384,
+        ..underskrift::SigningOptions::default()
+    };
     let signed = futures::executor::block_on(underskrift::PdfSigner::new().options(options).sign(pdf, &signer))
         .map_err(|error| Error::signature(format!("PAdES B-T signing failed: {error}")))?;
     Ok(signed)
