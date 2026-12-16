@@ -1,0 +1,185 @@
+# Cookbook
+
+Short recipes for common reports. Every payload is a JSON document (see the
+[payload contract](migration-python.md)); the Rust snippets use the typed
+[`Report`](https://docs.rs/isis-report-lib) builder.
+
+## A tabular report with totals
+
+```json
+{
+  "meta": {"title": "Sales", "locale": "en-US", "currency": "USD"},
+  "layout": {
+    "product": {"label": "Product", "format_mask": "str", "alignment": "left"},
+    "units": {"label": "Units", "format_mask": "int", "alignment": "right", "aggregate": "sum"},
+    "total": {"label": "Total", "format_mask": "currency", "alignment": "right", "aggregate": "sum"}
+  },
+  "data": [
+    {"product": "Pen", "units": 10, "total": 12.5},
+    {"product": "Pencil", "units": 4, "total": 3.0}
+  ]
+}
+```
+
+```rust
+use isis_report_lib::{CsvOptions, Report};
+use serde_json::json;
+
+let report = Report::builder()
+    .title("Sales")
+    .locale("en-US")
+    .layout(json!({
+        "product": {"label": "Product", "format_mask": "str"},
+        "total": {"label": "Total", "format_mask": "currency", "aggregate": "sum"}
+    }))
+    .data(json!([{"product": "Pen", "total": 12.5}]))
+    .build()?;
+let csv = report.export_csv(CsvOptions::default())?;
+```
+
+`aggregate` supports `sum`, `count`, `avg`, `min`, `max`, `median` and
+`distinct`; the totals land in the group footers, the table footer and the
+summary.
+
+## A board pack from sections
+
+The [demo board pack](https://github.com/thepaneb/rust-isis-report-lib/blob/main/demo/board_pack.json)
+combines a table of contents, text, KPIs, a table, a chart and a cross-tab.
+
+```console
+isis-report generate demo/board_pack.json -o board-pack.pdf
+```
+
+```rust
+use isis_report_lib::{from_json_str, Report};
+
+let payload = from_json_str(&std::fs::read_to_string("demo/board_pack.json")?, None, None)?;
+let report = Report::from_value(payload)?;
+let html = report.render_html_default()?;
+```
+
+Sections are `table`, `text`, `kpi`, `chart`, `image`, `toc` and `crosstab`.
+
+## A cross-tab
+
+```json
+{
+  "meta": {"title": "Orders by region"},
+  "sections": [{
+    "type": "crosstab",
+    "title": "Orders by region",
+    "rows": "region",
+    "columns": "quarter",
+    "measure": "orders",
+    "function": "sum",
+    "data": [
+      {"region": "North", "quarter": "Q3", "orders": 210},
+      {"region": "North", "quarter": "Q4", "orders": 260},
+      {"region": "South", "quarter": "Q3", "orders": 180}
+    ]
+  }]
+}
+```
+
+Rows and columns are bucketed, the measure is aggregated per cell, and row,
+column and grand totals are included.
+
+## RTL and localized numbers
+
+```json
+{
+  "meta": {"title": "التقرير", "locale": "ar-EG", "direction": "rtl"},
+  "layout": {"total": {"label": "الإجمالي", "format_mask": "currency", "alignment": "right"}},
+  "data": [{"total": 1234.5}]
+}
+```
+
+`meta.direction` flips the document direction and the logical table alignment;
+`locale` drives numbers, currency, percentages and dates (20 locales match
+Babel exactly).
+
+## PDF/A with an attachment, and PDF/UA-2
+
+```rust
+use isis_report_lib::{PdfAConformance, PdfAttachment, PdfOptions, PdfProfile, RenderOptions};
+
+let profile = PdfProfile::new()
+    .with_pdf_a(PdfAConformance::A3b)
+    .with_attachment(PdfAttachment::new("data.csv", "text/csv", b"a,b\n1,2\n".to_vec()));
+let pdf = report.export_pdf_with_profile(&RenderOptions::default(), &PdfOptions::default(), &profile)?;
+
+let accessible = PdfProfile::new().with_pdf_ua2(true);
+```
+
+PDF/A-3b/4e/4f accept embedded files; PDF/A-1/2 and the 4 base profile do not.
+Encryption cannot be combined with PDF/A or PDF/UA.
+
+## A Factur-X invoice
+
+```rust
+use isis_report_lib::{FacturX, FacturXLevel, PdfOptions, PdfProfile, RenderOptions};
+
+let invoice = FacturX::new(std::fs::read_to_string("factur-x.xml")?).with_level(FacturXLevel::En16931);
+let profile = PdfProfile::new().with_factur_x(invoice);
+let pdf = report.export_pdf_with_profile(&RenderOptions::default(), &PdfOptions::default(), &profile)?;
+```
+
+Or from the CLI: `isis-report generate invoice.json -o invoice.pdf --factur-x factur-x.xml`.
+`with_factur_x` selects PDF/A-3b, embeds the XML as `factur-x.xml` with the
+`/Data` relationship and declares it in the XMP metadata.
+
+## Streaming a large CSV
+
+`export_csv` returns the whole output in memory; the writer variants stream:
+
+```rust
+use std::io::BufWriter;
+
+use isis_report_lib::CsvOptions;
+
+let mut writer = BufWriter::new(std::fs::File::create("out.csv")?);
+report.write_csv(&mut writer, CsvOptions::default().with_delimiter(';'))?;
+```
+
+`write_text` and `write_xlsx` follow the same shape.
+
+## Reading Parquet and Excel
+
+```rust
+use isis_report_lib::{from_excel, from_parquet};
+
+let from_parquet_file = from_parquet("sales.parquet", None, None)?;
+let from_workbook = from_excel("sales.xlsx", Some("Orders"), None, None)?;
+```
+
+The features are `parquet` (implies `arrow`) and `excel`; see
+[feature-gated inputs](feature-gated-inputs.md).
+
+## Sign and verify a PDF
+
+```rust
+use isis_report_lib::{generate_hmac_key, sign_pdf, verify_pdf_with_key, SignatureAlg};
+
+let key = generate_hmac_key(32)?;
+let signed = sign_pdf(&pdf, &key, SignatureAlg::HmacSha256, Some("portal-1"), None)?;
+let info = verify_pdf_with_key(&signed, &key, SignatureAlg::HmacSha256);
+assert!(info.valid);
+```
+
+The seal is an origin/integrity envelope appended after `%%EOF`, not a PAdES
+signature. Verification never panics: check `info.valid` and `info.reason`.
+
+## CLI one-liners
+
+```console
+isis-report generate report.json -o report.pdf
+isis-report generate report.json --format xlsx -o report.xlsx
+isis-report generate report.json --format csv --bom -o report.csv
+isis-report render report.toon --format html -o report.html
+isis-report generate report.json -o report.pdf --pdf-a 3b --attach data.csv
+isis-report generate report.json -o invoice.pdf --factur-x factur-x.xml
+isis-report lint tabular.jinja --input report.json
+isis-report sign report.pdf --key-file secret.key -o signed.pdf
+isis-report verify signed.pdf --key-file secret.key
+cat rows.jsonl | isis-report generate - --input-format jsonl --format csv -o -
+```

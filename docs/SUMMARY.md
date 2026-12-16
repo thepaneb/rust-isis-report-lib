@@ -5,6 +5,7 @@
 # Guide
 
 - [Quickstart (PT-BR)](quickstart-pt-br.md)
+- [Cookbook](cookbook.md)
 - [Migrating from Python](migration-python.md)
 - [PDF conformance](pdf-conformance.md)
 - [Gallery](gallery.md)
