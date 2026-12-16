@@ -365,3 +365,58 @@ pub(super) async fn pool_render(html: &str, options: &PdfOptions, allowed_hosts:
     }
     Err(last_error.unwrap_or_else(|| PdfError::Message("PDF pool is unavailable".to_string())))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fake_workers(count: usize) -> (PdfPool, Vec<mpsc::UnboundedReceiver<PoolMessage>>) {
+        let mut receivers = Vec::with_capacity(count);
+        let mut workers = Vec::with_capacity(count);
+        for _ in 0..count {
+            let (sender, receiver) = mpsc::unbounded_channel();
+            receivers.push(receiver);
+            workers.push(WorkerHandle {
+                sender,
+                in_flight: Arc::new(AtomicUsize::new(0)),
+                thread: Mutex::new(None),
+            });
+        }
+        (PdfPool { workers }, receivers)
+    }
+
+    #[test]
+    fn pick_chooses_the_least_busy_worker() {
+        let (pool, _) = fake_workers(3);
+        pool.workers[1].in_flight.store(5, Ordering::Relaxed);
+        pool.workers[2].in_flight.store(2, Ordering::Relaxed);
+        assert_eq!(pool.pick().in_flight.load(Ordering::Relaxed), 0);
+        pool.workers[0].in_flight.store(6, Ordering::Relaxed);
+        assert_eq!(pool.pick().in_flight.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn shutdown_and_drop_signal_every_worker() {
+        let (pool, mut receivers) = fake_workers(2);
+        pool.shutdown();
+        for receiver in &mut receivers {
+            assert!(matches!(receiver.try_recv(), Ok(PoolMessage::Shutdown)));
+        }
+
+        let (pool, mut receivers) = fake_workers(2);
+        drop(pool);
+        for receiver in &mut receivers {
+            assert!(matches!(receiver.try_recv(), Ok(PoolMessage::Shutdown)));
+        }
+    }
+
+    #[test]
+    fn in_flight_guard_tracks_the_counter() {
+        let counter = Arc::new(AtomicUsize::new(0));
+        {
+            let _guard = InFlightGuard::new(Arc::clone(&counter));
+            assert_eq!(counter.load(Ordering::Relaxed), 1);
+        }
+        assert_eq!(counter.load(Ordering::Relaxed), 0);
+    }
+}
