@@ -182,4 +182,6 @@ isis-report lint tabular.jinja --input report.json
 isis-report sign report.pdf --key-file secret.key -o signed.pdf
 isis-report verify signed.pdf --key-file secret.key
 cat rows.jsonl | isis-report generate - --input-format jsonl --format csv -o -
+isis-report completions zsh > _isis-report   # bash | fish | powershell | elvish
+isis-report man > isis-report.1
 ```
