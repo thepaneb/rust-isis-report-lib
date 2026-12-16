@@ -330,6 +330,23 @@ isis-report inspect report.pdf --password-env PDF_PASSWORD
 isis-report inspect report.pdf --password-env PDF_PASSWORD --json
 ```
 
+## Using the Rust implementation from Python
+
+The crate also builds as a Python extension (the `python` feature, an `abi3`
+module for Python 3.11+) named `isis_report_rs`:
+
+| Python | Rust |
+| --- | --- |
+| `isis_report_rs.render_html(payload_json)` | `render_html` |
+| `isis_report_rs.render_text(payload_json)` | `render_text` |
+| `isis_report_rs.generate_csv(payload_json, delimiter=",", bom=False)` | `generate_csv` |
+| `isis_report_rs.generate_xlsx(payload_json)` | `generate_xlsx` (needs the `xlsx` feature) |
+| `isis_report_rs.payload_schema()` | `payload_schema` |
+
+Arguments are JSON strings and errors raise `ValueError`. Build it with
+`maturin develop --features python` (or name the built library
+`isis_report_rs.pyd`/`isis_report_rs.so`). The PDF backend is not exposed.
+
 ## Inputs
 
 | Python | Rust |

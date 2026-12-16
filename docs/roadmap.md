@@ -105,7 +105,6 @@ Updated after the `1.3.0` release.
   origin/integrity seal.
 - More input adapters (Parquet and Excel through Arrow) and a template lint
   command that validates MiniJinja templates against a payload.
-- PyO3 bindings so the Python reference can opt into the Rust implementation.
 - Packaging beyond crates.io (Homebrew, winget, Scoop), shell completions, man
   pages and a web playground.
 

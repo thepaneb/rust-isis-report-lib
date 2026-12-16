@@ -26,6 +26,9 @@ All notable changes to this project are documented here. The format follows
 - Factur-X/ZUGFeRD hybrid PDFs: `FacturX` plus `PdfProfile::with_factur_x` (and
   CLI `--factur-x`/`--factur-x-level`) embed the CII XML in PDF/A-3b with the
   `/Data` relationship and the XMP extension schema.
+- The `python` feature: `PyO3` bindings (`isis_report_rs`, an `abi3` module)
+  for the browser-free exports, so the Python reference can opt into the Rust
+  implementation.
 
 ### Changed
 - `service` renders through the `PdfRenderer` port instead of calling
