@@ -4,8 +4,9 @@ contact_links:
     url: https://github.com/thepaneb/rust-isis-report-lib/security/advisories/new
     about: Report vulnerabilities privately, never in a public issue.
   - name: Documentation
-    url: https://thepaneb.github.io/rust-isis-report-lib/
+    url: https://thepaneb.github.io/rust-isis-report-lib/book/
     about: The published guide, reference and roadmap.
   - name: Discussions
     url: https://github.com/thepaneb/rust-isis-report-lib/discussions
     about: Ask usage questions or share ideas.
+
