@@ -10,6 +10,11 @@ ignore = [
     # ed25519-dalek 2 (via underskrift) pins curve25519-dalek 4; the AVX-512
     # backend that the advisory affects is never enabled by this build.
     { id = "RUSTSEC-2026-0620", reason = "transitive of underskrift; AVX-512 backend not enabled" },
+    # The next three come from the optional `pades` feature (underskrift) and
+    # only affect local signing of documents we generated.
+    { id = "RUSTSEC-2023-0071", reason = "rsa 0.9 via underskrift; we sign locally with our own keys, no decryption oracle" },
+    { id = "RUSTSEC-2026-0187", reason = "lopdf 0.39 via underskrift; signing is applied to self-generated PDFs" },
+    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 via underskrift; timing side channel on local signing" },
 ]
 
 [licenses]
