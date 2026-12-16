@@ -21,12 +21,18 @@
     {% if not rows and not footer and empty_text %}
     <p class="empty-table">{{empty_text}}</p>
     {% else %}
-    <table class="report">
-        {% if accessible and caption %}<caption>{{caption}}</caption>{% endif %}
+    <table class="report">{% if accessible and caption %}<caption>{{caption}}</caption>{% endif %}
         <thead>
+            {% if layout | map(attribute='spanner', default='') | select | list %}
+            <tr class="spanners">
+                {% for field in layout %}
+                    {% if field.spanner_span %}<th colspan="{{ field.spanner_span }}" scope="colgroup">{{ field.spanner }}</th>{% elif not field.spanner_continue %}<th aria-hidden="true"></th>{% endif %}
+                {% endfor %}
+            </tr>
+            {% endif %}
             <tr>
                 {% for field in layout %}
-                    <th{% if accessible %} scope="col"{% endif %} style="text-align: {{ text_align(field.alignment) }}">{{field.label}}{% if field.footnote_mark %}<sup>{{field.footnote_mark}}</sup>{% endif %}</th>
+                    <th scope="col" style="text-align: {{ text_align(field.alignment) }}">{{field.label}}{% if field.footnote_mark %}<sup>{{field.footnote_mark}}</sup>{% endif %}</th>
                 {% endfor %}
             </tr>
         </thead>
@@ -99,17 +105,16 @@
         {% endfor %}
     </section>
 {% endmacro %}
-{% macro render_crosstab(ct, zip, fmt, cellstyle, caption="", accessible=false) %}{% if ct.has_data %}
-    <table class="report">
-        {% if accessible and caption %}<caption>{{caption}}</caption>{% endif %}
+{% macro render_crosstab(ct, zip, fmt, cellstyle, caption="", accessible=false) %}    {% if ct.has_data %}
+    <table class="report">{% if accessible and caption %}<caption>{{caption}}</caption>{% endif %}
         <thead>
             <tr>
-                <th{% if accessible %} scope="col"{% endif %} style="text-align: start">{{ct.row_label}}{% if ct.row_field.footnote_mark %}<sup>{{ct.row_field.footnote_mark}}</sup>{% endif %}</th>
+                <th scope="col" style="text-align: start">{{ct.row_label}}{% if ct.row_field.footnote_mark %}<sup>{{ct.row_field.footnote_mark}}</sup>{% endif %}</th>
                 {% for header in ct.col_headers %}
-                    <th{% if accessible %} scope="col"{% endif %} style="text-align: end">{{fmt(header, ct.col_field.format_mask|default('str'), field=ct.col_field)}}{% if ct.col_field.footnote_mark %}<sup>{{ct.col_field.footnote_mark}}</sup>{% endif %}</th>
+                    <th scope="col" style="text-align: end">{{fmt(header, ct.col_field.format_mask|default('str'), field=ct.col_field)}}{% if ct.col_field.footnote_mark %}<sup>{{ct.col_field.footnote_mark}}</sup>{% endif %}</th>
                 {% endfor %}
                 {% if ct.totals %}
-                    <th{% if accessible %} scope="col"{% endif %} style="text-align: end">{{ct.total_label}}{% if ct.measure_field.footnote_mark %}<sup>{{ct.measure_field.footnote_mark}}</sup>{% endif %}</th>
+                    <th scope="col" style="text-align: end">{{ct.total_label}}{% if ct.measure_field.footnote_mark %}<sup>{{ct.measure_field.footnote_mark}}</sup>{% endif %}</th>
                 {% endif %}
             </tr>
         </thead>
@@ -150,8 +155,7 @@
 {% endmacro %}
 {% macro render_toc(items, accessible=false) %}
     {% if items %}
-    <nav class="toc">
-        {% if accessible %}
+    <nav class="toc">{% if accessible %}
             {% for item in items %}
                 <p><a href="#{{ item.anchor }}">{{ item.title }}</a></p>
             {% endfor %}
@@ -160,8 +164,7 @@
             {% for item in items %}
                 <li><a href="#{{ item.anchor }}">{{ item.title }}</a></li>
             {% endfor %}
-        </ul>
-        {% endif %}
+        </ul>{% endif %}
     </nav>
     {% endif %}
 {% endmacro %}

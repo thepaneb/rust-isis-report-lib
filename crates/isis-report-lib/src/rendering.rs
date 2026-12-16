@@ -17,7 +17,7 @@ use minijinja::{AutoEscape, Environment, TemplateSource};
 use regex::Regex;
 
 use crate::error::{Error, Result};
-use crate::formatting::{cell_style, format_value};
+use crate::formatting::{cell_style, format_value, part_style};
 use crate::value::Value;
 
 const BASE: &str = include_str!("../templates/base.jinja");
@@ -139,6 +139,10 @@ fn build_env(template_dir: Option<&Path>, meta: &Value) -> Result<Environment<'s
         },
     );
     env.add_function("text_align", |value: Option<String>| -> String { text_align(value.as_deref()) });
+    let styles = meta.get("style").cloned();
+    env.add_function("partstyle", move |location: String| -> String {
+        part_style(styles.as_ref(), &location)
+    });
     env.add_function(
         "zip",
         |values: Rest<MjValue>| -> std::result::Result<Vec<Vec<MjValue>>, minijinja::Error> {
@@ -195,6 +199,7 @@ pub(crate) fn render_report_html_with_accessibility(
         layout => to_mj(layout),
         meta => to_mj(meta),
         accessible => accessible,
+        interactive => false,
     };
     let html = template.render(context).map_err(|error| template_error(template_name, error))?;
     if inline_css {
@@ -346,9 +351,10 @@ mod tests {
 
         let meta = value(json!({"title": "Order <Q4>", "locale": "pt-BR", "direction": "rtl"}));
         let html = render_report_html(&dataset, &layout, &meta, "tabular.jinja", None, false).unwrap();
-        assert!(html.contains("<title>Isis Report</title>"));
+        assert!(html.contains("<title>Order &lt;Q4&gt;</title>"));
         assert!(!html.contains("<caption>"));
-        assert!(!html.contains("scope=\"col\""));
+        // Header scopes are valid HTML in every mode, matching the Python reference.
+        assert!(html.contains("scope=\"col\""));
     }
 
     #[test]
@@ -367,12 +373,12 @@ mod tests {
         let layout = value(json!({}));
         let meta = value(json!({"title": "Report", "locale": "en-US"}));
         let html = render_report_html_with_accessibility(&dataset, &layout, &meta, "sections.jinja", None, false, true).unwrap();
-        assert!(html.contains("role=\"img\" aria-label=\"Isis Report\""), "{html}");
+        assert!(html.contains("role=\"img\" aria-label=\"isis-report-lib logo\""), "{html}");
         assert!(html.contains("<p><a href=\"#s1\">Intro</a></p>"), "{html}");
         assert!(html.contains("<svg><title>Trend</title><rect/></svg>"), "{html}");
 
         let html = render_report_html(&dataset, &layout, &meta, "sections.jinja", None, false).unwrap();
-        assert!(!html.contains("role=\"img\""), "{html}");
+        assert!(!html.contains("aria-label=\"Isis Report\""), "{html}");
         assert!(!html.contains("<p><a href=\"#s1\">Intro</a></p>"), "{html}");
         assert!(html.contains("<li><a href=\"#s1\">Intro</a></li>"), "{html}");
         assert!(html.contains("<svg><rect/></svg>"), "{html}");

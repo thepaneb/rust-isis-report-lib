@@ -1010,6 +1010,30 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
     Ok(Value::Object(out))
 }
 
+/// Inline CSS for one document location ("" when unset).
+///
+/// `styles` is the payload's `meta.style` object: each location maps to
+/// `{color, background, bold, italic}`.
+pub fn part_style(styles: Option<&Value>, location: &str) -> String {
+    let Some(spec) = styles.and_then(|styles| styles.get(location)) else {
+        return String::new();
+    };
+    let mut parts = Vec::new();
+    if let Some(color) = spec.get("color").and_then(Value::as_str) {
+        parts.push(format!("color:{color}"));
+    }
+    if let Some(background) = spec.get("background").and_then(Value::as_str) {
+        parts.push(format!("background:{background}"));
+    }
+    if spec.get("bold").and_then(Value::as_bool).unwrap_or(false) {
+        parts.push("font-weight:bold".to_string());
+    }
+    if spec.get("italic").and_then(Value::as_bool).unwrap_or(false) {
+        parts.push("font-style:italic".to_string());
+    }
+    parts.join(";")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1017,6 +1041,15 @@ mod tests {
 
     fn value(value: serde_json::Value) -> Value {
         Value::from_json(value)
+    }
+
+    #[test]
+    fn part_style_builds_inline_css() {
+        let styles = value(json!({"header": {"color": "#123", "bold": true}, "title": {"italic": true}}));
+        assert_eq!(part_style(Some(&styles), "header"), "color:#123;font-weight:bold");
+        assert_eq!(part_style(Some(&styles), "title"), "font-style:italic");
+        assert_eq!(part_style(Some(&styles), "summary"), "");
+        assert_eq!(part_style(None, "header"), "");
     }
 
     #[test]

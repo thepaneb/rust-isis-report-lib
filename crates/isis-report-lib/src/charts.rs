@@ -21,6 +21,14 @@ fn escape_attr(value: &str) -> String {
     escape_text(value).replace('"', "&quot;")
 }
 
+/// Accessible name for a chart, matching the Python reference.
+fn chart_label(kind: &str, labels: &[String]) -> String {
+    escape_attr(&format!(
+        "{kind} chart: {}",
+        labels.iter().take(6).cloned().collect::<Vec<_>>().join(", ")
+    ))
+}
+
 fn format_g(value: f64) -> String {
     if value == 0.0 {
         return "0".to_string();
@@ -88,8 +96,9 @@ pub fn bar_chart(labels: &[Value], values: &[Value], width: u32, height: u32, co
     let n = numbers.len() as f64;
     let slot = width as f64 / n;
     let bar_w = (slot * 0.6).min(60.0);
+    let label = chart_label("Bar", &labels);
     let mut parts = vec![format!(
-        r#"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img">"#
+        r#"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"#
     )];
     for (index, (label, value)) in labels.iter().zip(&numbers).enumerate() {
         let bar_h = ((value / span) * (bottom - top)).max(if *value != 0.0 { 2.0 } else { 0.0 });
@@ -132,8 +141,9 @@ pub fn horizontal_bar_chart(labels: &[Value], values: &[Value], width: u32, heig
     let span = if max > 0.0 { max } else { 1.0 };
     let plot_h = numbers.len() as f64 * (row_h + gap);
     let total_h = (height as f64).max(plot_h + 20.0);
+    let label = chart_label("Bar", &labels);
     let mut parts = vec![format!(
-        r#"<svg width="{width}" height="{total_h}" viewBox="0 0 {width} {total_h}" xmlns="http://www.w3.org/2000/svg" role="img">"#
+        r#"<svg width="{width}" height="{total_h}" viewBox="0 0 {width} {total_h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"#
     )];
     for (index, (label, value)) in labels.iter().zip(&numbers).enumerate() {
         let y = 10.0 + index as f64 * (row_h + gap);
@@ -175,8 +185,9 @@ pub fn line_chart(labels: &[Value], values: &[Value], width: u32, height: u32, c
     let step = if n > 1 { (right - left) / (n - 1) as f64 } else { 0.0 };
     let x = |index: usize| left + step * index as f64;
     let y = |value: f64| bottom - (value - lo) / span * (bottom - top);
+    let label = chart_label("Line", &labels);
     let mut parts = vec![format!(
-        r#"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img">"#
+        r#"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"#
     )];
     let points: Vec<String> = numbers
         .iter()
@@ -246,7 +257,7 @@ pub fn sparkline(values: &Value, kind: &str, width: u32, height: u32, color: &st
     let pad = 2.0;
     let n = numbers.len();
     let mut parts = vec![format!(
-        r#"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img">"#
+        r#"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sparkline">"#
     )];
     if kind == "line" {
         let step = if n > 1 { (width as f64 - 2.0 * pad) / (n - 1) as f64 } else { 0.0 };
@@ -308,8 +319,9 @@ pub fn pie_chart(labels: &[Value], values: &[Value], width: u32, height: u32, co
     let cy = (height / 2) as f64;
     let radius = 140.0f64.min((height / 2) as f64 - 10.0);
     let legend_x = 320.0;
+    let label = chart_label("Pie", &labels);
     let mut parts = vec![format!(
-        r#"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img">"#
+        r#"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"#
     )];
     let mut angle = -90.0f64;
     for (index, (label, value)) in labels.iter().zip(&numbers).enumerate() {

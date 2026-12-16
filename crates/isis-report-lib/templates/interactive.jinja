@@ -1,0 +1,56 @@
+<script>
+(() => {
+  const setup = (table) => {
+    const body = table.querySelector("tbody");
+    const headers = table.querySelectorAll("thead th");
+    if (!body || !headers.length) return;
+    const filter = document.createElement("input");
+    filter.type = "search";
+    filter.placeholder = "Filter";
+    filter.setAttribute("aria-label", "Filter table rows");
+    filter.className = "table-filter";
+    table.parentNode.insertBefore(filter, table);
+    filter.addEventListener("input", () => {
+      const term = filter.value.toLowerCase();
+      body.querySelectorAll("tr").forEach((row) => {
+        row.hidden = term !== "" && !row.textContent.toLowerCase().includes(term);
+      });
+    });
+    headers.forEach((header, index) => {
+      header.tabIndex = 0;
+      header.style.cursor = "pointer";
+      let ascending = true;
+      const sort = () => {
+        const rows = Array.from(body.querySelectorAll("tr"));
+        const key = (row) => {
+          const cell = row.children[index];
+          const text = cell ? cell.textContent.trim() : "";
+          const number = Number(text.replace(/[^0-9,.-]/g, "").replace(",", "."));
+          return text !== "" && !Number.isNaN(number) ? number : text;
+        };
+        rows.sort((a, b) => {
+          const first = key(a);
+          const second = key(b);
+          const order =
+            typeof first === "number" && typeof second === "number"
+              ? first - second
+              : String(first).localeCompare(String(second));
+          return ascending ? order : -order;
+        });
+        rows.forEach((row) => body.appendChild(row));
+        headers.forEach((item) => item.removeAttribute("aria-sort"));
+        header.setAttribute("aria-sort", ascending ? "ascending" : "descending");
+        ascending = !ascending;
+      };
+      header.addEventListener("click", sort);
+      header.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          sort();
+        }
+      });
+    });
+  };
+  document.querySelectorAll("table.report").forEach(setup);
+})();
+</script>
