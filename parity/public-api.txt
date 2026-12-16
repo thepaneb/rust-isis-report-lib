@@ -43,6 +43,7 @@ cli: struct AttachmentsExtractArgs
 cli: struct AttachmentsListArgs
 cli: struct Cli
 cli: struct GenerateArgs
+cli: struct LintArgs
 cli: struct ParsedCli
 cli: struct PdfCliOptions
 cli: struct RenderArgs
@@ -403,10 +404,13 @@ pyops: fn py_truthy
 pyops: fn sort_key
 pyops: fn truthy
 pyops: type PyOpResult
+rendering: const TEMPLATE_CONTEXT
 rendering: fn inline_css_document
+rendering: fn lint_template
 rendering: fn render_report_html
 rendering: fn resolve_css_vars
 rendering: fn text_align
+rendering: struct TemplateLint
 report: fn author
 report: fn build
 report: fn builder

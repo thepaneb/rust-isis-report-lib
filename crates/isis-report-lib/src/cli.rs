@@ -49,6 +49,8 @@ pub enum Command {
     Generate(GenerateArgs),
     /// Render HTML or plain text (no browser needed).
     Render(RenderArgs),
+    /// Lint a template against the rendering context.
+    Lint(LintArgs),
     /// Print the report payload JSON Schema.
     Schema {
         /// Write the schema here instead of stdout.
@@ -632,6 +634,20 @@ pub struct RenderArgs {
     pub unlimited: bool,
 }
 
+/// Arguments for `lint`.
+#[derive(Debug, clap::Args)]
+#[non_exhaustive]
+pub struct LintArgs {
+    /// Template name (bundled, or in `--template-dir`).
+    pub template: String,
+    /// Input payload used to bind the metadata and validate the context.
+    #[arg(short, long)]
+    pub input: Option<PathBuf>,
+    /// Custom template directory layered over the bundled templates.
+    #[arg(long)]
+    pub template_dir: Option<PathBuf>,
+}
+
 fn detect_input_format(path: &Path, explicit: &InputFormat) -> Result<&'static str> {
     if path == Path::new("-") && matches!(explicit, InputFormat::Auto) {
         return Err(Error::option(
@@ -1067,6 +1083,27 @@ fn run_render(args: RenderArgs) -> Result<()> {
     Ok(())
 }
 
+fn run_lint(args: LintArgs) -> Result<bool> {
+    let meta = match &args.input {
+        Some(path) => {
+            let format = detect_input_format(path, &InputFormat::Auto)?;
+            let payload = load_payload_with_limits(path, format, ',', None)?;
+            payload.get("meta").cloned().unwrap_or(Value::Null)
+        }
+        None => Value::Null,
+    };
+    let lint = crate::rendering::lint_template(&args.template, args.template_dir.as_deref(), &meta)?;
+    println!("template: {}", args.template);
+    println!("variables: {}", lint.variables.join(", "));
+    if lint.unknown_variables.is_empty() {
+        println!("unknown: none");
+        Ok(true)
+    } else {
+        println!("unknown: {}", lint.unknown_variables.join(", "));
+        Ok(false)
+    }
+}
+
 fn read_key_file(path: &Path, require_permissions: bool) -> Result<Vec<u8>> {
     let data = std::fs::read(path).map_err(|error| Error::option(format!("Cannot read key file {path:?}: {error}")))?;
     #[cfg(unix)]
@@ -1201,6 +1238,7 @@ pub fn main() -> std::process::ExitCode {
     let result = match cli.command {
         Command::Generate(args) => run_generate(args, pdf).map(|_| true),
         Command::Render(args) => run_render(args).map(|_| true),
+        Command::Lint(args) => run_lint(args),
         Command::Schema { output } => {
             let text = serde_json::to_string_pretty(&payload_schema()).unwrap_or_default();
             if let Some(output) = output {
@@ -1272,6 +1310,7 @@ pub fn run_with_args(args: &[&str]) -> i32 {
     let result = match cli.command {
         Command::Generate(args) => run_generate(args, pdf).map(|_| true),
         Command::Render(args) => run_render(args).map(|_| true),
+        Command::Lint(args) => run_lint(args),
         Command::Schema { output } => {
             let text = serde_json::to_string_pretty(&payload_schema()).unwrap_or_default();
             if let Some(output) = output {
@@ -1565,6 +1604,11 @@ mod tests {
         assert_eq!(parsed.pdf.factur_x.as_deref(), Some(std::path::Path::new("invoice.xml")));
         assert_eq!(parsed.pdf.factur_x_level.as_deref(), Some("minimum"));
         assert!(parse_from(["isis-report", "generate", "in.json", "--factur-x-level", "minimum"]).is_err());
+    }
+
+    #[test]
+    fn lint_command_accepts_the_bundled_template() {
+        assert_eq!(run_with_args(&["isis-report", "lint", "tabular.jinja"]), 0);
     }
 
     #[test]

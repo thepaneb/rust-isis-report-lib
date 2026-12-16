@@ -204,6 +204,47 @@ pub(crate) fn render_report_html_with_accessibility(
     }
 }
 
+/// Variables the renderer provides to every template.
+pub const TEMPLATE_CONTEXT: &[&str] = &["dataset", "layout", "meta", "accessible"];
+
+/// Names the renderer registers as template functions.
+const TEMPLATE_FUNCTIONS: &[&str] = &["fmt", "cellstyle", "text_align", "zip"];
+
+/// Result of [`lint_template`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct TemplateLint {
+    /// Every variable the template reads.
+    pub variables: Vec<String>,
+    /// Variables whose first segment the rendering context does not provide.
+    pub unknown_variables: Vec<String>,
+}
+
+/// Lint a template: resolve it with the renderer environment and report the
+/// variables it reads that the rendering context does not provide.
+///
+/// Syntax and resolution errors return the same [`Error`] as rendering.
+pub fn lint_template(template_name: &str, template_dir: Option<&Path>, meta: &Value) -> Result<TemplateLint> {
+    let env = build_env(template_dir, meta)?;
+    let template = env
+        .get_template(template_name)
+        .map_err(|error| template_error(template_name, error))?;
+    let mut variables: Vec<String> = template.undeclared_variables(true).into_iter().collect();
+    variables.sort();
+    let unknown_variables = variables
+        .iter()
+        .filter(|name| {
+            let root = name.split('.').next().unwrap_or(name);
+            !TEMPLATE_CONTEXT.contains(&root) && !TEMPLATE_FUNCTIONS.contains(&root)
+        })
+        .cloned()
+        .collect();
+    Ok(TemplateLint {
+        variables,
+        unknown_variables,
+    })
+}
+
 /// Resolve `var(--name[, fallback])` from the document's `:root` values.
 pub fn resolve_css_vars(html: &str) -> String {
     let mut variables: HashMap<String, String> = HashMap::new();
@@ -445,5 +486,21 @@ mod tests {
         let payload = value(json!({"meta": {"title": "T"}, "data": []}));
         let error = crate::api::render_html(&payload, Some(dir.path()), "evil.jinja", false, None).unwrap_err();
         assert!(error.to_string().contains("blocked"), "{error}");
+    }
+
+    #[test]
+    fn lint_reports_variables_and_syntax_errors() {
+        let meta = value(json!({"title": "T", "locale": "en-US"}));
+        let lint = lint_template("tabular.jinja", None, &meta).unwrap();
+        assert!(lint.unknown_variables.is_empty(), "{:?}", lint.unknown_variables);
+        assert!(lint.variables.iter().any(|name| name.starts_with("dataset")));
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("mystery.jinja"), "{{ mystery }}{{ dataset.groups }}").unwrap();
+        let lint = lint_template("mystery.jinja", Some(dir.path()), &meta).unwrap();
+        assert_eq!(lint.unknown_variables, vec!["mystery".to_string()]);
+
+        std::fs::write(dir.path().join("broken.jinja"), "{% if %}").unwrap();
+        assert!(lint_template("broken.jinja", Some(dir.path()), &meta).is_err());
     }
 }
