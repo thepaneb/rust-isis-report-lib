@@ -4,7 +4,7 @@ Reference: Python `tests/test_*.py` in
 [`thepaneb/isis-report-lib`](https://github.com/thepaneb/isis-report-lib/tree/main/tests).
 
 The Python suite has **31 test files / 549 test functions**. The Rust workspace
-currently has **445 test entries** (including 11 doctests); the counts are not
+currently has **446 test entries** (including 11 doctests); the counts are not
 directly comparable
 because several Python tests are parametrized or cover Python-only integrations,
 while Rust groups related cases into larger tests.
@@ -83,7 +83,7 @@ leaves ungrouped by default, the locale-specific currency symbols and
 placement, and the Gregorian calendar (CLDR would use the Buddhist calendar
 for `th-TH` and the Persian calendar for `fa-IR`).
 
-The Rust suite is now at **445 entries** without changing the matrix
+The Rust suite is now at **446 entries** without changing the matrix
 statuses: the new tests cover attachment limits and encrypted reading, section
 validation, CLI error paths, formatting fallbacks, payload defaults and
 signing failures.
@@ -93,11 +93,14 @@ signing failures.
 `parity/differential.py --python-repo <checkout>` generates random payloads from
 a seed, renders them with the Python reference and the Rust binary, and compares
 HTML, CSV and text byte for byte (mismatches are written to
-`target/differential/`). Its first run found template drift between the two
-bundled template sets: `base.jinja` (+16/-15 lines: colors, logo `aria-label`,
-whitespace), `sections.jinja` (5), `tabular_sections.jinja` (30), different
-`<title>` handling in `tabular.jinja`, and the Python-only `interactive.jinja`.
-Aligning them is tracked in the roadmap.
+`target/differential/`). Thirty cases across the three formats are identical
+after the December 2026 template alignment.
+
+Two differences are normalized because they come from the template engines, not
+the templates: MiniJinja escapes `/` as `&#x2f;` and quotes as `&quot;`, while
+Jinja2/markupsafe leaves `/` alone and uses `&#34;`. Both are valid HTML. A
+remaining semantic difference the harness found: Python raises on a row that is
+missing a layout key, while Rust renders it as empty.
 
 ## How to maintain this matrix
 

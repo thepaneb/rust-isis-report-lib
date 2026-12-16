@@ -97,6 +97,7 @@ formatting: fn new
 formatting: fn normalize_color_scale
 formatting: fn normalize_footnote
 formatting: fn normalize_locale
+formatting: fn part_style
 formatting: fn scale_fill
 formatting: fn sparkline_text
 formatting: fn to_value

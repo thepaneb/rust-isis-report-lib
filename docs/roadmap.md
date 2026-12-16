@@ -19,7 +19,7 @@ Updated after the `1.3.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **445 Rust test entries**, including **11 doctests**; the Python suite has
+- **446 Rust test entries**, including **11 doctests**; the Python suite has
   **31 files / 549 tests** mapped in the [parity audit](parity.md).
 - Line coverage: **96.20%** with `--include-ignored` and the optional veraPDF
   tests (`pdf_backend` 95.11%); the CI gate is 90%.
@@ -92,10 +92,6 @@ Updated after the `1.3.0` release.
 
 ### Python parity
 
-- Align the bundled templates with the Python reference: the
-  [differential harness](parity.md) reports the drift (`base.jinja`,
-  `sections.jinja`, `tabular_sections.jinja`, the `<title>` handling and the
-  Python-only `interactive.jinja`).
 - Contribute the missing PDF/A, PDF/UA-2, attachment and encryption support
   upstream to fulgur instead of writing an own engine (the
   [spike](spike-pure-rust-html-pdf.md) compares the options); the WeasyPrint

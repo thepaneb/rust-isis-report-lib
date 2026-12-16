@@ -18,12 +18,24 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "target" / "differential"
+
+# Known engine differences, normalized before comparing:
+# - minijinja escapes `/` as `&#x2f;` and quotes as `&quot;`; Jinja2/markupsafe
+#   emits `&#34;` for quotes and leaves `/` alone. Both are valid HTML.
+KNOWN_DIFFERENCES = [(re.compile(r"&#x2f;"), "/"), (re.compile(r"&#34;"), "&quot;")]
+
+
+def normalize(text: str) -> str:
+    for pattern, replacement in KNOWN_DIFFERENCES:
+        text = pattern.sub(replacement, text)
+    return text
 
 MASKS = ["str", "int", "float", "currency", "percent", "bool"]
 AGGREGATES = [None, "sum", "count", "avg", "min", "max", "median", "distinct"]
@@ -83,15 +95,15 @@ def random_case(rng: random.Random) -> dict:
     flat = [f"f{index}" for index in range(rng.randint(1, 4))]
     layout = {column: random_field(rng) for column in flat}
     nested = rng.random() < 0.4
+    children = [f"c{index}" for index in range(rng.randint(1, 3))]
     if nested:
-        children = [f"c{index}" for index in range(rng.randint(1, 3))]
         layout["items"] = {child: random_field(rng) for child in children}
         layout["items"]["$order_by"] = rng.choice(["c0", "-c0"])
     rows = []
     for _ in range(rng.randint(0, 8)):
         row = random_row(rng, flat)
         if nested:
-            row["items"] = [random_row(rng, [f"c{index}" for index in range(rng.randint(1, 3))]) for _ in range(rng.randint(0, 3))]
+            row["items"] = [random_row(rng, children) for _ in range(rng.randint(0, 3))]
         rows.append(row)
     return {"meta": meta, "layout": layout, "data": rows}
 
@@ -154,7 +166,7 @@ def main() -> int:
             if expected.startswith("<python error") and actual.startswith("<rust error"):
                 # Both rejected the case: the payload generator can produce invalid input.
                 continue
-            if expected != actual:
+            if normalize(expected) != normalize(actual):
                 failures += 1
                 directory = OUT / f"case-{case}-{kind}"
                 directory.mkdir(parents=True, exist_ok=True)

@@ -43,6 +43,10 @@ All notable changes to this project are documented here. The format follows
   documented in the performance page.
 
 ### Changed
+- The bundled templates are aligned with the Python reference (document title,
+  colors, logo accessible name, table header scopes, chart accessible names,
+  part styles and the interactive include); the golden fixtures were
+  regenerated from the reference.
 - `service` renders through the `PdfRenderer` port instead of calling
   `pdf_backend` directly, enforced by the architecture test.
 - `pdf_backend` is split into submodules (`pool`, `render`, `metadata`,
