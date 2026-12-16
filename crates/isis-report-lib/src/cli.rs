@@ -7,13 +7,15 @@ use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgAction, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
-use crate::api::{generate_csv, generate_xlsx, render_html, render_text};
+use crate::api::{generate_xlsx, render_html, render_text};
 use crate::error::{Error, Result};
 use crate::inputs::{
     from_csv_reader_with_options, from_json_reader_with_options, from_jsonl_reader_with_options, from_toon_reader_with_options,
     payload_schema, ReadOptions,
 };
+use crate::options::{CsvOptions, TextOptions};
 use crate::payload::{Limits, DEFAULT_MAX_BYTES, DEFAULT_MAX_ROWS};
+use crate::report::Report;
 use crate::service::ReportService;
 use crate::signing::{generate_ed25519_keypair, generate_hmac_key, sign_pdf, verify_pdf, KeyMaterial, SignatureAlg};
 use crate::value::Value;
@@ -870,20 +872,24 @@ fn is_stdio(path: &Path) -> bool {
     path == Path::new("-")
 }
 
-fn write_output(path: &Path, bytes: &[u8], format: &str) -> Result<()> {
+/// Writer for an output path: stdout for `-`, a buffered file otherwise.
+fn output_writer(path: &Path, format: &str) -> Result<Box<dyn Write>> {
     if is_stdio(path) {
         if matches!(format, "pdf" | "xlsx") {
             return Err(Error::option(format!(
                 "{format} output requires a file path; '-' is only supported for csv, text and html"
             )));
         }
-        let stdout = std::io::stdout();
-        let mut output = stdout.lock();
-        output.write_all(bytes)?;
-        output.flush()?;
-        return Ok(());
+        return Ok(Box::new(std::io::stdout().lock()));
     }
-    std::fs::write(path, bytes)?;
+    let file = std::fs::File::create(path).map_err(|error| Error::message(format!("Cannot create {}: {error}", path.display())))?;
+    Ok(Box::new(std::io::BufWriter::new(file)))
+}
+
+fn write_output(path: &Path, bytes: &[u8], format: &str) -> Result<()> {
+    let mut output = output_writer(path, format)?;
+    output.write_all(bytes)?;
+    output.flush()?;
     Ok(())
 }
 
@@ -1010,12 +1016,24 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
             write_output(&output, &bytes, "xlsx")?;
         }
         "csv" => {
-            let text = generate_csv(&payload, delimiter, args.bom, limits)?;
-            write_output(&output, text.as_bytes(), "csv")?;
+            let report = Report::from_value(payload.clone())?;
+            let mut options = CsvOptions::default().with_delimiter(delimiter).with_bom(args.bom);
+            if let Some(limits) = limits {
+                options = options.with_limits(limits);
+            }
+            let mut writer = output_writer(&output, "csv")?;
+            report.write_csv(&mut writer, options)?;
+            writer.flush()?;
         }
         "text" => {
-            let text = render_text(&payload, true, limits)?;
-            write_output(&output, text.as_bytes(), "text")?;
+            let report = Report::from_value(payload.clone())?;
+            let mut options = TextOptions::default().with_sanitize(true);
+            if let Some(limits) = limits {
+                options = options.with_limits(limits);
+            }
+            let mut writer = output_writer(&output, "text")?;
+            report.write_text(&mut writer, options)?;
+            writer.flush()?;
         }
         "html" => {
             let text = render_html(&payload, args.template_dir.as_deref(), &args.template_name, args.inline_css, limits)?;
