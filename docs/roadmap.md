@@ -121,7 +121,6 @@ Updated after the `1.3.0` release.
 - A cookbook (board pack, invoice, RTL, crosstab) and a PT-BR translation of
   the book.
 - A "coming from ReportLab/WeasyPrint" guide next to the Python migration page.
-- Issue/PR templates for this repository and a public roadmap page.
 
 ## Later or deferred
 
