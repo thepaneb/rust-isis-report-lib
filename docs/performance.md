@@ -64,6 +64,21 @@ build. The [pure-Rust HTML to PDF spike](spike-pure-rust-html-pdf.md) has the
 conformance details: the fulgur PDF/UA-1 output currently fails one veraPDF
 rule, and PDF/A, attachments and encryption are not supported by it.
 
+## Cold start (board pack, Windows)
+
+`examples/pool_cold_start` renders once - creating the pool and launching
+Chromium - and then five times more:
+
+| Run | First render (pool + launch) | Warm render |
+| --- | ---: | ---: |
+| 1 | 1.51 s | 0.11 s |
+| 2 | 0.54 s | 0.16 s |
+
+The browser launch dominates the first render (0.5-1.5 s across runs, depending
+on the OS cache); afterwards a render takes 0.11-0.16 s. The pool keeps the
+browser for `ISIS_REPORT_PDF_IDLE_SECS` (300 s by default), and
+`shutdown_pdf_pool()` closes it eagerly.
+
 ## Where the scale comes from
 
 - **Incremental I/O.** `from_*_reader` and `write_*` APIs stream instead of

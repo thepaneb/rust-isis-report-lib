@@ -116,7 +116,6 @@ Updated after the `1.3.0` release.
 
 - Close the fulgur conformance gap (PDF/UA-1 fails one veraPDF rule today) and
   adopt it as the official alternative backend.
-- Measure and document the Chromium pool cold start.
 
 ### Documentation and community
 

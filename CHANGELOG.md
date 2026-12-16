@@ -38,6 +38,9 @@ All notable changes to this project are documented here. The format follows
   provide; `--input` binds the payload metadata.
 - The `tracing` feature: spans on payload preparation, HTML rendering, PDF
   rendering and the PDF pool, next to the optional `log` support.
+- `examples/pool_cold_start` measures the pool's first render (0.5-1.5 s
+  including the Chromium launch) against warm renders (0.11-0.16 s),
+  documented in the performance page.
 
 ### Changed
 - `service` renders through the `PdfRenderer` port instead of calling
