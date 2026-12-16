@@ -61,6 +61,8 @@ pub mod layout;
 pub mod logging;
 pub mod media;
 pub mod options;
+#[cfg(feature = "pades")]
+pub mod pades;
 pub mod payload;
 #[cfg(feature = "pdf")]
 pub mod pdf;
@@ -121,6 +123,8 @@ pub use layout::{
 };
 pub use media::{normalize_image_src, normalize_watermark, Watermark};
 pub use options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions};
+#[cfg(feature = "pades")]
+pub use pades::{sign_pdf_pades, sign_pdf_pades_with_key};
 pub use payload::{
     check_quotas, normalize_limits, normalize_payload, validate_payload_shape, Limits, Meta, Payload, DEFAULT_MAX_BYTES, DEFAULT_MAX_ROWS,
 };
