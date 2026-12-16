@@ -113,6 +113,8 @@ inputs: fn from_csv_reader
 inputs: fn from_csv_reader_with_options
 inputs: fn from_duckdb
 inputs: fn from_duckdb_connection
+inputs: fn from_excel
+inputs: fn from_excel_reader
 inputs: fn from_json
 inputs: fn from_json_reader
 inputs: fn from_json_reader_with_options
@@ -122,6 +124,7 @@ inputs: fn from_jsonl
 inputs: fn from_jsonl_reader
 inputs: fn from_jsonl_reader_with_options
 inputs: fn from_jsonl_str
+inputs: fn from_parquet
 inputs: fn from_polars
 inputs: fn from_rows
 inputs: fn from_sqlite
@@ -183,7 +186,9 @@ lib: use error::{Error, Result}
 lib: use export::{build_workbook, collect_tables, render_csv, write_csv, write_workbook, Column, SummaryRow, Table}
 lib: use inputs::from_arrow_batch
 lib: use inputs::from_duckdb_connection
+lib: use inputs::from_parquet
 lib: use inputs::from_sqlite_connection
+lib: use inputs::{from_excel, from_excel_reader}
 lib: use media::{normalize_image_src, normalize_watermark, Watermark}
 lib: use options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions}
 lib: use pdf::{PdfRenderFuture, PdfRenderRequest, PdfRenderer}

@@ -725,6 +725,118 @@ pub fn from_arrow<T: ?Sized>(_table: &T, _meta: Option<&Value>, _layout: Option<
     Err(Error::FeatureDisabled("Arrow input requires the 'arrow' feature"))
 }
 
+/// Build a payload from a Parquet file (features `parquet` and `arrow`).
+#[cfg(feature = "parquet")]
+pub fn from_parquet(path: impl AsRef<std::path::Path>, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
+    use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+
+    let path = path.as_ref();
+    let file = std::fs::File::open(path).map_err(|error| Error::option(format!("Cannot open {}: {error}", path.display())))?;
+    let builder =
+        ParquetRecordBatchReaderBuilder::try_new(file).map_err(|error| Error::option(format!("Invalid Parquet input: {error}")))?;
+    let batches = builder
+        .build()
+        .map_err(|error| Error::option(format!("Cannot read the Parquet input: {error}")))?;
+    let mut records = Vec::new();
+    for batch in batches {
+        let batch = batch.map_err(|error| Error::option(format!("Cannot read the Parquet input: {error}")))?;
+        records.extend(arrow_batch_records(&batch)?);
+    }
+    Ok(payload_from_records(records, meta, layout))
+}
+
+/// Build a payload from the first (or named) sheet of an Excel workbook
+/// (feature `excel`). The first row is the header row.
+#[cfg(feature = "excel")]
+pub fn from_excel(path: impl AsRef<std::path::Path>, sheet: Option<&str>, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
+    let path = path.as_ref();
+    let workbook = calamine::open_workbook_auto(path).map_err(|error| Error::option(format!("Cannot open {}: {error}", path.display())))?;
+    excel_payload(workbook, sheet, meta, layout)
+}
+
+/// Build a payload from an in-memory Excel workbook (feature `excel`).
+#[cfg(feature = "excel")]
+pub fn from_excel_reader<R: std::io::Read + std::io::Seek + Clone>(
+    reader: R,
+    sheet: Option<&str>,
+    meta: Option<&Value>,
+    layout: Option<&Value>,
+) -> Result<Value> {
+    let workbook =
+        calamine::open_workbook_auto_from_rs(reader).map_err(|error| Error::option(format!("Cannot read the Excel input: {error}")))?;
+    excel_payload(workbook, sheet, meta, layout)
+}
+
+#[cfg(feature = "excel")]
+fn excel_payload<RS: std::io::Read + std::io::Seek>(
+    mut workbook: calamine::Sheets<RS>,
+    sheet: Option<&str>,
+    meta: Option<&Value>,
+    layout: Option<&Value>,
+) -> Result<Value> {
+    use calamine::Reader as _;
+    let name = match sheet {
+        Some(name) => name.to_string(),
+        None => workbook
+            .sheet_names()
+            .first()
+            .cloned()
+            .ok_or_else(|| Error::option("The Excel workbook has no sheets"))?,
+    };
+    let range = workbook
+        .worksheet_range(&name)
+        .map_err(|error| Error::option(format!("Cannot read sheet {name:?}: {error}")))?;
+    Ok(payload_from_records(excel_records(&range), meta, layout))
+}
+
+#[cfg(feature = "excel")]
+fn excel_records(range: &calamine::Range<calamine::Data>) -> Vec<Value> {
+    let mut rows = range.rows();
+    let Some(header) = rows.next() else {
+        return Vec::new();
+    };
+    let headers: Vec<String> = header
+        .iter()
+        .enumerate()
+        .map(|(index, cell)| match excel_cell(cell) {
+            Value::String(text) if !text.trim().is_empty() => text.trim().to_string(),
+            _ => format!("column_{}", index + 1),
+        })
+        .collect();
+    let mut records = Vec::new();
+    for row in rows {
+        if row.iter().all(|cell| matches!(cell, calamine::Data::Empty)) {
+            continue;
+        }
+        let mut record = IndexMap::new();
+        for (index, cell) in row.iter().enumerate() {
+            let name = headers.get(index).cloned().unwrap_or_else(|| format!("column_{}", index + 1));
+            record.insert(name, excel_cell(cell));
+        }
+        records.push(Value::Object(record));
+    }
+    records
+}
+
+#[cfg(feature = "excel")]
+fn excel_cell(cell: &calamine::Data) -> Value {
+    use calamine::Data;
+
+    match cell {
+        Data::Empty => Value::Null,
+        Data::String(text) => Value::String(text.clone()),
+        Data::Int(number) => Value::Int(*number),
+        Data::Float(number) => Value::Float(*number),
+        Data::Bool(flag) => Value::Bool(*flag),
+        Data::DateTime(datetime) => match datetime.as_datetime() {
+            Some(value) => Value::DateTime(value.and_utc().fixed_offset()),
+            None => Value::Null,
+        },
+        Data::DateTimeIso(text) | Data::DurationIso(text) => Value::String(text.clone()),
+        Data::Error(error) => Value::String(format!("{error:?}")),
+    }
+}
+
 /// Build a payload from a Polars dataframe (feature `polars`).
 #[cfg(feature = "polars")]
 pub fn from_polars(df: &polars::prelude::DataFrame, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
@@ -1050,6 +1162,64 @@ mod tests {
         assert!(error.to_string().contains("line 2"));
         let error = from_jsonl_str("[1, 2]\n", None, None).unwrap_err();
         assert!(error.to_string().contains("line 1"));
+    }
+
+    #[cfg(feature = "parquet")]
+    #[test]
+    fn reads_parquet_files() {
+        use std::sync::Arc;
+
+        use arrow::array::{Int64Array, StringArray};
+        use arrow::datatypes::{DataType as ArrowType, Field, Schema};
+        use arrow::record_batch::RecordBatch;
+        use parquet::arrow::ArrowWriter;
+
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("name", ArrowType::Utf8, false),
+            Field::new("total", ArrowType::Int64, false),
+        ]));
+        let batch = RecordBatch::try_new(
+            schema.clone(),
+            vec![
+                Arc::new(StringArray::from(vec!["Pen", "Pencil"])),
+                Arc::new(Int64Array::from(vec![10, 5])),
+            ],
+        )
+        .unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("data.parquet");
+        let file = std::fs::File::create(&path).unwrap();
+        let mut writer = ArrowWriter::try_new(file, schema, None).unwrap();
+        writer.write(&batch).unwrap();
+        writer.close().unwrap();
+
+        let payload = from_parquet(&path, None, None).unwrap();
+        let rows = payload.get("data").and_then(Value::as_array).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].get("name").and_then(Value::as_str), Some("Pen"));
+        assert_eq!(rows[0].get("total").and_then(Value::as_i64), Some(10));
+    }
+
+    #[cfg(all(feature = "excel", feature = "xlsx"))]
+    #[test]
+    fn reads_excel_workbooks() {
+        use rust_xlsxwriter::Workbook;
+
+        let mut workbook = Workbook::new();
+        let sheet = workbook.add_worksheet();
+        sheet.write_string(0, 0, "name").unwrap();
+        sheet.write_string(0, 1, "total").unwrap();
+        sheet.write_string(1, 0, "Pen").unwrap();
+        sheet.write_number(1, 1, 10.5).unwrap();
+        sheet.write_boolean(2, 0, true).unwrap();
+        let bytes = workbook.save_to_buffer().unwrap();
+
+        let payload = from_excel_reader(std::io::Cursor::new(bytes), None, None, None).unwrap();
+        let rows = payload.get("data").and_then(Value::as_array).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].get("name").and_then(Value::as_str), Some("Pen"));
+        assert_eq!(rows[0].get("total").and_then(Value::as_f64), Some(10.5));
+        assert_eq!(rows[1].get("name"), Some(&Value::Bool(true)));
     }
 
     #[test]

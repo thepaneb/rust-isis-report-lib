@@ -104,6 +104,8 @@ pub use formatting::{
 pub use inputs::from_arrow_batch;
 #[cfg(feature = "duckdb")]
 pub use inputs::from_duckdb_connection;
+#[cfg(feature = "parquet")]
+pub use inputs::from_parquet;
 #[cfg(feature = "sqlite")]
 pub use inputs::from_sqlite_connection;
 pub use inputs::{
@@ -111,6 +113,8 @@ pub use inputs::{
     from_json_str, from_json_value, from_jsonl, from_jsonl_reader, from_jsonl_reader_with_options, from_jsonl_str, from_polars, from_rows,
     from_sqlite, from_toon_reader, from_toon_reader_with_options, payload_schema, ReadOptions,
 };
+#[cfg(feature = "excel")]
+pub use inputs::{from_excel, from_excel_reader};
 pub use layout::{
     aggregate_values, assign_report_footnotes, build_report, collect_footnotes, convert_data, convert_layout, infer_layout,
     is_template_format, split_layout_node, template_header_layout, AGGREGATIONS,
