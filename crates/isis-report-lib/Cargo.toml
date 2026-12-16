@@ -42,6 +42,11 @@ path = "examples/fulgur_compare.rs"
 required-features = ["fulgur"]
 
 [[example]]
+name = "pool_cold_start"
+path = "examples/pool_cold_start.rs"
+required-features = ["pdf"]
+
+[[example]]
 name = "fulgur_throughput"
 path = "examples/fulgur_throughput.rs"
 required-features = ["fulgur"]
