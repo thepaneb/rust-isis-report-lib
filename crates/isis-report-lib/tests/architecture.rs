@@ -42,6 +42,7 @@ const OUTER: &[&str] = &[
     "logging",
     "pdf_attachments",
     "pdf_backend",
+    "python",
     "rendering",
     "report",
     "signing",

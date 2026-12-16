@@ -344,8 +344,9 @@ module for Python 3.11+) named `isis_report_rs`:
 | `isis_report_rs.payload_schema()` | `payload_schema` |
 
 Arguments are JSON strings and errors raise `ValueError`. Build it with
-`maturin develop --features python` (or name the built library
-`isis_report_rs.pyd`/`isis_report_rs.so`). The PDF backend is not exposed.
+`maturin develop --features python` and `PYO3_BUILD_EXTENSION_MODULE=1` (or name
+the built library `isis_report_rs.pyd`/`isis_report_rs.so`). The PDF backend is
+not exposed.
 
 ## Inputs
 

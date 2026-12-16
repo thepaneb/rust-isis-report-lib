@@ -1,8 +1,10 @@
 //! `PyO3` bindings for the browser-free exports.
 //!
 //! Built with the `python` feature (an extension module, `isis_report_rs`), so
-//! the Python reference implementation can opt into the Rust code path. The
-//! PDF backend is native-only and not exposed here.
+//! the Python reference implementation can opt into the Rust code path. Set
+//! `PYO3_BUILD_EXTENSION_MODULE=1` when producing the extension itself (pyo3
+//! skips linking libpython then); tests link normally. The PDF backend is
+//! native-only and not exposed here.
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
