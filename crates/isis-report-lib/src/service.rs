@@ -354,6 +354,7 @@ fn prepare_sections(sections: &[IndexMap<String, Value>], _meta: &Meta) -> Resul
 /// assert!(html.contains("Sales"));
 /// # Ok::<(), isis_report_lib::Error>(())
 /// ```
+#[cfg_attr(feature = "tracing", tracing::instrument(skip_all, fields(limits = operator_limits.is_some())))]
 pub fn prepare_report(payload: &Value, operator_limits: Option<Limits>) -> Result<PreparedReport> {
     let payload: Payload = normalize_payload(payload, operator_limits)?;
     if let Some(sections) = &payload.sections {
@@ -563,6 +564,7 @@ impl ReportService {
         titles
     }
 
+    #[cfg_attr(feature = "tracing", tracing::instrument(skip_all, fields(template = %self.template_name, accessible)))]
     fn render_prepared_html_with_accessibility(&self, prepared: &PreparedReport, accessible: bool) -> Result<String> {
         let mut template_name = self.template_name.clone();
         if prepared.dataset.get("sections").is_some() && template_name == "tabular.jinja" {
@@ -582,6 +584,10 @@ impl ReportService {
     /// Render a PDF from an already prepared report with an explicit profile
     /// through the given renderer.
     #[cfg(feature = "pdf")]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, fields(pdf_a = ?profile.pdf_a, pdf_ua = profile.pdf_ua, pdf_ua2 = profile.pdf_ua2))
+    )]
     pub fn render_pdf_prepared_with_profile(
         &self,
         prepared: &PreparedReport,
@@ -624,6 +630,10 @@ impl ReportService {
     /// Render a PDF from an already prepared report without blocking, with an
     /// explicit profile and renderer.
     #[cfg(feature = "pdf")]
+    #[cfg_attr(
+        feature = "tracing",
+        tracing::instrument(skip_all, fields(pdf_a = ?profile.pdf_a, pdf_ua = profile.pdf_ua, pdf_ua2 = profile.pdf_ua2))
+    )]
     pub async fn render_pdf_prepared_with_profile_async(
         &self,
         prepared: &PreparedReport,
@@ -707,6 +717,37 @@ mod tests {
 
     fn value(value: serde_json::Value) -> Value {
         Value::from_json(value)
+    }
+
+    #[cfg(feature = "tracing")]
+    #[test]
+    fn prepare_report_emits_a_tracing_span() {
+        use std::sync::{Arc, Mutex};
+
+        struct Recorder(Arc<Mutex<Vec<String>>>);
+
+        impl tracing::Subscriber for Recorder {
+            fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+                true
+            }
+            fn new_span(&self, span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+                let mut names = self.0.lock().unwrap();
+                names.push(span.metadata().name().to_string());
+                tracing::span::Id::from_u64(names.len() as u64)
+            }
+            fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+            fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+            fn event(&self, _: &tracing::Event<'_>) {}
+            fn enter(&self, _: &tracing::span::Id) {}
+            fn exit(&self, _: &tracing::span::Id) {}
+        }
+
+        let names = Arc::new(Mutex::new(Vec::new()));
+        tracing::subscriber::with_default(Recorder(Arc::clone(&names)), || {
+            let payload = value(json!({"meta": {"title": "T"}, "data": [{"a": 1}]}));
+            prepare_report(&payload, None).unwrap();
+        });
+        assert!(names.lock().unwrap().iter().any(|name| name == "prepare_report"));
     }
 
     #[test]

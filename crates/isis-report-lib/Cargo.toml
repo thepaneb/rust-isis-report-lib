@@ -92,6 +92,7 @@ polars = ["dep:polars"]
 duckdb = ["dep:duckdb"]
 sqlite = ["dep:rusqlite"]
 schema = []
+tracing = ["dep:tracing"]
 wasm = ["dep:wasm-bindgen", "schema"]
 python = ["dep:pyo3", "schema"]
 weasyprint-cli = ["pdf"]
@@ -118,6 +119,7 @@ subtle.workspace = true
 hex.workspace = true
 getrandom.workspace = true
 log = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
 lopdf = { version = "0.47", optional = true }
 
 chromiumoxide = { version = "0.9.1", optional = true }

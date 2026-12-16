@@ -331,6 +331,7 @@ impl Drop for InFlightGuard {
     }
 }
 
+#[cfg_attr(feature = "tracing", tracing::instrument(skip_all))]
 pub(super) async fn pool_render(html: &str, options: &PdfOptions, allowed_hosts: Option<Vec<String>>) -> Result<Vec<u8>, PdfError> {
     let mut last_error = None;
     for attempt in 0..2 {
