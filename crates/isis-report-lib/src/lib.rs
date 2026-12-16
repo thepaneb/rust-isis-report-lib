@@ -69,6 +69,8 @@ mod pdf_attachments;
 #[cfg(feature = "pdf")]
 pub mod pdf_backend;
 pub mod pyops;
+#[cfg(feature = "python")]
+pub mod python;
 pub mod rendering;
 pub mod report;
 pub mod service;

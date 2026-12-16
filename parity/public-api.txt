@@ -166,6 +166,7 @@ lib: mod payload
 lib: mod pdf
 lib: mod pdf_backend
 lib: mod pyops
+lib: mod python
 lib: mod rendering
 lib: mod report
 lib: mod service
