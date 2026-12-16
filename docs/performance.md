@@ -19,6 +19,10 @@ cargo bench -p isis-report-lib --features xlsx --bench large
 cargo bench -p isis-report-lib --features pdf  --bench pdf
 cargo bench -p isis-report-lib --features pdf  --bench attachments
 cargo bench -p isis-report-lib --features pdf  --bench security
+
+# Renderer throughput (the CI performance job runs the fulgur mode with a 2 s budget)
+cargo run --release -p isis-report-lib --features fulgur --example fulgur_throughput -- fulgur 5 2000
+cargo run --release -p isis-report-lib --features fulgur --example fulgur_throughput -- chromium 5
 ```
 
 Budgets live in `crates/isis-report-lib/benches/budgets.json`. They are

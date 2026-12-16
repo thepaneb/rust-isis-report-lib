@@ -106,10 +106,6 @@ Updated after the `1.3.0` release.
 - Packaging beyond crates.io (Homebrew, winget, Scoop), shell completions, man
   pages and a web playground.
 
-### Quality and engineering
-
-- Run the fulgur benchmarks in CI; keep the weekly mutants run advisory.
-
 ### Performance and determinism
 
 - Close the fulgur conformance gap (PDF/UA-1 fails one veraPDF rule today) and
