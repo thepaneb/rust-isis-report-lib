@@ -7,6 +7,7 @@
 - [Quickstart (PT-BR)](quickstart-pt-br.md)
 - [Cookbook](cookbook.md)
 - [Migrating from Python](migration-python.md)
+- [Coming from ReportLab or WeasyPrint](coming-from-reportlab-weasyprint.md)
 - [PDF conformance](pdf-conformance.md)
 - [Gallery](gallery.md)
 - [Feature-gated input adapters](feature-gated-inputs.md)

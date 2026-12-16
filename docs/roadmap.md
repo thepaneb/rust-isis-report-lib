@@ -118,7 +118,6 @@ Updated after the `1.3.0` release.
 ### Documentation and community
 
 - A PT-BR translation of the book.
-- A "coming from ReportLab/WeasyPrint" guide next to the Python migration page.
 
 ## Later or deferred
 
