@@ -38,3 +38,9 @@ tracing = "0.1"
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# Keep the MSVC linker memory and the PDB bounded: the all-features graph is
+# huge. Line tables are enough for backtraces and coverage.
+[profile.dev]
+split-debuginfo = "unpacked"
+debug = "line-tables-only"

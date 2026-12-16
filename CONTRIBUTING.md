@@ -50,6 +50,21 @@ cargo build -p isis-report-lib --features pdf --example verapdf_docker
 VERAPDF=target/debug/examples/verapdf_docker cargo test -p isis-report-lib --features pdf verapdf_ -- --ignored --test-threads=1
 ```
 
+## Resource limits
+
+The all-features build compiles a very large dependency graph (Fulgur, Polars,
+DuckDB, Arrow, PyO3), and `cargo` defaults to one rustc job per logical CPU. On
+a 16-thread machine the parallel compilers plus the single-threaded MSVC linker
+can exhaust RAM and the pagefile, which makes the whole desktop unresponsive.
+
+- Limit the build: `cargo test -j 4` (or `CARGO_BUILD_JOBS=4`).
+- Limit the test harness: append `-- --test-threads=4`.
+- Limit the Chromium pool: `ISIS_REPORT_PDF_WORKERS=2` (1-8).
+- The `dev` profile keeps line tables only and unpacks debug info
+  (`split-debuginfo = "unpacked"`), which keeps the MSVC PDB small; use a
+  custom profile when you need full debug info.
+- Close leftover Chromium processes from aborted runs before rebuilding.
+
 ## Guidelines
 
 - Keep changes consistent with the surrounding code and the existing module
