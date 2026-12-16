@@ -86,7 +86,9 @@ rule, and PDF/A, attachments and encryption are not supported by it.
 ## Known limits
 
 - `generate_csv`/`generate_xlsx` return the whole output in memory; use the
-  writer variants for large exports.
+  writer variants (`Report::write_csv`, `write_text`, `write_xlsx`) for large
+  exports. The CLI streams CSV and text output; HTML is still rendered as a
+  string.
 - Attachment extraction still holds the decompressed file in memory (bounded),
   because the underlying PDF library decodes a stream as one buffer.
 - PDF rendering memory is dominated by Chromium, not by this crate.

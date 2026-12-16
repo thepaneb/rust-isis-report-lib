@@ -39,6 +39,8 @@ All notable changes to this project are documented here. The format follows
 - The `value <-> pyops` cycle is gone: the Python-semantics conversions
   (`as_f64`, `as_i64`, `py_str`, `py_repr`, `truthy`) are inherent `Value`
   methods defined in `pyops`, and the architecture test locks the direction.
+- The CLI streams CSV and text output through `Report::write_csv`/`write_text`
+  instead of materializing the whole export.
 
 ### Fixed
 - The `Docs` workflow deploys again: GitHub Pages is enabled with the GitHub
