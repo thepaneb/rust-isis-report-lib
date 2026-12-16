@@ -59,4 +59,5 @@
 # Português (BR)
 
 - [Introdução](pt-br/index.md)
+- [Receitas](pt-br/cookbook.md)
 - [Conformidade PDF](pt-br/pdf-conformance.md)
