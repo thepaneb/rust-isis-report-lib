@@ -60,4 +60,5 @@
 
 - [Introdução](pt-br/index.md)
 - [Receitas](pt-br/cookbook.md)
+- [Estabilidade da API](pt-br/stability.md)
 - [Conformidade PDF](pt-br/pdf-conformance.md)
