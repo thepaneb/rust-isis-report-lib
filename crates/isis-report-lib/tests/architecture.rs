@@ -40,6 +40,7 @@ const OUTER: &[&str] = &[
     "export",
     "inputs",
     "logging",
+    "pades",
     "pdf_attachments",
     "pdf_backend",
     "python",

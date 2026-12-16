@@ -7,6 +7,9 @@ yanked = "deny"
 ignore = [
     # chrono is unmaintained (RUSTSEC-2026-0543) but pulled in transitively by arrow/duckdb.
     { id = "RUSTSEC-2026-0543", reason = "transitive dependency of arrow and duckdb" },
+    # ed25519-dalek 2 (via underskrift) pins curve25519-dalek 4; the AVX-512
+    # backend that the advisory affects is never enabled by this build.
+    { id = "RUSTSEC-2026-0620", reason = "transitive of underskrift; AVX-512 backend not enabled" },
 ]
 
 [licenses]
