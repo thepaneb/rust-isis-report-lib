@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- A [cookbook](https://thepaneb.github.io/rust-isis-report-lib/book/cookbook.html)
+  chapter with recipes (tabular totals, board pack, cross-tab, RTL, PDF/A and
+  PDF/UA, Factur-X, streaming, Parquet/Excel, signing and CLI one-liners).
 - The `pdf` module with the PDF vocabulary (`PdfOptions`, `PdfProfile`,
   `PdfMetadata`, `PdfError`, ...) and the `PdfRenderer` port. `pdf_backend`
   now implements the port with `ChromiumRenderer`, and the `generate_pdf*`
