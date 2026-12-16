@@ -123,6 +123,8 @@ pub use layout::{
 };
 pub use media::{normalize_image_src, normalize_watermark, Watermark};
 pub use options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions};
+#[cfg(feature = "pades-timestamp")]
+pub use pades::sign_pdf_pades_with_timestamp;
 #[cfg(feature = "pades")]
 pub use pades::{sign_pdf_pades, sign_pdf_pades_with_key};
 pub use payload::{

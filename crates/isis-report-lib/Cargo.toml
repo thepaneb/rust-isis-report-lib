@@ -105,6 +105,7 @@ python = ["dep:pyo3", "schema"]
 weasyprint-cli = ["pdf"]
 fulgur = ["pdf", "dep:fulgur"]
 pades = ["pdf", "dep:underskrift"]
+pades-timestamp = ["pades", "underskrift/tsp"]
 cli = ["dep:clap", "pdf", "xlsx", "email", "sign", "schema"]
 
 [dependencies]

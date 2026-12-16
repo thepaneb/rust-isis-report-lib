@@ -44,6 +44,30 @@ pub fn sign_pdf_pades_with_key(
     sign_with(pdf, &signer)
 }
 
+/// Sign a PDF and timestamp the signature (PAdES B-T) with an RFC 3161 TSA.
+///
+/// Requires the `pades-timestamp` feature. `underskrift` performs the HTTPS
+/// request itself, so the caller owns the TSA URL and its trust.
+#[cfg(feature = "pades-timestamp")]
+pub fn sign_pdf_pades_with_timestamp(
+    pdf: &[u8],
+    key_der: &[u8],
+    certificate_chain: impl IntoIterator<Item = impl Into<Vec<u8>>>,
+    tsa_url: &str,
+) -> Result<Vec<u8>> {
+    let chain: Vec<Vec<u8>> = certificate_chain.into_iter().map(Into::into).collect();
+    let signer = underskrift::SoftwareSigner::from_rsa_der(key_der, chain)
+        .map_err(|error| Error::signature(format!("Invalid RSA key or certificate: {error}")))?;
+    let mut options = underskrift::SigningOptions::default();
+    options.pades_level = underskrift::PadesLevel::BT;
+    options.tsa_url = Some(tsa_url.to_string());
+    // A timestamp token does not fit in the default 8 KiB placeholder.
+    options.content_size = 16384;
+    let signed = futures::executor::block_on(underskrift::PdfSigner::new().options(options).sign(pdf, &signer))
+        .map_err(|error| Error::signature(format!("PAdES B-T signing failed: {error}")))?;
+    Ok(signed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,5 +95,18 @@ mod tests {
     fn rejects_invalid_key_material() {
         let error = sign_pdf_pades_with_key(b"%PDF-1.4\n%%EOF\n", b"not a key", [CERT]).unwrap_err();
         assert!(error.to_string().contains("RSA key"), "{error}");
+    }
+
+    #[cfg(feature = "pades-timestamp")]
+    #[test]
+    #[ignore = "requires TSA_URL pointing to an RFC 3161 timestamp authority"]
+    fn timestamps_the_signature() {
+        let Ok(tsa) = std::env::var("TSA_URL") else {
+            eprintln!("TSA_URL is not set; install a timestamp authority URL to run this test.");
+            return;
+        };
+        let pdf = std::fs::read("../../docs/assets/gallery/board_pack-2u.pdf").unwrap();
+        let signed = sign_pdf_pades_with_timestamp(&pdf, KEY, [CERT], &tsa).unwrap();
+        assert!(signed.len() > pdf.len());
     }
 }

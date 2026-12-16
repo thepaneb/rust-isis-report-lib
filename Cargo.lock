@@ -8012,6 +8012,7 @@ dependencies = [
  "p521",
  "pem-rfc7468 0.7.0",
  "pkcs8 0.10.2",
+ "reqwest 0.12.28",
  "rsa",
  "sha1",
  "sha2 0.10.9",
@@ -8019,6 +8020,7 @@ dependencies = [
  "signature 2.2.0",
  "spki 0.7.3",
  "thiserror 2.0.21",
+ "tokio",
  "tsp-ltv",
  "x509-cert",
 ]

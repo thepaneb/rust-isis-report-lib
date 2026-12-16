@@ -192,6 +192,7 @@ lib: use inputs::from_sqlite_connection
 lib: use inputs::{from_excel, from_excel_reader}
 lib: use media::{normalize_image_src, normalize_watermark, Watermark}
 lib: use options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions}
+lib: use pades::sign_pdf_pades_with_timestamp
 lib: use pades::{sign_pdf_pades, sign_pdf_pades_with_key}
 lib: use pdf::{PdfRenderFuture, PdfRenderRequest, PdfRenderer}
 lib: use pdf_backend::ChromiumRenderer
@@ -225,6 +226,7 @@ options: struct TextOptions
 options: struct XlsxOptions
 pades: fn sign_pdf_pades
 pades: fn sign_pdf_pades_with_key
+pades: fn sign_pdf_pades_with_timestamp
 payload: const DEFAULT_MAX_BYTES
 payload: const DEFAULT_MAX_ROWS
 payload: fn accent_color
