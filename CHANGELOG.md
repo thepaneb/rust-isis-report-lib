@@ -52,6 +52,9 @@ All notable changes to this project are documented here. The format follows
 - Exact aggregation: `sum`/`avg`/`min`/`max`/`median` and `running_balance` stay
   in `Decimal` when every input is `Int`/`UInt`/`Decimal`, and fall back to
   floating point only for `Float` inputs.
+- Literal format patterns: a `format_mask` such as `#,##0.00`, `0.0%` or
+  `MM/yy` now formats through a `DecimalFormat`/`SimpleDateFormat` subset
+  (half-even rounding, grouping, prefix/suffix and a negative subpattern).
 - Fake-worker unit tests for the PDF pool coordination (`pick` balancing,
   shutdown signalling and in-flight accounting); the
   [loom spike](spike-loom-pool.md) records why full model checking is not
