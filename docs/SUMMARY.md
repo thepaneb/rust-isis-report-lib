@@ -68,4 +68,5 @@
 - [Spike: alvo wasm](pt-br/spike-wasm.md)
 - [Spike: PAdES](pt-br/spike-pades.md)
 - [Spike: loom no pool](pt-br/spike-loom-pool.md)
+- [Spike: HTML→PDF em Rust puro](pt-br/spike-pure-rust-html-pdf.md)
 - [Conformidade PDF](pt-br/pdf-conformance.md)

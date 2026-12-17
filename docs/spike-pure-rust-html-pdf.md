@@ -1,7 +1,7 @@
 # Spike: a pure-Rust HTML to PDF backend
 
-Status: research only - no code yet. The `PdfRenderer` port makes the
-experiment cheap to wire when it starts.
+Status: research and a partial experiment - the `PdfRenderer` port already has
+an optional `fulgur` implementation; the full comparison stays in the roadmap.
 
 ## Why look at it
 
