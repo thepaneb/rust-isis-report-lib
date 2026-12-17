@@ -59,6 +59,7 @@
 # Português (BR)
 
 - [Introdução](pt-br/index.md)
+- [Como se compara](pt-br/comparison.md)
 - [Receitas](pt-br/cookbook.md)
 - [Estabilidade da API](pt-br/stability.md)
 - [Suporte e releases](pt-br/support.md)
