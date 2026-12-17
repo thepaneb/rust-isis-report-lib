@@ -83,4 +83,5 @@
   - [ADR 0006: Modelo de segurança](pt-br/adr/0006-security-model.md)
   - [ADR 0007: Testes e paridade](pt-br/adr/0007-testing-and-parity.md)
 - [Migrando do Python](pt-br/migration-python.md)
+- [Roadmap](pt-br/roadmap.md)
 - [Conformidade PDF](pt-br/pdf-conformance.md)
