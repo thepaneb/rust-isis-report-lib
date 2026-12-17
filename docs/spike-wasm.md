@@ -1,7 +1,8 @@
 # Spike: a wasm target for the browser-free outputs
 
-Status: evaluated, not implemented. The core compiles for
-`wasm32-unknown-unknown`; a wrapper and runtime glue are the remaining work.
+Status: evaluated and partially implemented. The core compiles for
+`wasm32-unknown-unknown` and the wrapper exists; packaging the JS module is the
+remaining work.
 
 ## What was tested
 
