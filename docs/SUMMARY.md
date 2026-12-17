@@ -87,3 +87,5 @@
 - [Conformidade PDF](pt-br/pdf-conformance.md)
 - [Plano 0.2.2: docs.rs e entradas por feature](pt-br/roadmap-0.2.2.md)
 - [Plano 0.6.1: conformidade PDF/A + PDF/UA](pt-br/roadmap-0.6.1.md)
+- [Plano 0.2.0: ergonomia e estabilidade da API](pt-br/roadmap-0.2.md)
+- [Plano 0.2.1: cobertura de entradas no docs.rs](pt-br/roadmap-0.2.1.md)
