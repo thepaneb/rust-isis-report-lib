@@ -9,11 +9,13 @@ This repository is maintained with AI assistance.
 
 ## Working style
 
-- Ask first: when a request is ambiguous or a meaningful choice is involved
-  (scope, priority, trade-off, irreversible action), ask the user with concrete
-  options and a recommended one instead of guessing.
-- Always use the actual question tool for that: never write the question as
-  plain text or as pseudo tool-call markup.
+- Always use the ask-user/question tool when there is anything to decide or
+  confirm, with a short option list (recommended first) instead of choosing
+  silently or writing the question as plain text. That covers which roadmap
+  item to do next, scope, dates, whether to publish or merge, ambiguous
+  requests ("próximos itens", "tente de novo", "use ask user"), and the end of
+  every turn that leaves a decision pending. If the tool is not available, ask
+  in plain text as a last resort.
 
 <!-- paneb-editorial:begin -->
 ## Editorial, brand and publications
