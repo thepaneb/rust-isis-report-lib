@@ -105,7 +105,8 @@ Open issues in the Python reference, ported when they apply:
 
 - Publish the wasm JS package (npm) once the wrapper's JavaScript shims are
   packaged; the [spike](spike-wasm.md) documents the bindings and the tests.
-- Packaging beyond crates.io (Homebrew, winget, Scoop) and a web playground.
+- Homebrew, winget and Scoop manifests for the published CLI binaries, and a
+  web playground.
 
 ### Performance and determinism
 
