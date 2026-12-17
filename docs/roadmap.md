@@ -19,7 +19,7 @@ Updated after the `1.3.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **452 Rust test entries**, including **11 doctests**; the Python suite has
+- **456 Rust test entries**, including **11 doctests**; the Python suite has
   **31 files / 549 tests** mapped in the [parity audit](parity.md).
 - Line coverage: **96.20%** with `--include-ignored` and the optional veraPDF
   tests (`pdf_backend` 95.11%); the CI gate is 90%.
@@ -99,8 +99,6 @@ Updated after the `1.3.0` release.
 
 Open issues in the Python reference, ported when they apply:
 
-- #297 (PR #303) per-column width in field definitions (HTML `colgroup` and
-  XLSX).
 - #298 `page_break` before/after each group.
 - #299 sanitized `html` section (allow-list, never logged, no network).
 - #300 Decimal-exact mode for `sum`/`avg` aggregates and `running_balance`.

@@ -40,6 +40,9 @@ All notable changes to this project are documented here. The format follows
   `sign_pdf_pades_with_timestamp` (B-T with an RFC 3161 TSA).
 - CLI `completions <shell>` (bash, zsh, fish, PowerShell, elvish) and `man`
   subcommands for shell integration.
+- Per-column `width` in field definitions (a percentage or a CSS length such
+  as `12ch`): HTML renders a `colgroup` and XLSX maps `ch` exactly and scales
+  percentages over the computed width.
 - Fake-worker unit tests for the PDF pool coordination (`pick` balancing,
   shutdown signalling and in-flight accounting); the
   [loom spike](spike-loom-pool.md) records why full model checking is not
