@@ -1,6 +1,7 @@
 # Spike: PAdES signatures with a timestamp authority
 
-Status: design only - no code yet.
+Status: implemented through the `underskrift` crate; the design section below
+is the historical record of the decision.
 
 ## Where we are
 
