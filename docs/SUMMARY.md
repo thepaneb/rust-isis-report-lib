@@ -67,4 +67,5 @@
 - [Atualizando para 1.0](pt-br/upgrade-1.0.md)
 - [Spike: alvo wasm](pt-br/spike-wasm.md)
 - [Spike: PAdES](pt-br/spike-pades.md)
+- [Spike: loom no pool](pt-br/spike-loom-pool.md)
 - [Conformidade PDF](pt-br/pdf-conformance.md)
