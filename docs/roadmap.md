@@ -103,8 +103,8 @@ Open issues in the Python reference, ported when they apply:
 
 ### Product and strategy
 
-- Publish the wasm JS package (npm) once the wrapper's JavaScript shims are
-  packaged; the [spike](spike-wasm.md) documents the bindings and the tests.
+- Publish the wasm JS package (npm): the metadata and build script are ready in
+  `playground/` (`package.json`, `build.sh`, `smoke.js`).
 - Homebrew, winget and Scoop manifests for the published CLI binaries.
 
 ### Performance and determinism

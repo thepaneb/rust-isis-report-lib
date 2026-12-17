@@ -6,18 +6,34 @@ XLSX locally, with no server.
 
 ## Build the wasm package
 
-`pkg/` is generated and gitignored. Build it from the crate directory:
+`pkg/` is generated and gitignored. `build.sh` runs cargo and `wasm-bindgen`
+and writes the npm metadata:
 
 ```console
-cd crates/isis-report-lib
-cargo build --release --target wasm32-unknown-unknown --features wasm,xlsx
-wasm-bindgen --target web --out-dir ../../playground/pkg \
-  ../target/wasm32-unknown-unknown/release/isis_report_lib.wasm
+./playground/build.sh          # web target (the playground)
+./playground/build.sh nodejs   # node target (playground/smoke.js)
 ```
 
 `wasm-pack` is the usual tool, but 0.15 passes `--out-dir` to `cargo build`,
-which recent Cargo rejects; `wasm-bindgen` directly works. Use the debug profile
-if you want a faster build (a much larger `.wasm`).
+which recent Cargo rejects; `wasm-bindgen` directly works. Set `WASM_BINDGEN` to
+the executable when it is not on PATH.
+
+## Publish to npm
+
+`playground/package.json` is copied into `pkg/` by the script, so the package is
+ready to publish:
+
+```console
+./playground/build.sh
+cd playground/pkg
+npm publish
+```
+
+The Node smoke test (after a `nodejs` build):
+
+```console
+node playground/smoke.js
+```
 
 ## Serve it
 
