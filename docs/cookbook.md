@@ -58,7 +58,7 @@ let report = Report::from_value(payload)?;
 let html = report.render_html_default()?;
 ```
 
-Sections are `table`, `text`, `kpi`, `chart`, `image`, `toc` and `crosstab`.
+Sections are `table`, `text`, `kpi`, `chart`, `image`, `toc`, `crosstab` and `html`.
 
 ## A cross-tab
 

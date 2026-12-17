@@ -4,7 +4,7 @@ Reference: Python `tests/test_*.py` in
 [`thepaneb/isis-report-lib`](https://github.com/thepaneb/isis-report-lib/tree/main/tests).
 
 The Python suite has **31 test files / 549 test functions**. The Rust workspace
-currently has **460 test entries** (including 11 doctests); the counts are not
+currently has **462 test entries** (including 11 doctests); the counts are not
 directly comparable
 because several Python tests are parametrized or cover Python-only integrations,
 while Rust groups related cases into larger tests.
@@ -83,7 +83,7 @@ leaves ungrouped by default, the locale-specific currency symbols and
 placement, and the Gregorian calendar (CLDR would use the Buddhist calendar
 for `th-TH` and the Persian calendar for `fa-IR`).
 
-The Rust suite is now at **460 entries** without changing the matrix
+The Rust suite is now at **462 entries** without changing the matrix
 statuses: the new tests cover attachment limits and encrypted reading, section
 validation, CLI error paths, formatting fallbacks, payload defaults and
 signing failures.
