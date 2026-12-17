@@ -43,6 +43,8 @@ All notable changes to this project are documented here. The format follows
 - Per-column `width` in field definitions (a percentage or a CSS length such
   as `12ch`): HTML renders a `colgroup` and XLSX maps `ch` exactly and scales
   percentages over the computed width.
+- `$page_break: "before" | "after"` on a layout level, which starts a new page
+  before (except the first) or after (except the last) each group.
 - Fake-worker unit tests for the PDF pool coordination (`pick` balancing,
   shutdown signalling and in-flight accounting); the
   [loom spike](spike-loom-pool.md) records why full model checking is not
