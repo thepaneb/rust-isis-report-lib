@@ -23,6 +23,23 @@ This repository is maintained with AI assistance.
   `<invoke name="question">` - that is text, not a tool call, and the user sees
   no prompt.
 
+  Correct: a real tool call, for example
+
+  ```
+  question({ questions: [{ header: "Next step",
+                            question: "Which item should I do next?",
+                            options: [{ label: "Docs (Recommended)", description: "..." },
+                                      { label: "Nothing now", description: "..." }] }] })
+  ```
+
+  Wrong (renders as text and nobody can answer):
+
+  ```
+  <question>
+  <option label="Docs">...</option>
+  </question>
+  ```
+
 <!-- paneb-editorial:begin -->
 ## Editorial, brand and publications
 
