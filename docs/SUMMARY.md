@@ -63,4 +63,5 @@
 - [Receitas](pt-br/cookbook.md)
 - [Estabilidade da API](pt-br/stability.md)
 - [Suporte e releases](pt-br/support.md)
+- [Desempenho e escala](pt-br/performance.md)
 - [Conformidade PDF](pt-br/pdf-conformance.md)
