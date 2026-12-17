@@ -26,6 +26,9 @@ All notable changes to this project are documented here. The format follows
   `generateCsv`, `generateXlsx`, `payloadSchema`) for
   `wasm32-unknown-unknown`, with the `getrandom`/`chrono` glue configured and a
   `wasm32 check` CI job.
+- A browser playground (`playground/`) that renders HTML, text, CSV and XLSX
+  from a pasted payload through the wasm bindings, and the `rust_xlsxwriter`
+  `wasm` feature so XLSX works on `wasm32-unknown-unknown`.
 - Factur-X/ZUGFeRD hybrid PDFs: `FacturX` plus `PdfProfile::with_factur_x` (and
   CLI `--factur-x`/`--factur-x-level`) embed the CII XML in PDF/A-3b with the
   `/Data` relationship and the XMP extension schema.

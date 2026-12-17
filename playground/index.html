@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>isis-report playground</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --brand: #0a2f46;
+        --muted: #646c79;
+      }
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 1.5rem;
+        color: #2b303b;
+      }
+      h1 {
+        color: var(--brand);
+        margin-block: 0 0.25rem;
+      }
+      p {
+        color: var(--muted);
+        margin-block: 0 1rem;
+      }
+      textarea {
+        width: 100%;
+        min-height: 14rem;
+        font-family: ui-monospace, monospace;
+        font-size: 13px;
+        padding: 0.75rem;
+        border: 1px solid #d0d5dd;
+        border-radius: 8px;
+        box-sizing: border-box;
+      }
+      .buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-block: 0.75rem;
+      }
+      button {
+        background: var(--brand);
+        color: #fff;
+        border: 0;
+        border-radius: 6px;
+        padding: 0.5rem 1rem;
+        font: inherit;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: progress;
+      }
+      #status {
+        color: var(--muted);
+        font-size: 13px;
+        margin-block: 0 0.75rem;
+      }
+      #output {
+        background: #f6f7f9;
+        border-radius: 8px;
+        padding: 0.75rem;
+        font-size: 12px;
+        white-space: pre-wrap;
+        overflow: auto;
+        max-height: 24rem;
+        margin: 0;
+      }
+      #preview {
+        width: 100%;
+        height: 32rem;
+        border: 1px solid #d0d5dd;
+        border-radius: 8px;
+        margin-block-start: 0.75rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>isis-report playground</h1>
+    <p>
+      Cole um payload JSON e renderize HTML, texto, CSV ou XLSX no navegador -
+      tudo roda no wasm, sem servidor.
+    </p>
+    <textarea id="payload" spellcheck="false">
+{
+  "meta": {"title": "Vendas", "locale": "pt-BR", "currency": "BRL"},
+  "layout": {
+    "produto": {"label": "Produto", "format_mask": "str", "alignment": "left"},
+    "total": {"label": "Total", "format_mask": "currency", "alignment": "right", "aggregate": "sum"}
+  },
+  "data": [
+    {"produto": "Caneta", "total": 12.5},
+    {"produto": "Lápis", "total": 3.0}
+  ]
+}</textarea
+    >
+    <div class="buttons">
+      <button data-action="html">Render HTML</button>
+      <button data-action="text">Texto</button>
+      <button data-action="csv">CSV</button>
+      <button data-action="xlsx">XLSX</button>
+    </div>
+    <div id="status"></div>
+    <pre id="output"></pre>
+    <iframe id="preview" title="Prévia HTML"></iframe>
+    <script type="module">
+      import init, { generateCsv, generateXlsx, renderHtml, renderText } from "./pkg/isis_report_lib.js";
+
+      const payload = document.querySelector("#payload");
+      const output = document.querySelector("#output");
+      const preview = document.querySelector("#preview");
+      const status = document.querySelector("#status");
+      const buttons = [...document.querySelectorAll("button")];
+
+      const ready = init().then(() => {
+        status.textContent = "wasm pronto";
+      }).catch((error) => {
+        status.textContent = `falha ao carregar o wasm: ${error}`;
+      });
+
+      const actions = {
+        html() {
+          const html = renderHtml(payload.value);
+          preview.srcdoc = html;
+          output.textContent = `${html.length} bytes de HTML (veja a prévia abaixo)`;
+        },
+        text() {
+          output.textContent = renderText(payload.value);
+        },
+        csv() {
+          output.textContent = generateCsv(payload.value, ",", true);
+        },
+        xlsx() {
+          const bytes = generateXlsx(payload.value);
+          const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+          const link = document.createElement("a");
+          link.href = URL.createObjectURL(blob);
+          link.download = "report.xlsx";
+          link.click();
+          URL.revokeObjectURL(link.href);
+          output.textContent = `${bytes.length} bytes de XLSX baixados`;
+        },
+      };
+
+      for (const button of buttons) {
+        button.addEventListener("click", async () => {
+          buttons.forEach((other) => (other.disabled = true));
+          try {
+            await ready;
+            output.textContent = "";
+            actions[button.dataset.action]();
+            status.textContent = `${button.dataset.action}: ok`;
+          } catch (error) {
+            status.textContent = `${button.dataset.action}: erro`;
+            output.textContent = String(error);
+          } finally {
+            buttons.forEach((other) => (other.disabled = false));
+          }
+        });
+      }
+    </script>
+  </body>
+</html>

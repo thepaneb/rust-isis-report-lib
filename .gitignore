@@ -25,3 +25,4 @@ sbom.json
 *.cdx.json
 .venv/
 __pycache__/
+/playground/pkg
