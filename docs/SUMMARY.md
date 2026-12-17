@@ -95,3 +95,6 @@
 - [Plano 0.6.0: anexos de PDF](pt-br/roadmap-0.6.0.md)
 - [Plano 0.7.0: links PDF/UA e leitura de anexos](pt-br/roadmap-0.7.0.md)
 - [Plano 0.8.0: PDF/A-4f](pt-br/roadmap-0.8.0.md)
+- [Plano 0.9.0: AES-256 e permissões](pt-br/roadmap-0.9.0.md)
+- [Plano 0.10.0: release candidate do 1.0](pt-br/roadmap-0.10.0.md)
+- [Plano 0.11.0: features pós-RC, docs e escala](pt-br/roadmap-0.11.0.md)
