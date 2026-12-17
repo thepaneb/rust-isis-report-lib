@@ -70,7 +70,7 @@
     {% endfor %}
 {% endmacro %}
 {% macro render_group(rows, layout, zip, fmt, level, cellstyle, caption="", accessible=false) %}
-    {% for row in rows %}
+    {% for row in rows %}{% if layout.page_break == "before" and not loop.first %}<div style="break-before: page"></div>{% endif %}
         {% if row.fields and layout.header %}
             {{render_group_header(row.fields, layout.header, zip, fmt, level, cellstyle)}}
         {% endif %}
@@ -85,7 +85,7 @@
         {% endif %}
         {% if not loop.last and level == 0 %}
             {{render_divider()}}
-        {% endif %}
+        {% endif %}{% if layout.page_break == "after" and not loop.last %}<div style="break-after: page"></div>{% endif %}
     {% endfor %}
 {% endmacro %}
 {% macro render_divider() %}

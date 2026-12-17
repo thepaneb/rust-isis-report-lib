@@ -517,6 +517,17 @@ mod tests {
     }
 
     #[test]
+    fn page_break_option_renders_a_break() {
+        let payload = value(json!({
+            "meta": {"title": "T", "locale": "en-US"},
+            "layout": {"company": {"label": "Company", "format_mask": "str"}, "$page_break": "before"},
+            "data": [{"company": "ACME"}, {"company": "Beta"}]
+        }));
+        let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
+        assert_eq!(html.matches("break-before: page").count(), 1, "{html}");
+    }
+
+    #[test]
     fn lint_reports_variables_and_syntax_errors() {
         let meta = value(json!({"title": "T", "locale": "en-US"}));
         let lint = lint_template("tabular.jinja", None, &meta).unwrap();

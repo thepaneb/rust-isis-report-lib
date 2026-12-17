@@ -673,7 +673,7 @@ fn apply_running_balance(rows: &[Value], field_defs: &IndexMap<String, Value>) -
 }
 
 fn build_layout(node: &IndexMap<String, Value>, rows: &[Value]) -> Result<Value> {
-    let (field_defs, group_nodes, _) = split_layout_node(node);
+    let (field_defs, group_nodes, options) = split_layout_node(node);
     let visible = visible_fields(&field_defs, rows)?;
     let mut header = Vec::new();
     for name in &visible {
@@ -743,6 +743,18 @@ fn build_layout(node: &IndexMap<String, Value>, rows: &[Value]) -> Result<Value>
 
     let mut fragment = IndexMap::new();
     fragment.insert("header".to_string(), Value::Array(header));
+    if let Some(page_break) = options.get("page_break") {
+        let value = match page_break.as_str() {
+            Some(value @ ("before" | "after")) => value,
+            _ => {
+                return Err(Error::option(format!(
+                    "Invalid $page_break (expected before|after): {}",
+                    pyops::py_str(page_break)
+                )))
+            }
+        };
+        fragment.insert("page_break".to_string(), Value::String(value.to_string()));
+    }
     if let Some(child_layout) = child_layout {
         fragment.insert("groups".to_string(), child_layout);
     }
@@ -910,6 +922,23 @@ mod tests {
 
     fn value(value: serde_json::Value) -> Value {
         Value::from_json(value)
+    }
+
+    #[test]
+    fn page_break_option_reaches_the_layout() {
+        let layout = value(json!({"company": {"label": "Company", "format_mask": "str"}, "$page_break": "before"}));
+        let data = vec![value(json!({"company": "ACME"}))];
+        let (_, built) = build_report(&data, layout.as_object().unwrap()).unwrap();
+        assert_eq!(
+            built
+                .get("groups")
+                .and_then(|groups| groups.get("page_break"))
+                .and_then(Value::as_str),
+            Some("before")
+        );
+
+        let layout = value(json!({"company": {"label": "Company"}, "$page_break": "sideways"}));
+        assert!(build_report(&data, layout.as_object().unwrap()).is_err());
     }
 
     fn object(value: serde_json::Value) -> IndexMap<String, Value> {
