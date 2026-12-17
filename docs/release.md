@@ -135,6 +135,8 @@ version; crates.io rejects duplicate versions.
 - [ ] The published crate docs build without warnings.
 - [ ] The GitHub release contains the `isis-report-lib-X.Y.Z.sbom.cdx.json`
       asset.
+- [ ] The GitHub release contains the CLI binaries
+      (`isis-report-X.Y.Z-<target>.tar.gz|zip`).
 - [ ] The `Docker` workflow published `ghcr.io/thepaneb/rust-isis-report-lib:X.Y.Z`
       and `docker run --rm ghcr.io/thepaneb/rust-isis-report-lib:X.Y.Z --version`
       prints the version.

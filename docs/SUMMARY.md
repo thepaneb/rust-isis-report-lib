@@ -98,3 +98,4 @@
 - [Plano 0.9.0: AES-256 e permissões](pt-br/roadmap-0.9.0.md)
 - [Plano 0.10.0: release candidate do 1.0](pt-br/roadmap-0.10.0.md)
 - [Plano 0.11.0: features pós-RC, docs e escala](pt-br/roadmap-0.11.0.md)
+- [Checklist de release](pt-br/release.md)
