@@ -119,6 +119,7 @@ csv.workspace = true
 chrono.workspace = true
 rust_decimal.workspace = true
 unicode-general-category.workspace = true
+ammonia.workspace = true
 minijinja.workspace = true
 icu.workspace = true
 writeable.workspace = true

@@ -500,6 +500,7 @@ signing: fn verify_pdf_with_key
 signing: struct SignatureInfo
 text: const FOOTER
 text: const PREAMBLE
+text: fn sanitize_html
 text: fn sanitize_text
 text: fn wrap_report_text
 toon: fn new

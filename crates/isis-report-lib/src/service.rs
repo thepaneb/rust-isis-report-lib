@@ -262,10 +262,20 @@ fn prepare_sections(sections: &[IndexMap<String, Value>], _meta: &Meta) -> Resul
                 entry.insert("items".to_string(), Value::Array(Vec::new()));
                 built.push(Value::Object(entry));
             }
+            "html" => {
+                let Some(html) = section.get("html").and_then(Value::as_str) else {
+                    return Err(Error::option("Invalid html section (need html: \"...\")"));
+                };
+                let mut entry = IndexMap::new();
+                entry.insert("type".to_string(), Value::String("html".to_string()));
+                entry.insert("title".to_string(), section.get("title").cloned().unwrap_or(Value::Null));
+                entry.insert("html".to_string(), Value::String(crate::text::sanitize_html(html)));
+                built.push(Value::Object(entry));
+            }
             other => {
                 let _ = other;
                 return Err(Error::option(
-                    "Unknown section type (expected table|text|kpi|chart|crosstab|image|toc)",
+                    "Unknown section type (expected table|text|kpi|chart|crosstab|image|toc|html)",
                 ));
             }
         }

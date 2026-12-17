@@ -542,6 +542,21 @@ mod tests {
     }
 
     #[test]
+    fn html_sections_are_sanitized() {
+        let payload = value(json!({
+            "meta": {"title": "T", "locale": "en-US"},
+            "sections": [{"type": "html", "title": "Notice", "html": "<p>Hello</p><script>alert(1)</script>"}]
+        }));
+        let html = crate::api::render_html(&payload, None, "sections.jinja", false, None).unwrap();
+        assert!(html.contains("<div class=\"html-section\"><p>Hello</p></div>"), "{html}");
+        assert!(!html.contains("script"), "{html}");
+
+        let payload = value(json!({"meta": {}, "sections": [{"type": "html"}]}));
+        let error = crate::api::render_html(&payload, None, "sections.jinja", false, None).unwrap_err();
+        assert!(error.to_string().contains("html section"), "{error}");
+    }
+
+    #[test]
     fn lint_reports_variables_and_syntax_errors() {
         let meta = value(json!({"title": "T", "locale": "en-US"}));
         let lint = lint_template("tabular.jinja", None, &meta).unwrap();

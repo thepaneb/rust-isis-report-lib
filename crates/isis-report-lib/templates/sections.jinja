@@ -23,6 +23,8 @@
             {{render_crosstab(section.crosstab, zip, fmt, cellstyle, section.title|default(''), accessible)}}
         {% elif section.type == "text" %}
             {{render_text(section.paragraphs)}}
+        {% elif section.type == "html" %}
+            <div class="html-section">{{ section.html | safe }}</div>
         {% elif section.type == "kpi" %}
             {{render_kpi(section.items, fmt)}}
         {% elif section.type == "chart" %}
