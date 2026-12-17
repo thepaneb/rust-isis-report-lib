@@ -17,11 +17,11 @@
 {% macro render_group_footer(rows, layout, zip, fmt, level, cellstyle) %}
     {{render_section("group-footer-" ~ level, rows, layout, zip, fmt, cellstyle)}}
 {% endmacro %}
-{% macro render_detail(rows, footer, layout, zip, fmt, cellstyle, empty_text="", caption="", accessible=false) %}
+{% macro render_detail(rows, footer, layout, zip, fmt, cellstyle, empty_text="", caption="", accessible=false, title="") %}
     {% if not rows and not footer and empty_text %}
     <p class="empty-table">{{empty_text}}</p>
     {% else %}
-    <table class="report">{% if accessible and caption %}<caption>{{caption}}</caption>{% endif %}
+    <table class="report">{% if title %}<caption>{{title}}</caption>{% elif accessible and caption %}<caption>{{caption}}</caption>{% endif %}
         <thead>
             {% if layout | map(attribute='width', default='') | select | list %}
             <colgroup>
@@ -62,10 +62,10 @@
     </table>
     {% endif %}
 {% endmacro %}
-{% macro render_details(details, layouts, zip, fmt, cellstyle, caption="", accessible=false) %}
+{% macro render_details(details, layouts, zip, fmt, cellstyle, caption="", accessible=false, titles={}) %}
     {% for key in details %}
         {% if key in layouts %}
-            {{render_detail(details[key].rows, details[key].footer, layouts[key], zip, fmt, cellstyle, details[key].empty_text|default(''), caption, accessible)}}
+            {{render_detail(details[key].rows, details[key].footer, layouts[key], zip, fmt, cellstyle, details[key].empty_text|default(''), caption, accessible, titles[key]|default(''))}}
         {% endif %}
     {% endfor %}
 {% endmacro %}
@@ -78,7 +78,7 @@
             {{render_group(row.groups, layout.groups, zip, fmt, level + 1, cellstyle, caption, accessible)}}
         {% endif %}
         {% if row.details and layout.details %}
-            {{render_details(row.details, layout.details, zip, fmt, cellstyle, caption if level == 0 else "", accessible)}}
+            {{render_details(row.details, layout.details, zip, fmt, cellstyle, caption if level == 0 else "", accessible, layout.detail_titles|default({}))}}
         {% endif %}
         {% if row.footer and layout.footer %}
             {{render_group_footer(row.footer, layout.footer, zip, fmt, level, cellstyle)}}

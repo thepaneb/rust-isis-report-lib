@@ -723,12 +723,22 @@ fn build_layout(node: &IndexMap<String, Value>, rows: &[Value]) -> Result<Value>
     };
 
     let mut details = IndexMap::new();
+    let mut detail_titles = IndexMap::new();
     for (group_key, sub) in &group_nodes {
         let sub = sub.as_object().expect("group object");
         if has_nested_groups(sub) {
             continue;
         }
-        let (sub_fields, _, _) = split_layout_node(sub);
+        let (sub_fields, _, sub_options) = split_layout_node(sub);
+        if let Some(title) = sub_options.get("title") {
+            let Some(title) = title.as_str().map(str::trim).filter(|title| !title.is_empty()) else {
+                return Err(Error::option(format!(
+                    "Invalid $title for detail list {group_key:?} (must be a non-empty string): {}",
+                    pyops::py_str(title)
+                )));
+            };
+            detail_titles.insert(group_key.clone(), Value::String(title.to_string()));
+        }
         let kids = child_rows.get(group_key).cloned().unwrap_or_default();
         let mut columns = Vec::new();
         for field in visible_fields(&sub_fields, &kids)? {
@@ -760,6 +770,9 @@ fn build_layout(node: &IndexMap<String, Value>, rows: &[Value]) -> Result<Value>
     }
     if !details.is_empty() {
         fragment.insert("details".to_string(), Value::Object(details));
+    }
+    if !detail_titles.is_empty() {
+        fragment.insert("detail_titles".to_string(), Value::Object(detail_titles));
     }
     if !footer.is_empty() {
         fragment.insert("footer".to_string(), Value::Array(footer));
@@ -938,6 +951,28 @@ mod tests {
         );
 
         let layout = value(json!({"company": {"label": "Company"}, "$page_break": "sideways"}));
+        assert!(build_report(&data, layout.as_object().unwrap()).is_err());
+    }
+
+    #[test]
+    fn detail_title_reaches_the_layout() {
+        let layout = value(json!({
+            "company": {"label": "Company", "format_mask": "str"},
+            "orders": {"$title": "Open orders", "code": {"label": "Code", "format_mask": "int"}}
+        }));
+        let data = vec![value(json!({"company": "ACME", "orders": [{"code": 1}]}))];
+        let (_, built) = build_report(&data, layout.as_object().unwrap()).unwrap();
+        let groups = built.get("groups").unwrap();
+        assert!(groups.get("details").and_then(|details| details.get("orders")).is_some());
+        assert_eq!(
+            groups
+                .get("detail_titles")
+                .and_then(|titles| titles.get("orders"))
+                .and_then(Value::as_str),
+            Some("Open orders")
+        );
+
+        let layout = value(json!({"orders": {"$title": "", "code": {"label": "Code"}}}));
         assert!(build_report(&data, layout.as_object().unwrap()).is_err());
     }
 

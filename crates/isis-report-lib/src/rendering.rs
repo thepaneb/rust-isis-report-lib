@@ -528,6 +528,20 @@ mod tests {
     }
 
     #[test]
+    fn detail_title_renders_a_caption() {
+        let payload = value(json!({
+            "meta": {"title": "T", "locale": "en-US"},
+            "layout": {
+                "company": {"label": "Company", "format_mask": "str"},
+                "orders": {"$title": "Open orders", "code": {"label": "Code", "format_mask": "int"}}
+            },
+            "data": [{"company": "ACME", "orders": [{"code": 1}]}]
+        }));
+        let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
+        assert!(html.contains("<caption>Open orders</caption>"), "{html}");
+    }
+
+    #[test]
     fn lint_reports_variables_and_syntax_errors() {
         let meta = value(json!({"title": "T", "locale": "en-US"}));
         let lint = lint_template("tabular.jinja", None, &meta).unwrap();
