@@ -85,10 +85,8 @@ Updated after the `1.3.0` release.
 
 - Move the Chromium backend into `isis-report-pdf` once that crate is
   published: the `PdfRenderer` port already isolates it from the service.
-- At 2.0, hide the non-curated module surface: the curated contract is the
-  crate root, and `parity/public-api.txt` records everything else.
-- At 2.0, replace the string payloads of `Error` variants with typed fields:
-  `ErrorKind` and the source-preserving adapter variants already landed in 1.x.
+- Execute the [2.0 plan](plan-2.0.md): hide the non-curated module surface and
+  give the `Error` variants typed payloads.
 
 ### Python parity
 

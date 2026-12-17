@@ -30,6 +30,7 @@
 # Project
 
 - [Roadmap](roadmap.md)
+- [Plano para 2.0](plan-2.0.md)
 - [Release checklist](release.md)
 - [Architecture Decision Records](adr/index.md)
   - [ADR 0001: Workspace and publishing](adr/0001-workspace-and-publishing.md)
