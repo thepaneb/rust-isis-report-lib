@@ -71,4 +71,5 @@
 - [Spike: HTML→PDF em Rust puro](pt-br/spike-pure-rust-html-pdf.md)
 - [Galeria](pt-br/gallery.md)
 - [Entradas por feature](pt-br/feature-gated-inputs.md)
+- [Spike: PDF/UA-2](pt-br/spike-pdf-ua-2.md)
 - [Conformidade PDF](pt-br/pdf-conformance.md)
