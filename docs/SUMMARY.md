@@ -74,4 +74,5 @@
 - [Spike: PDF/UA-2](pt-br/spike-pdf-ua-2.md)
 - [Vindo do ReportLab/WeasyPrint](pt-br/coming-from-reportlab-weasyprint.md)
 - [Modelo de segurança (ASVS)](pt-br/security-model.md)
+- [ADRs (índice)](pt-br/adr/README.md)
 - [Conformidade PDF](pt-br/pdf-conformance.md)
