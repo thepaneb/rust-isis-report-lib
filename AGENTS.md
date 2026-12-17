@@ -16,6 +16,12 @@ This repository is maintained with AI assistance.
   requests ("próximos itens", "tente de novo", "use ask user"), and the end of
   every turn that leaves a decision pending. If the tool is not available, ask
   in plain text as a last resort.
+- How to ask correctly: invoke the `question` tool with a `questions` array
+  (each entry has `question`, a short `header`, and `options` as
+  `{label, description}` pairs, recommended option first). Never emit the
+  question as prose or as pseudo tool-call markup such as `<question>` or
+  `<invoke name="question">` - that is text, not a tool call, and the user sees
+  no prompt.
 
 <!-- paneb-editorial:begin -->
 ## Editorial, brand and publications
