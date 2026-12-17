@@ -89,3 +89,5 @@
 - [Plano 0.6.1: conformidade PDF/A + PDF/UA](pt-br/roadmap-0.6.1.md)
 - [Plano 0.2.0: ergonomia e estabilidade da API](pt-br/roadmap-0.2.md)
 - [Plano 0.2.1: cobertura de entradas no docs.rs](pt-br/roadmap-0.2.1.md)
+- [Plano 0.3.0: I/O incremental e escala](pt-br/roadmap-0.3.0.md)
+- [Plano 0.4.0: PDF corporativo](pt-br/roadmap-0.4.0.md)
