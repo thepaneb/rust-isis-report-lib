@@ -900,7 +900,6 @@ pub fn field_text(value: &Value, field: Option<&Value>) -> Result<Option<String>
     Ok(None)
 }
 
-/// Format a value according to the mask and locale.
 /// Render a Java-style literal number (`#,##0.00`) or date (`MM/yy`) pattern.
 ///
 /// This is a documented subset of `DecimalFormat`/`SimpleDateFormat`: the
@@ -1009,7 +1008,7 @@ fn layout_number(number: rust_decimal::Decimal, pattern: &str) -> Option<String>
         let chars: Vec<char> = integer.chars().collect();
         let mut grouped = String::new();
         for (index, ch) in chars.iter().enumerate() {
-            if index > 0 && (chars.len() - index) % group == 0 {
+            if index > 0 && (chars.len() - index).is_multiple_of(group) {
                 grouped.push(',');
             }
             grouped.push(*ch);
@@ -1077,6 +1076,7 @@ fn format_date_pattern(value: &Value, pattern: &str) -> Option<String> {
     Some(naive.format(&chrono_pattern).to_string())
 }
 
+/// Format a value according to the mask and locale.
 pub fn format_value(value: &Value, format_mask: &str, locale: &str, currency: Option<&str>, field: Option<&Value>) -> Result<String> {
     if let Some(mapped) = field_text(value, field)? {
         return Ok(mapped);
