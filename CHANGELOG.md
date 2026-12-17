@@ -49,6 +49,9 @@ All notable changes to this project are documented here. The format follows
 - A sanitized `html` section (`text::sanitize_html`, ammonia allow-list): scripts,
   styles, iframes and event handlers are dropped, and the content is never
   logged.
+- Exact aggregation: `sum`/`avg`/`min`/`max`/`median` and `running_balance` stay
+  in `Decimal` when every input is `Int`/`UInt`/`Decimal`, and fall back to
+  floating point only for `Float` inputs.
 - Fake-worker unit tests for the PDF pool coordination (`pick` balancing,
   shutdown signalling and in-flight accounting); the
   [loom spike](spike-loom-pool.md) records why full model checking is not
