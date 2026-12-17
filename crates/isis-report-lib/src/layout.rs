@@ -164,7 +164,6 @@ fn field_visible_checked(field_def: &Value, rows: &[Value]) -> Result<bool> {
     field_visible(field_def, rows)
 }
 
-/// Aggregate a field over sibling rows. Returns `""` when there is nothing to show.
 /// The exact decimal value of an `Int`/`UInt`/`Decimal`, or `None` for lossy types.
 fn exact_number(value: &Value) -> Option<Decimal> {
     match value {
@@ -175,6 +174,7 @@ fn exact_number(value: &Value) -> Option<Decimal> {
     }
 }
 
+/// Aggregate a field over sibling rows. Returns `""` when there is nothing to show.
 pub fn aggregate_values(rows: &[Value], field: &str, func: &str) -> Result<Value> {
     if !AGGREGATIONS.contains(&func) {
         return Err(Error::option(format!(
