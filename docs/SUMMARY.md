@@ -70,4 +70,5 @@
 - [Spike: loom no pool](pt-br/spike-loom-pool.md)
 - [Spike: HTML→PDF em Rust puro](pt-br/spike-pure-rust-html-pdf.md)
 - [Galeria](pt-br/gallery.md)
+- [Entradas por feature](pt-br/feature-gated-inputs.md)
 - [Conformidade PDF](pt-br/pdf-conformance.md)
