@@ -96,6 +96,7 @@ formatting: fn format_value
 formatting: fn match_rule
 formatting: fn new
 formatting: fn normalize_color_scale
+formatting: fn normalize_column_width
 formatting: fn normalize_footnote
 formatting: fn normalize_locale
 formatting: fn part_style

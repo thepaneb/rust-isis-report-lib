@@ -1007,7 +1007,90 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
         };
         out.insert("data_bar".to_string(), Value::Bool(flag));
     }
+    if let Some(value) = field_def.get("width") {
+        out.insert(
+            "width".to_string(),
+            Value::String(normalize_column_width(value, &format!("field {name:?} width"))?),
+        );
+    }
     Ok(Value::Object(out))
+}
+
+/// Validate a column width: a positive number (percentage) or a CSS length.
+///
+/// `context` names the field in the error, for example `field "total" width`.
+pub fn normalize_column_width(spec: &Value, context: &str) -> Result<String> {
+    let invalid = || {
+        Error::option(format!(
+            "Invalid {context} (must be a positive number or CSS length): {}",
+            pyops::py_repr(spec)
+        ))
+    };
+    match spec {
+        Value::Bool(_) => Err(invalid()),
+        Value::Int(number) => width_percentage(*number as f64, context),
+        Value::UInt(number) => width_percentage(*number as f64, context),
+        Value::Float(number) => width_percentage(*number, context),
+        Value::Decimal(number) => match number.to_string().parse::<f64>() {
+            Ok(number) => width_percentage(number, context),
+            Err(_) => Err(invalid()),
+        },
+        Value::String(text) => {
+            let text = text.trim();
+            let Some(number) = css_width_number(text) else {
+                return Err(invalid());
+            };
+            if number <= 0.0 {
+                return Err(Error::option(format!(
+                    "Invalid {context} (must be positive): {}",
+                    pyops::py_repr(spec)
+                )));
+            }
+            Ok(text.to_string())
+        }
+        _ => Err(invalid()),
+    }
+}
+
+fn width_percentage(number: f64, context: &str) -> Result<String> {
+    if !(number > 0.0 && number <= 100.0) {
+        return Err(Error::option(format!(
+            "Invalid {context} (percentage must be between 0 and 100): {number}"
+        )));
+    }
+    Ok(format!("{}%", py_g(number)))
+}
+
+/// The number of a CSS width (`12ch`, `25%`, `2.5in`), or `None`.
+fn css_width_number(text: &str) -> Option<f64> {
+    for unit in ["rem", "ch", "px", "em", "pt", "in", "cm", "mm", "%"] {
+        if let Some(number) = text.strip_suffix(unit) {
+            if !number.starts_with(|c: char| c.is_ascii_digit()) {
+                return None;
+            }
+            if !number.chars().all(|c| c.is_ascii_digit() || c == '.') || number.matches('.').count() > 1 {
+                return None;
+            }
+            return number.parse().ok();
+        }
+    }
+    None
+}
+
+/// Six significant digits without trailing zeros, like Python's `%g`.
+fn py_g(value: f64) -> String {
+    if value == 0.0 {
+        return "0".to_string();
+    }
+    let exponent = value.abs().log10().floor() as i32;
+    if !(-4..6).contains(&exponent) {
+        return format!("{value:e}");
+    }
+    let decimals = (5 - exponent).max(0) as usize;
+    format!("{value:.decimals$}")
+        .trim_end_matches('0')
+        .trim_end_matches('.')
+        .to_string()
 }
 
 /// Inline CSS for one document location ("" when unset).
@@ -1050,6 +1133,31 @@ mod tests {
         assert_eq!(part_style(Some(&styles), "title"), "font-style:italic");
         assert_eq!(part_style(Some(&styles), "summary"), "");
         assert_eq!(part_style(None, "header"), "");
+    }
+
+    #[test]
+    fn column_widths_normalize_numbers_and_css_lengths() {
+        assert_eq!(normalize_column_width(&value(json!(25)), "width").unwrap(), "25%");
+        assert_eq!(normalize_column_width(&value(json!(12.5)), "width").unwrap(), "12.5%");
+        assert_eq!(normalize_column_width(&value(json!(33.3333333)), "width").unwrap(), "33.3333%");
+        assert_eq!(normalize_column_width(&value(json!("12ch")), "width").unwrap(), "12ch");
+        assert_eq!(normalize_column_width(&value(json!(" 2.5in ")), "width").unwrap(), "2.5in");
+        assert!(normalize_column_width(&value(json!(0)), "width").is_err());
+        assert!(normalize_column_width(&value(json!(101)), "width").is_err());
+        assert!(normalize_column_width(&value(json!(true)), "width").is_err());
+        assert!(normalize_column_width(&value(json!("0ch")), "width").is_err());
+        assert!(normalize_column_width(&value(json!("12")), "width").is_err());
+        assert!(normalize_column_width(&value(json!("wide")), "width").is_err());
+    }
+
+    #[test]
+    fn format_field_keeps_column_width() {
+        let mut definition = IndexMap::new();
+        definition.insert("width".to_string(), Value::from_json(json!(30)));
+        let field = format_field("total", &definition).unwrap();
+        assert_eq!(field.get("width").and_then(Value::as_str), Some("30%"));
+        definition.insert("width".to_string(), Value::from_json(json!("bad")));
+        assert!(format_field("total", &definition).is_err());
     }
 
     #[test]

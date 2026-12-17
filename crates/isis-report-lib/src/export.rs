@@ -1358,7 +1358,11 @@ mod xlsx_impl {
                 }
             }
             for (column_index, width) in widths.iter().enumerate() {
-                sheet.set_column_width(column_index as u16, (*width + 2).clamp(10, 50) as f64)?;
+                let width = match table.columns.get(column_index) {
+                    Some(column) => explicit_width(column, (*width + 2).clamp(10, 50) as f64),
+                    None => (*width + 2).clamp(10, 50) as f64,
+                };
+                sheet.set_column_width(column_index as u16, width)?;
             }
             add_data_bars(sheet, header_row, table)?;
             add_native_chart(sheet, header_row, table)?;
@@ -1506,6 +1510,21 @@ mod xlsx_impl {
     }
 }
 
+#[cfg(feature = "xlsx")]
+/// Excel column width from the field width: `ch` exact, `%` scales the computed width.
+fn explicit_width(column: &Column, computed: f64) -> f64 {
+    let Some(width) = column.field.get("width").and_then(Value::as_str) else {
+        return computed;
+    };
+    if let Some(number) = width.strip_suffix("ch") {
+        return number.parse().unwrap_or(computed);
+    }
+    if let Some(number) = width.strip_suffix('%') {
+        return computed * number.parse::<f64>().unwrap_or(100.0) / 100.0;
+    }
+    computed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1514,6 +1533,20 @@ mod tests {
 
     fn value(value: serde_json::Value) -> Value {
         Value::from_json(value)
+    }
+
+    #[cfg(feature = "xlsx")]
+    #[test]
+    fn explicit_width_maps_ch_and_percent() {
+        let mut column = Column::new("a", "A");
+        column.field = Value::from_json(json!({"width": "12ch"}));
+        assert_eq!(explicit_width(&column, 20.0), 12.0);
+        column.field = Value::from_json(json!({"width": "50%"}));
+        assert_eq!(explicit_width(&column, 20.0), 10.0);
+        column.field = Value::from_json(json!({"width": "2in"}));
+        assert_eq!(explicit_width(&column, 20.0), 20.0);
+        column.field = Value::Null;
+        assert_eq!(explicit_width(&column, 20.0), 20.0);
     }
 
     #[test]

@@ -495,6 +495,28 @@ mod tests {
     }
 
     #[test]
+    fn column_widths_render_a_colgroup() {
+        let payload = value(json!({
+            "meta": {"title": "T", "locale": "en-US"},
+            "layout": {
+                "company": {"label": "Company", "format_mask": "str"},
+                "orders": {
+                    "name": {"label": "Name", "format_mask": "str", "width": "12ch"},
+                    "total": {"label": "Total", "format_mask": "int"}
+                }
+            },
+            "data": [{"company": "ACME", "orders": [{"name": "Pen", "total": 1}]}]
+        }));
+        let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
+        assert!(html.contains("<colgroup>"), "{html}");
+        assert!(html.contains("<col style=\"width: 12ch\"/>"), "{html}");
+
+        let payload = value(json!({"meta": {}, "layout": {"a": {"label": "A", "width": 0}}, "data": [{"a": 1}]}));
+        let error = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap_err();
+        assert!(error.to_string().contains("width"), "{error}");
+    }
+
+    #[test]
     fn lint_reports_variables_and_syntax_errors() {
         let meta = value(json!({"title": "T", "locale": "en-US"}));
         let lint = lint_template("tabular.jinja", None, &meta).unwrap();

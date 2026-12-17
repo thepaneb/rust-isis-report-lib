@@ -23,6 +23,11 @@
     {% else %}
     <table class="report">{% if accessible and caption %}<caption>{{caption}}</caption>{% endif %}
         <thead>
+            {% if layout | map(attribute='width', default='') | select | list %}
+            <colgroup>
+                {% for field in layout %}<col{% if field.width %} style="width: {{ field.width }}"{% endif %}/>{% endfor %}
+            </colgroup>
+            {% endif %}
             {% if layout | map(attribute='spanner', default='') | select | list %}
             <tr class="spanners">
                 {% for field in layout %}
