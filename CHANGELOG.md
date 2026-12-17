@@ -45,6 +45,7 @@ All notable changes to this project are documented here. The format follows
   percentages over the computed width.
 - `$page_break: "before" | "after"` on a layout level, which starts a new page
   before (except the first) or after (except the last) each group.
+- `$title` on a detail list, rendered as the table's `<caption>`.
 - Fake-worker unit tests for the PDF pool coordination (`pick` balancing,
   shutdown signalling and in-flight accounting); the
   [loom spike](spike-loom-pool.md) records why full model checking is not
