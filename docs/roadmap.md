@@ -105,7 +105,8 @@ Open issues in the Python reference, ported when they apply:
 
 - Publish the wasm JS package (npm): the metadata and build script are ready in
   `playground/` (`package.json`, `build.sh`, `smoke.js`).
-- Homebrew, winget and Scoop manifests for the published CLI binaries.
+- Fill the packaging manifest hashes from the first release with binaries (the
+  Scoop, Homebrew and winget templates are in `packaging/`).
 
 ### Performance and determinism
 
