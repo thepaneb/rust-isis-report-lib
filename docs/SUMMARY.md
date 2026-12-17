@@ -93,3 +93,5 @@
 - [Plano 0.4.0: PDF corporativo](pt-br/roadmap-0.4.0.md)
 - [Plano 0.5.0: arquivamento PDF/A](pt-br/roadmap-0.5.0.md)
 - [Plano 0.6.0: anexos de PDF](pt-br/roadmap-0.6.0.md)
+- [Plano 0.7.0: links PDF/UA e leitura de anexos](pt-br/roadmap-0.7.0.md)
+- [Plano 0.8.0: PDF/A-4f](pt-br/roadmap-0.8.0.md)
