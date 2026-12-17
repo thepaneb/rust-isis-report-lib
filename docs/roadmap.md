@@ -97,6 +97,18 @@ Updated after the `1.3.0` release.
   [spike](spike-pure-rust-html-pdf.md) compares the options); the WeasyPrint
   shim stays as the external fallback.
 
+Open issues in the Python reference, ported when they apply:
+
+- #297 (PR #303) per-column width in field definitions (HTML `colgroup` and
+  XLSX).
+- #298 `page_break` before/after each group.
+- #299 sanitized `html` section (allow-list, never logged, no network).
+- #300 Decimal-exact mode for `sum`/`avg` aggregates and `running_balance`.
+- #301 barcode/QR image helpers (a scope question, not a commitment).
+- #302 literal number/date patterns and a rounding mode in `format_mask`
+  (JasperReports `DecimalFormat`/`SimpleDateFormat` compatibility).
+- #304 optional title/caption per detail list.
+
 ### Product and strategy
 
 - Publish the wasm JS package (npm) once the wrapper's JavaScript shims are
