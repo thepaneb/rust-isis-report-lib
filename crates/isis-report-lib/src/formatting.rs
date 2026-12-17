@@ -901,6 +901,182 @@ pub fn field_text(value: &Value, field: Option<&Value>) -> Result<Option<String>
 }
 
 /// Format a value according to the mask and locale.
+/// Render a Java-style literal number (`#,##0.00`) or date (`MM/yy`) pattern.
+///
+/// This is a documented subset of `DecimalFormat`/`SimpleDateFormat`: the
+/// pattern's own `.` and `,` are the decimal and grouping symbols, and date
+/// month names are English.
+fn format_literal_pattern(value: &Value, pattern: &str) -> Option<String> {
+    let pattern = pattern.trim();
+    if pattern.is_empty() {
+        return None;
+    }
+    if pattern.contains(['#', '0']) {
+        return format_number_pattern(value, pattern);
+    }
+    if ["yyyy", "yy", "MM", "dd", "HH", "mm", "ss"]
+        .iter()
+        .any(|token| pattern.contains(token))
+    {
+        return format_date_pattern(value, pattern);
+    }
+    None
+}
+
+fn format_number_pattern(value: &Value, pattern: &str) -> Option<String> {
+    let number = match value {
+        Value::Int(number) => rust_decimal::Decimal::from(*number),
+        Value::UInt(number) => rust_decimal::Decimal::from(*number),
+        Value::Decimal(number) => *number,
+        Value::Float(number) => number.to_string().parse().ok()?,
+        _ => return None,
+    };
+    let (positive, negative) = match pattern.split_once(';') {
+        Some((positive, negative)) => (positive, Some(negative)),
+        None => (pattern, None),
+    };
+    let formatted = layout_number(number.abs(), positive)?;
+    if number.is_sign_negative() && !number.is_zero() {
+        return Some(match negative {
+            Some(pattern) => layout_number(number.abs(), pattern)?,
+            None => format!("-{formatted}"),
+        });
+    }
+    Some(formatted)
+}
+
+fn layout_number(number: rust_decimal::Decimal, pattern: &str) -> Option<String> {
+    use rust_decimal::RoundingStrategy;
+    let mut prefix = String::new();
+    let mut suffix = String::new();
+    let mut integer_min = 0usize;
+    let mut integer_max = 0usize;
+    let mut fraction_min = 0usize;
+    let mut fraction_max = 0usize;
+    let mut group = 0usize;
+    let mut has_group = false;
+    let mut digits_since_group = 0usize;
+    let mut started = false;
+    let mut after_point = false;
+    for ch in pattern.chars() {
+        match ch {
+            '#' | '0' => {
+                started = true;
+                if after_point {
+                    fraction_max += 1;
+                    if ch == '0' {
+                        fraction_min += 1;
+                    }
+                } else {
+                    integer_max += 1;
+                    digits_since_group += 1;
+                    if ch == '0' {
+                        integer_min += 1;
+                    }
+                }
+            }
+            '.' if started => after_point = true,
+            ',' if started => {
+                has_group = true;
+                digits_since_group = 0;
+            }
+            other if !started => prefix.push(other),
+            other => suffix.push(other),
+        }
+    }
+    if integer_max == 0 && fraction_max == 0 {
+        return None;
+    }
+    if has_group {
+        group = digits_since_group;
+    }
+    let percent = prefix.contains('%') || suffix.contains('%');
+    let scaled = if percent {
+        number * rust_decimal::Decimal::from(100)
+    } else {
+        number
+    };
+    let rounded = scaled.round_dp_with_strategy(fraction_max as u32, RoundingStrategy::MidpointNearestEven);
+    let text = format!("{rounded:.fraction_max$}");
+    let (integer, mut fraction) = match text.split_once('.') {
+        Some((integer, fraction)) => (integer.to_string(), fraction.to_string()),
+        None => (text, String::new()),
+    };
+    let integer = format!("{}{}", "0".repeat(integer_min.saturating_sub(integer.len())), integer);
+    let grouped = if group == 0 {
+        integer
+    } else {
+        let chars: Vec<char> = integer.chars().collect();
+        let mut grouped = String::new();
+        for (index, ch) in chars.iter().enumerate() {
+            if index > 0 && (chars.len() - index) % group == 0 {
+                grouped.push(',');
+            }
+            grouped.push(*ch);
+        }
+        grouped
+    };
+    while fraction.len() > fraction_min && fraction.ends_with('0') {
+        fraction.pop();
+    }
+    let fraction = if fraction.is_empty() {
+        String::new()
+    } else {
+        format!(".{fraction}")
+    };
+    Some(format!("{prefix}{grouped}{fraction}{suffix}"))
+}
+
+fn format_date_pattern(value: &Value, pattern: &str) -> Option<String> {
+    let naive = match value {
+        Value::Date(date) => date.and_hms_opt(0, 0, 0)?,
+        Value::DateTime(datetime) => datetime.naive_local(),
+        _ => return None,
+    };
+    let chars: Vec<char> = pattern.chars().collect();
+    let mut chrono_pattern = String::new();
+    let mut index = 0;
+    while index < chars.len() {
+        let ch = chars[index];
+        let mut length = 1;
+        while index + length < chars.len() && chars[index + length] == ch {
+            length += 1;
+        }
+        let token: String = chars[index..index + length].iter().collect();
+        let mapped = match token.as_str() {
+            "yyyy" => Some("%Y"),
+            "yy" => Some("%y"),
+            "MMMM" => Some("%B"),
+            "MMM" => Some("%b"),
+            "MM" => Some("%m"),
+            "M" => Some("%-m"),
+            "dd" => Some("%d"),
+            "d" => Some("%-d"),
+            "HH" => Some("%H"),
+            "H" => Some("%-H"),
+            "hh" => Some("%I"),
+            "h" => Some("%-I"),
+            "mm" => Some("%M"),
+            "ss" => Some("%S"),
+            "a" => Some("%p"),
+            _ => None,
+        };
+        match mapped {
+            Some(mapped) => chrono_pattern.push_str(mapped),
+            None => {
+                for ch in token.chars() {
+                    if ch == '%' {
+                        chrono_pattern.push('%');
+                    }
+                    chrono_pattern.push(ch);
+                }
+            }
+        }
+        index += length;
+    }
+    Some(naive.format(&chrono_pattern).to_string())
+}
+
 pub fn format_value(value: &Value, format_mask: &str, locale: &str, currency: Option<&str>, field: Option<&Value>) -> Result<String> {
     if let Some(mapped) = field_text(value, field)? {
         return Ok(mapped);
@@ -956,7 +1132,10 @@ pub fn format_value(value: &Value, format_mask: &str, locale: &str, currency: Op
             Value::DateTime(datetime) => format_datetime(datetime, &normalized),
             other => Ok(pyops::py_str(other)),
         },
-        _ => Ok(pyops::py_str(value)),
+        _ => match format_literal_pattern(value, format_mask) {
+            Some(text) => Ok(text),
+            None => Ok(pyops::py_str(value)),
+        },
     }
 }
 
@@ -1158,6 +1337,20 @@ mod tests {
         assert_eq!(field.get("width").and_then(Value::as_str), Some("30%"));
         definition.insert("width".to_string(), Value::from_json(json!("bad")));
         assert!(format_field("total", &definition).is_err());
+    }
+
+    #[test]
+    fn literal_number_and_date_patterns() {
+        let render = |v: Value, mask: &str| format_value(&v, mask, "en-US", None, None).unwrap();
+        assert_eq!(render(value(json!(1234.5)), "#,##0.00"), "1,234.50");
+        assert_eq!(render(value(json!(0.125)), "0.0%"), "12.5%");
+        assert_eq!(render(Value::Decimal(rust_decimal::Decimal::new(2345, 3)), "0.00"), "2.34");
+        assert_eq!(render(Value::Decimal(rust_decimal::Decimal::new(2355, 3)), "0.00"), "2.36");
+        assert_eq!(render(value(json!(-12.5)), "#,##0.00;(#,##0.00)"), "(12.50)");
+        assert_eq!(render(value(json!(2.5)), "###0.##"), "2.5");
+        let date = Value::Date(chrono::NaiveDate::from_ymd_opt(2026, 12, 17).unwrap());
+        assert_eq!(render(date.clone(), "MM/yy"), "12/26");
+        assert_eq!(render(date, "dd/MM/yyyy"), "17/12/2026");
     }
 
     #[test]
