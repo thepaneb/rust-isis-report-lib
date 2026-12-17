@@ -10,6 +10,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexMap;
+use rust_decimal::Decimal;
 
 use crate::error::{Error, Result};
 use crate::formatting::{
@@ -164,6 +165,16 @@ fn field_visible_checked(field_def: &Value, rows: &[Value]) -> Result<bool> {
 }
 
 /// Aggregate a field over sibling rows. Returns `""` when there is nothing to show.
+/// The exact decimal value of an `Int`/`UInt`/`Decimal`, or `None` for lossy types.
+fn exact_number(value: &Value) -> Option<Decimal> {
+    match value {
+        Value::Int(number) => Some(Decimal::from(*number)),
+        Value::UInt(number) => Some(Decimal::from(*number)),
+        Value::Decimal(number) => Some(*number),
+        _ => None,
+    }
+}
+
 pub fn aggregate_values(rows: &[Value], field: &str, func: &str) -> Result<Value> {
     if !AGGREGATIONS.contains(&func) {
         return Err(Error::option(format!(
@@ -192,6 +203,8 @@ pub fn aggregate_values(rows: &[Value], field: &str, func: &str) -> Result<Value
         return Ok(Value::UInt(seen.len() as u64));
     }
     let mut numbers = Vec::new();
+    let mut exact = Vec::new();
+    let mut all_exact = true;
     for row in rows {
         let Some(object) = row.as_object() else {
             continue;
@@ -201,10 +214,35 @@ pub fn aggregate_values(rows: &[Value], field: &str, func: &str) -> Result<Value
         };
         if let Ok(number) = pyops::py_float(value) {
             numbers.push(number);
+            match exact_number(value) {
+                Some(decimal) => exact.push(decimal),
+                None => all_exact = false,
+            }
         }
     }
     if numbers.is_empty() {
         return Ok(Value::String(String::new()));
+    }
+    if all_exact {
+        // Int/UInt/Decimal inputs stay exact: no floating point rounding.
+        let total: Decimal = exact.iter().copied().sum();
+        let value = match func {
+            "sum" => total,
+            "avg" => total / Decimal::from(exact.len()),
+            "min" => exact.iter().copied().reduce(Decimal::min).unwrap_or_default(),
+            "max" => exact.iter().copied().reduce(Decimal::max).unwrap_or_default(),
+            "median" => {
+                let mut sorted = exact.clone();
+                sorted.sort();
+                let middle = sorted.len() / 2;
+                match (sorted.get(middle), sorted.len() % 2) {
+                    (Some(half), 0) => (sorted.get(middle - 1).copied().unwrap_or_default() + *half) / Decimal::from(2),
+                    _ => *sorted.get(middle).unwrap_or(&Decimal::ZERO),
+                }
+            }
+            _ => unreachable!("aggregate validated"),
+        };
+        return Ok(Value::Decimal(value));
     }
     let value = match func {
         "sum" => numbers.iter().sum(),
@@ -234,6 +272,7 @@ pub fn color_domain(values: &[Value]) -> Option<(f64, f64)> {
             Value::Int(value) => numbers.push(*value as f64),
             Value::UInt(value) => numbers.push(*value as f64),
             Value::Float(value) => numbers.push(*value),
+            Value::Decimal(value) => numbers.push(value.to_string().parse::<f64>().unwrap_or_default()),
             _ => {}
         }
     }
@@ -620,23 +659,24 @@ fn convert_item(record: &Value, node: &IndexMap<String, Value>) -> Result<Value>
 }
 
 fn apply_running_balance(rows: &[Value], field_defs: &IndexMap<String, Value>) -> Result<Vec<Value>> {
-    let mut specs: IndexMap<String, (String, f64)> = IndexMap::new();
+    let mut specs: IndexMap<String, (String, Value)> = IndexMap::new();
     for (key, definition) in field_defs {
         let Some(spec) = definition.get("running_balance") else {
             continue;
         };
         match spec {
             Value::String(source) => {
-                specs.insert(key.clone(), (source.clone(), 0.0));
+                specs.insert(key.clone(), (source.clone(), Value::Int(0)));
             }
             Value::Object(object) if object.get("of").and_then(Value::as_str).is_some() => {
                 let source = object.get("of").and_then(Value::as_str).unwrap_or_default().to_string();
-                let start = object.get("start").filter(|value| value.truthy());
-                let start = match start {
-                    Some(value) => pyops::py_float(value)
-                        .map_err(|_| Error::option(format!("Invalid running_balance start for {key:?}: {}", pyops::py_str(spec))))?,
-                    None => 0.0,
-                };
+                let start = object.get("start").cloned().unwrap_or(Value::Int(0));
+                if pyops::py_float(&start).is_err() {
+                    return Err(Error::option(format!(
+                        "Invalid running_balance start for {key:?}: {}",
+                        pyops::py_str(spec)
+                    )));
+                }
                 specs.insert(key.clone(), (source, start));
             }
             Value::Null => {}
@@ -651,20 +691,42 @@ fn apply_running_balance(rows: &[Value], field_defs: &IndexMap<String, Value>) -
     if specs.is_empty() || rows.is_empty() {
         return Ok(rows.to_vec());
     }
-    let mut balances: HashMap<String, f64> = HashMap::new();
+    let mut exact_balances: HashMap<String, Decimal> = HashMap::new();
+    let mut float_balances: HashMap<String, f64> = HashMap::new();
+    let mut exact_modes: HashMap<String, bool> = HashMap::new();
+    for (key, (source, start)) in &specs {
+        let exact = exact_number(start).filter(|_| {
+            rows.iter().all(|row| match row.get(source) {
+                Some(value) if value.truthy() => exact_number(value).is_some(),
+                _ => true,
+            })
+        });
+        match exact {
+            Some(start) => {
+                exact_modes.insert(key.clone(), true);
+                exact_balances.insert(key.clone(), start);
+            }
+            None => {
+                exact_modes.insert(key.clone(), false);
+                float_balances.insert(key.clone(), pyops::py_float(start).unwrap_or(0.0));
+            }
+        }
+    }
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {
         let mut row = row.clone();
         if let Some(object) = row.as_object_mut() {
-            for (key, (source, start)) in &specs {
-                let balance = balances.entry(key.clone()).or_insert(*start);
-                let delta = object
-                    .get(source)
-                    .filter(|value| value.truthy())
-                    .and_then(|value| pyops::py_float(value).ok())
-                    .unwrap_or(0.0);
-                *balance += delta;
-                object.insert(key.clone(), Value::Float(*balance));
+            for (key, (source, _)) in &specs {
+                let delta = object.get(source).filter(|value| value.truthy());
+                if exact_modes.get(key).copied().unwrap_or(false) {
+                    let balance = exact_balances.entry(key.clone()).or_default();
+                    *balance += delta.and_then(exact_number).unwrap_or_default();
+                    object.insert(key.clone(), Value::Decimal(*balance));
+                } else {
+                    let balance = float_balances.entry(key.clone()).or_default();
+                    *balance += delta.and_then(|value| pyops::py_float(value).ok()).unwrap_or(0.0);
+                    object.insert(key.clone(), Value::Float(*balance));
+                }
             }
         }
         out.push(row);
@@ -1126,6 +1188,27 @@ mod tests {
         assert!(field_scale_fill(&Value::Int(10), &field).is_some());
         assert!(field_scale_fill(&Value::Int(0), &field).is_some());
         assert!(field_scale_fill(&Value::Int(5), &Value::Null).is_none());
+    }
+
+    #[test]
+    fn aggregates_and_balances_keep_decimals_exact() {
+        use rust_decimal::Decimal;
+
+        let rows = vec![
+            Value::Object(IndexMap::from([("v".to_string(), Value::Decimal(Decimal::new(1, 1)))])),
+            Value::Object(IndexMap::from([("v".to_string(), Value::Decimal(Decimal::new(2, 1)))])),
+        ];
+        assert_eq!(aggregate_values(&rows, "v", "sum").unwrap(), Value::Decimal(Decimal::new(3, 1)));
+        assert_eq!(aggregate_values(&rows, "v", "avg").unwrap(), Value::Decimal(Decimal::new(15, 2)));
+
+        // A float input falls back to floating point.
+        let floats = vec![value(json!({"v": 0.1})), value(json!({"v": 0.2}))];
+        assert!(matches!(aggregate_values(&floats, "v", "sum").unwrap(), Value::Float(_)));
+
+        let field_defs = object(json!({"balance": {"running_balance": "v"}}));
+        let result = apply_running_balance(&rows, &field_defs).unwrap();
+        assert_eq!(result[0].get("balance"), Some(&Value::Decimal(Decimal::new(1, 1))));
+        assert_eq!(result[1].get("balance"), Some(&Value::Decimal(Decimal::new(3, 1))));
     }
 
     #[test]
