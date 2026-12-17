@@ -1,0 +1,19 @@
+PackageIdentifier: Thepaneb.IsisReport
+PackageVersion: 1.3.0
+PackageLocale: en-US
+Publisher: Thepaneb
+PublisherUrl: https://github.com/thepaneb
+PackageName: isis-report
+PackageUrl: https://github.com/thepaneb/rust-isis-report-lib
+License: MIT
+LicenseUrl: https://github.com/thepaneb/rust-isis-report-lib/blob/main/LICENSE
+ShortDescription: Tabular reports with hierarchical layouts in HTML, PDF, XLSX, CSV and plain text.
+Moniker: isis-report
+Tags:
+  - report
+  - pdf
+  - xlsx
+  - csv
+  - cli
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
