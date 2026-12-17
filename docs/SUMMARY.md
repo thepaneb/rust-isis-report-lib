@@ -72,4 +72,5 @@
 - [Galeria](pt-br/gallery.md)
 - [Entradas por feature](pt-br/feature-gated-inputs.md)
 - [Spike: PDF/UA-2](pt-br/spike-pdf-ua-2.md)
+- [Vindo do ReportLab/WeasyPrint](pt-br/coming-from-reportlab-weasyprint.md)
 - [Conformidade PDF](pt-br/pdf-conformance.md)
