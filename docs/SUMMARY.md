@@ -91,3 +91,5 @@
 - [Plano 0.2.1: cobertura de entradas no docs.rs](pt-br/roadmap-0.2.1.md)
 - [Plano 0.3.0: I/O incremental e escala](pt-br/roadmap-0.3.0.md)
 - [Plano 0.4.0: PDF corporativo](pt-br/roadmap-0.4.0.md)
+- [Plano 0.5.0: arquivamento PDF/A](pt-br/roadmap-0.5.0.md)
+- [Plano 0.6.0: anexos de PDF](pt-br/roadmap-0.6.0.md)
