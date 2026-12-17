@@ -75,4 +75,5 @@
 - [Vindo do ReportLab/WeasyPrint](pt-br/coming-from-reportlab-weasyprint.md)
 - [Modelo de segurança (ASVS)](pt-br/security-model.md)
 - [ADRs (índice)](pt-br/adr/README.md)
+- [Migrando do Python](pt-br/migration-python.md)
 - [Conformidade PDF](pt-br/pdf-conformance.md)
