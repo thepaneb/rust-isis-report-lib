@@ -171,7 +171,6 @@ lib: mod cli
 lib: mod formatting
 lib: mod inputs
 lib: mod layout
-lib: mod logging
 lib: mod pades
 lib: mod pdf_backend
 lib: mod python
@@ -189,6 +188,7 @@ lib: use inputs::from_duckdb_connection
 lib: use inputs::from_parquet
 lib: use inputs::from_sqlite_connection
 lib: use inputs::{from_excel, from_excel_reader}
+lib: use logging::{log_value, log_value_with_limit, MAX_LOG_FIELD}
 lib: use media::{normalize_image_src, normalize_watermark, Watermark}
 lib: use options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions}
 lib: use pades::sign_pdf_pades_with_timestamp

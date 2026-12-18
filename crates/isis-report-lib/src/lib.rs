@@ -60,7 +60,7 @@ pub(crate) mod export;
 pub mod formatting;
 pub mod inputs;
 pub mod layout;
-pub mod logging;
+pub(crate) mod logging;
 pub(crate) mod media;
 pub(crate) mod options;
 #[cfg(feature = "pades")]
@@ -126,6 +126,7 @@ pub use layout::{
     aggregate_values, assign_report_footnotes, build_report, collect_footnotes, color_domain, convert_data, convert_layout, infer_layout,
     is_template_format, split_layout_node, template_header_layout, AGGREGATIONS,
 };
+pub use logging::{log_value, log_value_with_limit, MAX_LOG_FIELD};
 pub use media::{normalize_image_src, normalize_watermark, Watermark};
 pub use options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions};
 #[cfg(feature = "pades-timestamp")]
