@@ -1,12 +1,12 @@
 {
-  "version": "1.3.0",
+  "version": "2.0.0",
   "description": "Tabular reports with hierarchical layouts: HTML, PDF, XLSX, CSV and plain text.",
   "homepage": "https://github.com/thepaneb/rust-isis-report-lib",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/thepaneb/rust-isis-report-lib/releases/download/v1.3.0/isis-report-1.3.0-x86_64-pc-windows-msvc.zip",
-      "hash": "REPLACE_WITH_SHA256"
+      "url": "https://github.com/thepaneb/rust-isis-report-lib/releases/download/v2.0.0/isis-report-2.0.0-x86_64-pc-windows-msvc.zip",
+      "hash": "047d71db95b58b0eea99d9816e5ac3dd955df8431ec1e7bc422e4964e4473b31"
     }
   },
   "bin": "isis-report.exe",

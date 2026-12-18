@@ -106,8 +106,6 @@ Gaps found in the December 2026 reference audit:
 
 - Publish the wasm JS package (npm): the metadata and build script are ready in
   `playground/` (`package.json`, `build.sh`, `smoke.js`).
-- Fill the packaging manifest hashes from the first release with binaries (the
-  Scoop, Homebrew and winget templates are in `packaging/`).
 
 ### Performance and determinism
 
