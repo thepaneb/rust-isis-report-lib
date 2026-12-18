@@ -54,6 +54,9 @@ All notable changes to this project are documented here. The format follows
   under a shared header (`scope="colgroup"`) in HTML.
 - QR codes: the `barcode` feature adds `qr_code` (inline SVG with scale, quiet
   zone, colors and error-correction level), matching the reference helper.
+- Interactive HTML mode: `RenderOptions::with_interactive` (and the CLI
+  `--interactive`) enables the bundled table filter/sort script, which is now
+  registered as a bundled template.
 - `$page_break: "before" | "after"` on a layout level, which starts a new page
   before (except the first) or after (except the last) each group.
 - `$title` on a detail list, rendered as the table's `<caption>`.
