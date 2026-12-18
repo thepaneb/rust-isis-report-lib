@@ -1195,16 +1195,14 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
         out.insert("data_bar".to_string(), Value::Bool(flag));
     }
     if let Some(value) = field_def.get("width") {
-        out.insert(
-            "width".to_string(),
-            Value::String(normalize_column_width(value, &format!("field {name:?} width"))?),
-        );
+        let width = normalize_column_width(value, &format!("field {name:?} width"))
+            .map_err(|error| Error::option_field(name, error.to_string()))?;
+        out.insert("width".to_string(), Value::String(width));
     }
     if let Some(value) = field_def.get("validation") {
-        out.insert(
-            "validation".to_string(),
-            normalize_validation(value, &format!("field {name:?} validation"))?,
-        );
+        let validation = normalize_validation(value, &format!("field {name:?} validation"))
+            .map_err(|error| Error::option_field(name, error.to_string()))?;
+        out.insert("validation".to_string(), validation);
     }
     if let Some(value) = field_def.get("spanner") {
         let Some(spanner) = value.as_str().map(str::trim).filter(|spanner| !spanner.is_empty()) else {

@@ -516,7 +516,7 @@ mod tests {
         assert!(html.contains("<col style=\"width: 12ch\"/>"), "{html}");
 
         let payload = value(json!({"meta": {}, "layout": {"a": {"label": "A", "width": 0}}, "data": [{"a": 1}]}));
-        let error = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap_err();
+        let error = crate::api::generate_pdf(&payload, None).unwrap_err();
         assert!(error.to_string().contains("width"), "{error}");
     }
 
@@ -604,5 +604,15 @@ mod tests {
         let report = crate::Report::from_value(payload).unwrap();
         let interactive = report.render_html(&crate::RenderOptions::default().with_interactive(true)).unwrap();
         assert!(interactive.contains("table-filter"), "expected the filter script");
+    }
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn page_option_errors_carry_the_field() {
+        let payload = value(json!({"meta": {"title": "T", "page": {"size": "huge"}}, "data": []}));
+        let error = crate::api::generate_pdf(&payload, None).unwrap_err();
+        match error {
+            crate::Error::Option(detail) => assert_eq!(detail.field.as_deref(), Some("meta.page.size")),
+            other => panic!("unexpected {other:?}"),
+        }
     }
 }

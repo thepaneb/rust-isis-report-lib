@@ -520,18 +520,25 @@ impl ReportService {
             if let Some(size) = page.get("size") {
                 let size = size
                     .as_str()
-                    .ok_or_else(|| Error::option("Invalid page size (must be a string such as A4)"))?;
-                options.format = size.parse::<PageFormat>().map_err(|error| Error::option(error.to_string()))?;
+                    .ok_or_else(|| Error::option_field("meta.page.size", "Invalid page size (must be a string such as A4)"))?;
+                options.format = size
+                    .parse::<PageFormat>()
+                    .map_err(|error| Error::option_field("meta.page.size", error.to_string()))?;
             }
             match page.get("orientation").and_then(Value::as_str) {
                 None | Some("portrait") => {}
                 Some("landscape") => options.landscape = true,
-                Some(_) => return Err(Error::option("Invalid page orientation (expected portrait|landscape)")),
+                Some(_) => {
+                    return Err(Error::option_field(
+                        "meta.page.orientation",
+                        "Invalid page orientation (expected portrait|landscape)",
+                    ))
+                }
             }
             if let Some(margins) = page.get("margins") {
                 let margins = margins
                     .as_object()
-                    .ok_or_else(|| Error::option("Invalid page margins (must be an object)"))?;
+                    .ok_or_else(|| Error::option_field("meta.page.margins", "Invalid page margins (must be an object)"))?;
                 options.margin = Margins {
                     top: margin_value(margins.get("top"), ".15in")?,
                     bottom: margin_value(margins.get("bottom"), ".4in")?,
