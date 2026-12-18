@@ -571,4 +571,21 @@ mod tests {
         std::fs::write(dir.path().join("broken.jinja"), "{% if %}").unwrap();
         assert!(lint_template("broken.jinja", Some(dir.path()), &meta).is_err());
     }
+    #[test]
+    fn spanners_render_a_header_row() {
+        let payload = value(json!({
+            "meta": {"title": "T", "locale": "en-US"},
+            "layout": {
+                "company": {"label": "Company"},
+                "orders": {
+                    "a": {"label": "A", "spanner": "Group"},
+                    "b": {"label": "B", "spanner": "Group"}
+                }
+            },
+            "data": [{"company": "ACME", "orders": [{"a": 1, "b": 2}]}]
+        }));
+        let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
+        assert!(html.contains("<tr class=\"spanners\">"), "{html}");
+        assert!(html.contains("scope=\"colgroup\""), "{html}");
+    }
 }

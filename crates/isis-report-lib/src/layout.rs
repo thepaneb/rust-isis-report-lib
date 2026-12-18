@@ -286,6 +286,30 @@ pub fn color_domain(values: &[Value]) -> Option<(f64, f64)> {
     }
 }
 
+/// Mark consecutive columns sharing a `spanner` with its span count.
+fn apply_spanner_spans(fields: &mut [Value]) {
+    let mut index = 0;
+    while index < fields.len() {
+        let Some(spanner) = fields[index].get("spanner").and_then(Value::as_str).map(str::to_string) else {
+            index += 1;
+            continue;
+        };
+        let mut end = index;
+        while end + 1 < fields.len() && fields[end + 1].get("spanner").and_then(Value::as_str) == Some(spanner.as_str()) {
+            end += 1;
+        }
+        if let Some(field) = fields[index].as_object_mut() {
+            field.insert("spanner_span".to_string(), Value::UInt((end - index + 1) as u64));
+        }
+        for position in index + 1..=end {
+            if let Some(field) = fields[position].as_object_mut() {
+                field.insert("spanner_continue".to_string(), Value::Bool(true));
+            }
+        }
+        index = end + 1;
+    }
+}
+
 fn apply_color_domains(fields: &mut [Value], rows: &[Value]) {
     for field in fields {
         let Some(object) = field.as_object() else {
@@ -742,6 +766,7 @@ fn build_layout(node: &IndexMap<String, Value>, rows: &[Value]) -> Result<Value>
         header.push(format_field(name, field_defs.get(name).and_then(Value::as_object).expect("field"))?);
     }
     apply_color_domains(&mut header, rows);
+    apply_spanner_spans(&mut header);
 
     let mut child_rows: IndexMap<String, Vec<Value>> = IndexMap::new();
     for group_key in group_nodes.keys() {
@@ -810,6 +835,7 @@ fn build_layout(node: &IndexMap<String, Value>, rows: &[Value]) -> Result<Value>
             )?);
         }
         apply_color_domains(&mut columns, &kids);
+        apply_spanner_spans(&mut columns);
         details.insert(group_key.clone(), Value::Array(columns));
     }
 
@@ -1347,5 +1373,23 @@ mod tests {
             collected,
             vec![("*".to_string(), "First".to_string()), ("†".to_string(), "Second".to_string())]
         );
+    }
+    #[test]
+    fn spanner_spans_are_marked() {
+        let layout = value(json!({
+            "a": {"label": "A", "spanner": "Group"},
+            "b": {"label": "B", "spanner": "Group"},
+            "c": {"label": "C"}
+        }));
+        let data = vec![value(json!({"a": 1, "b": 2, "c": 3}))];
+        let (_, built) = build_report(&data, layout.as_object().unwrap()).unwrap();
+        let header = built
+            .get("groups")
+            .and_then(|groups| groups.get("header"))
+            .and_then(Value::as_array)
+            .unwrap();
+        assert_eq!(header[0].get("spanner_span"), Some(&Value::UInt(2)));
+        assert_eq!(header[1].get("spanner_continue"), Some(&Value::Bool(true)));
+        assert!(header[2].get("spanner_span").is_none());
     }
 }

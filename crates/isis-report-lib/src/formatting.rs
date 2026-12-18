@@ -1198,6 +1198,15 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
             normalize_validation(value, &format!("field {name:?} validation"))?,
         );
     }
+    if let Some(value) = field_def.get("spanner") {
+        let Some(spanner) = value.as_str().map(str::trim).filter(|spanner| !spanner.is_empty()) else {
+            return Err(Error::option(format!(
+                "Invalid spanner for field {name:?} (must be a non-empty string): {}",
+                pyops::py_repr(value)
+            )));
+        };
+        out.insert("spanner".to_string(), Value::String(spanner.to_string()));
+    }
     Ok(Value::Object(out))
 }
 
@@ -2010,5 +2019,14 @@ mod extra_tests {
         assert_eq!(default_currency("pt-BR").unwrap(), "BRL");
         assert_eq!(default_currency("en-US").unwrap(), "USD");
         assert!(default_currency("xx-YY").is_err());
+    }
+    #[test]
+    fn format_field_keeps_spanners() {
+        let mut definition = IndexMap::new();
+        definition.insert("spanner".to_string(), Value::from_json(json!("  Totals  ")));
+        let field = format_field("total", &definition).unwrap();
+        assert_eq!(field.get("spanner").and_then(Value::as_str), Some("Totals"));
+        definition.insert("spanner".to_string(), Value::from_json(json!("  ")));
+        assert!(format_field("total", &definition).is_err());
     }
 }
