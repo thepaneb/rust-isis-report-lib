@@ -263,3 +263,29 @@ fn crosstab_renders_html_csv_and_xlsx() {
         assert!(sheet.contains("35"), "{sheet}");
     }
 }
+
+#[cfg(feature = "xlsx")]
+#[test]
+fn field_validation_is_written_to_the_xlsx() {
+    let payload = Value::from_json(json!({
+        "meta": {"title": "T", "locale": "en-US"},
+        "layout": {
+            "status": {"label": "Status", "format_mask": "str", "validation": {"type": "list", "values": ["open", "closed"]}},
+            "amount": {"label": "Amount", "format_mask": "float", "validation": {"type": "number", "min": 0, "max": 100}}
+        },
+        "data": [{"status": "open", "amount": 10.0}, {"status": "closed", "amount": 20.0}]
+    }));
+    let bytes = isis_report_lib::generate_xlsx(&payload, None).unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut sheet = String::new();
+    {
+        use std::io::Read;
+        archive
+            .by_name("xl/worksheets/sheet1.xml")
+            .unwrap()
+            .read_to_string(&mut sheet)
+            .unwrap();
+    }
+    assert!(sheet.contains("<dataValidation"), "{sheet}");
+    assert!(sheet.contains("open,closed"), "{sheet}");
+}

@@ -1166,6 +1166,47 @@ mod xlsx_impl {
         crate::formatting::format_value(raw, &column.mask, locale, currency, Some(&column.field))
     }
 
+    /// Apply each field's `validation` spec to its data cells.
+    fn add_validations(sheet: &mut Worksheet, header_row: u32, table: &Table) -> Result<()> {
+        if table.rows.is_empty() {
+            return Ok(());
+        }
+        for (column_index, column) in table.columns.iter().enumerate() {
+            let Some(spec) = column.field.get("validation") else {
+                continue;
+            };
+            if spec.is_null() {
+                continue;
+            }
+            let validation = if spec.get("type").and_then(Value::as_str) == Some("list") {
+                let values: Vec<&str> = spec
+                    .get("values")
+                    .and_then(Value::as_array)
+                    .map(|values| values.iter().filter_map(Value::as_str).collect())
+                    .unwrap_or_default();
+                rust_xlsxwriter::DataValidation::new().allow_list_strings(&values)?
+            } else {
+                let low = spec.get("min").and_then(|value| pyops::py_float(value).ok());
+                let high = spec.get("max").and_then(|value| pyops::py_float(value).ok());
+                let rule = match (low, high) {
+                    (Some(low), Some(high)) => rust_xlsxwriter::DataValidationRule::Between(low, high),
+                    (Some(low), None) => rust_xlsxwriter::DataValidationRule::GreaterThanOrEqualTo(low),
+                    (None, Some(high)) => rust_xlsxwriter::DataValidationRule::LessThanOrEqualTo(high),
+                    (None, None) => continue,
+                };
+                rust_xlsxwriter::DataValidation::new().allow_decimal_number(rule)
+            };
+            sheet.add_data_validation(
+                header_row + 1,
+                column_index as u16,
+                header_row + table.rows.len() as u32,
+                column_index as u16,
+                &validation,
+            )?;
+        }
+        Ok(())
+    }
+
     fn add_data_bars(sheet: &mut Worksheet, header_row: u32, table: &Table) -> Result<()> {
         if table.rows.is_empty() {
             return Ok(());
@@ -1365,6 +1406,7 @@ mod xlsx_impl {
                 sheet.set_column_width(column_index as u16, width)?;
             }
             add_data_bars(sheet, header_row, table)?;
+            add_validations(sheet, header_row, table)?;
             add_native_chart(sheet, header_row, table)?;
         }
 

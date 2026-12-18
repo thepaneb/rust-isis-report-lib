@@ -1192,6 +1192,88 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
             Value::String(normalize_column_width(value, &format!("field {name:?} width"))?),
         );
     }
+    if let Some(value) = field_def.get("validation") {
+        out.insert(
+            "validation".to_string(),
+            normalize_validation(value, &format!("field {name:?} validation"))?,
+        );
+    }
+    Ok(Value::Object(out))
+}
+
+/// Validate a field `validation` spec (list of values or numeric range).
+///
+/// Returns the normalized object used by the XLSX exporter:
+/// `{type: "list", values: [...]}` or `{type: "number", min?, max?}`.
+pub fn normalize_validation(spec: &Value, context: &str) -> Result<Value> {
+    let Some(object) = spec.as_object() else {
+        return Err(Error::option(format!("Invalid {context} (must be an object)")));
+    };
+    let allowed = ["type", "values", "min", "max"];
+    if let Some(unknown) = object.keys().find(|key| !allowed.contains(&key.as_str())) {
+        return Err(Error::option(format!(
+            "Invalid {context} key {unknown:?} (expected type|values|min|max)"
+        )));
+    }
+    let mut out = IndexMap::new();
+    match object.get("type").and_then(Value::as_str) {
+        Some("list") => {
+            let values = object.get("values").and_then(Value::as_array);
+            let Some(values) = values.filter(|values| !values.is_empty()) else {
+                return Err(Error::option(format!("Invalid {context}.values (must be a non-empty list)")));
+            };
+            let mut cleaned = Vec::with_capacity(values.len());
+            for value in values {
+                if matches!(value, Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_)) {
+                    return Err(Error::option(format!("Invalid {context}.values item: {}", pyops::py_repr(value))));
+                }
+                let text = pyops::py_str(value);
+                if text.contains(',') || text.contains('"') {
+                    return Err(Error::option(format!(
+                        "Invalid {context}.values item (no commas or quotes): {}",
+                        pyops::py_repr(value)
+                    )));
+                }
+                cleaned.push(Value::String(text));
+            }
+            out.insert("type".to_string(), Value::String("list".to_string()));
+            out.insert("values".to_string(), Value::Array(cleaned));
+        }
+        Some("number") => {
+            let low = object.get("min");
+            let high = object.get("max");
+            let mut bound = |label: &str, value: Option<&Value>| -> Result<()> {
+                let Some(value) = value else {
+                    return Ok(());
+                };
+                if matches!(value, Value::Bool(_)) || pyops::py_float(value).is_err() {
+                    return Err(Error::option(format!(
+                        "Invalid {context}.{label} (must be a number): {}",
+                        pyops::py_repr(value)
+                    )));
+                }
+                out.insert(label.to_string(), value.clone());
+                Ok(())
+            };
+            bound("min", low)?;
+            bound("max", high)?;
+            if let (Some(low), Some(high)) = (low, high) {
+                if pyops::py_float(low).unwrap_or_default() > pyops::py_float(high).unwrap_or_default() {
+                    return Err(Error::option(format!("Invalid {context} (min must not exceed max)")));
+                }
+            }
+            let mut with_type = IndexMap::new();
+            with_type.insert("type".to_string(), Value::String("number".to_string()));
+            with_type.extend(out);
+            out = with_type;
+        }
+        other => {
+            return Err(Error::option(format!(
+                "Invalid {context}.type {} (expected list|number)",
+                other.map(|kind| format!("{kind:?}")).unwrap_or_else(|| "null".to_string())
+            )))
+        }
+    }
     Ok(Value::Object(out))
 }
 
@@ -1337,6 +1419,27 @@ mod tests {
         assert_eq!(field.get("width").and_then(Value::as_str), Some("30%"));
         definition.insert("width".to_string(), Value::from_json(json!("bad")));
         assert!(format_field("total", &definition).is_err());
+    }
+
+    #[test]
+    fn validation_specs_are_normalized() {
+        let spec = value(json!({"type": "list", "values": ["a", 1]}));
+        assert_eq!(
+            normalize_validation(&spec, "v").unwrap().to_json(),
+            json!({"type": "list", "values": ["a", "1"]})
+        );
+        let spec = value(json!({"type": "number", "min": 1, "max": 10}));
+        assert_eq!(
+            normalize_validation(&spec, "v").unwrap().to_json(),
+            json!({"type": "number", "min": 1, "max": 10})
+        );
+        assert!(normalize_validation(&value(json!({"type": "list", "values": []})), "v").is_err());
+        assert!(normalize_validation(&value(json!({"type": "list", "values": ["a,b"]})), "v").is_err());
+        assert!(normalize_validation(&value(json!({"type": "list", "values": [null]})), "v").is_err());
+        assert!(normalize_validation(&value(json!({"type": "number", "min": 5, "max": 1})), "v").is_err());
+        assert!(normalize_validation(&value(json!({"type": "number", "min": true})), "v").is_err());
+        assert!(normalize_validation(&value(json!({"type": "other"})), "v").is_err());
+        assert!(normalize_validation(&value(json!({"type": "list", "values": ["a"], "extra": 1})), "v").is_err());
     }
 
     #[test]

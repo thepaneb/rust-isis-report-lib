@@ -100,7 +100,7 @@ pub use error::{Error, Result};
 pub use export::{build_workbook, collect_tables, render_csv, write_csv, write_workbook, Column, SummaryRow, Table};
 pub use formatting::{
     cell_style, cell_style_dict, field_text, format_value, normalize_color_scale, normalize_column_width, normalize_footnote,
-    normalize_locale, part_style, CellStyle, ColorScale, Footnote,
+    normalize_locale, normalize_validation, part_style, CellStyle, ColorScale, Footnote,
 };
 #[cfg(feature = "arrow")]
 pub use inputs::from_arrow_batch;
