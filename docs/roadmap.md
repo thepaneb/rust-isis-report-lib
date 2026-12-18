@@ -19,7 +19,7 @@ Updated after the `1.3.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **470 Rust test entries**, including **11 doctests**; the Python suite has
+- **472 Rust test entries**, including **11 doctests**; the Python suite has
   **31 files / 549 tests** mapped in the [parity audit](parity.md).
 - Line coverage: **96.20%** with `--include-ignored` and the optional veraPDF
   tests (`pdf_backend` 95.11%); the CI gate is 90%.
@@ -97,11 +97,9 @@ Updated after the `1.3.0` release.
 
 Open issues in the Python reference, ported when they apply:
 
-- #301 barcode/QR image helpers (a scope question, not a commitment).
 
 Gaps found in the December 2026 reference audit:
 
-- Barcode/QR helpers (`codes.py`, the `[barcode]` extra) - see #301.
 - A public option for the interactive HTML mode (`interactive.jinja` is bundled
   but never enabled).
 - Localized XLSX sheet headers and bool mask.

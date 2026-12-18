@@ -52,6 +52,8 @@ All notable changes to this project are documented here. The format follows
   data validation.
 - Spanner column grouping: a field `spanner` label groups consecutive columns
   under a shared header (`scope="colgroup"`) in HTML.
+- QR codes: the `barcode` feature adds `qr_code` (inline SVG with scale, quiet
+  zone, colors and error-correction level), matching the reference helper.
 - `$page_break: "before" | "after"` on a layout level, which starts a new page
   before (except the first) or after (except the last) each group.
 - `$title` on a detail list, rendered as the table's `<caption>`.
