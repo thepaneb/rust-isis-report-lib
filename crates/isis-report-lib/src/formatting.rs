@@ -24,8 +24,6 @@ use crate::error::{Error, Result};
 use crate::pyops;
 use crate::value::Value;
 
-/// Locale used when the payload omits one.
-pub const DEFAULT_LOCALE: &str = "pt-BR";
 /// Conditional formatting operators accepted in `cell_rules`.
 pub const CONDITION_OPS: [&str; 12] = [
     "equals",

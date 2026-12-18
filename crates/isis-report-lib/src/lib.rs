@@ -57,9 +57,9 @@ pub(crate) mod codes;
 pub(crate) mod crosstab;
 pub(crate) mod error;
 pub(crate) mod export;
-pub mod formatting;
+pub(crate) mod formatting;
 pub mod inputs;
-pub mod layout;
+pub(crate) mod layout;
 pub(crate) mod logging;
 pub(crate) mod media;
 pub(crate) mod options;
@@ -75,11 +75,11 @@ pub mod pdf_backend;
 pub(crate) mod pyops;
 #[cfg(feature = "python")]
 pub mod python;
-pub mod rendering;
+pub(crate) mod rendering;
 pub(crate) mod report;
 pub(crate) mod service;
 pub mod signing;
-pub mod text;
+pub(crate) mod text;
 pub(crate) mod toon;
 pub(crate) mod value;
 #[cfg(all(feature = "wasm", target_arch = "wasm32"))]

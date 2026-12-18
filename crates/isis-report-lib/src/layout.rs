@@ -13,10 +13,9 @@ use indexmap::IndexMap;
 use rust_decimal::Decimal;
 
 use crate::error::{Error, Result};
-use crate::formatting::{
-    assign_footnote_mark, assign_footnote_marks, field_visible, format_field, match_rule, normalize_color_scale, normalize_footnote,
-    scale_fill, CellStyle, FootnoteState,
-};
+use crate::formatting::{assign_footnote_mark, assign_footnote_marks, field_visible, format_field, match_rule, FootnoteState};
+#[cfg(test)]
+use crate::formatting::{normalize_color_scale, normalize_footnote, scale_fill};
 use crate::payload::type_name;
 use crate::pyops;
 use crate::value::Value;
@@ -1006,23 +1005,21 @@ pub fn assign_report_footnotes(layout: &mut Value, sections: Option<&mut Vec<Val
 }
 
 /// Convenience exposed for export/diagnostics: normalize a color scale spec.
+#[cfg(test)]
 pub fn color_scale(spec: &Value, where_: &str) -> Result<Value> {
     Ok(normalize_color_scale(spec, where_)?.to_value())
 }
 
 /// Convenience exposed for diagnostics: normalize a footnote spec.
+#[cfg(test)]
 pub fn footnote(spec: &Value, where_: &str) -> Result<Value> {
     Ok(normalize_footnote(spec, where_)?.to_value())
 }
 
 /// Convenience: `scale_fill` re-export used by XLSX/HTML.
+#[cfg(test)]
 pub fn field_scale_fill(value: &Value, field: &Value) -> Option<String> {
     scale_fill(value, field)
-}
-
-/// Convenience: `cell_style_dict` re-export used by XLSX.
-pub fn field_cell_style(value: &Value, field: &Value) -> Result<CellStyle> {
-    crate::formatting::cell_style_dict(value, field)
 }
 
 #[cfg(test)]
