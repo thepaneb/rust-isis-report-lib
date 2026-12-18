@@ -964,8 +964,8 @@ mod xlsx {
                 sheet.write_string_with_format(row_index, 0, title, &title_format)?;
                 row_index += 1;
             }
-            sheet.write_string_with_format(row_index, 0, "Item", &header_format)?;
-            sheet.write_string_with_format(row_index, 1, "Value", &header_format)?;
+            sheet.write_string_with_format(row_index, 0, localized_label(locale, "item"), &header_format)?;
+            sheet.write_string_with_format(row_index, 1, localized_label(locale, "value"), &header_format)?;
             let mut widths = [4usize, 5usize];
             for row in summaries {
                 row_index += 1;
@@ -991,9 +991,9 @@ mod xlsx {
         if !note_rows.is_empty() {
             let sheet = workbook.add_worksheet();
             sheet.set_name(sheet_name("Notes", &mut used))?;
-            sheet.write_string_with_format(0, 0, "Table", &header_format)?;
-            sheet.write_string_with_format(0, 1, "Ref", &header_format)?;
-            sheet.write_string_with_format(0, 2, "Note", &header_format)?;
+            sheet.write_string_with_format(0, 0, localized_label(locale, "table"), &header_format)?;
+            sheet.write_string_with_format(0, 1, localized_label(locale, "ref"), &header_format)?;
+            sheet.write_string_with_format(0, 2, localized_label(locale, "note"), &header_format)?;
             let mut widths = [5usize, 3usize, 4usize];
             for (index, (table, ref_, text)) in note_rows.iter().enumerate() {
                 let row = index as u32 + 1;
@@ -1029,6 +1029,8 @@ mod xlsx_impl {
         FormatBorder, Workbook, Worksheet,
     };
     use std::io::Write;
+
+    use crate::formatting::localized_label;
 
     fn rgb(spec: &str) -> Color {
         let hex = spec.trim_start_matches('#');
@@ -1311,6 +1313,7 @@ mod xlsx_impl {
         let title = meta.and_then(|meta| meta.get("title")).and_then(Value::as_str);
         let sub_title = meta.and_then(|meta| meta.get("sub_title")).and_then(Value::as_str);
         let symbol = currency_symbol(meta);
+        let locale = meta.and_then(|meta| meta.get("locale")).and_then(Value::as_str).unwrap_or("pt-BR");
 
         let header_format = Format::new()
             .set_bold()
@@ -1418,8 +1421,8 @@ mod xlsx_impl {
                 sheet.write_string_with_format(row_index, 0, title, &title_format)?;
                 row_index += 1;
             }
-            sheet.write_string_with_format(row_index, 0, "Item", &header_format)?;
-            sheet.write_string_with_format(row_index, 1, "Value", &header_format)?;
+            sheet.write_string_with_format(row_index, 0, localized_label(locale, "item"), &header_format)?;
+            sheet.write_string_with_format(row_index, 1, localized_label(locale, "value"), &header_format)?;
             let mut widths = [4usize, 5usize];
             for row in summaries {
                 row_index += 1;
@@ -1462,9 +1465,9 @@ mod xlsx_impl {
         if !note_rows.is_empty() {
             let sheet = workbook.add_worksheet();
             sheet.set_name(sheet_name("Notes", &mut used))?;
-            sheet.write_string_with_format(0, 0, "Table", &header_format)?;
-            sheet.write_string_with_format(0, 1, "Ref", &header_format)?;
-            sheet.write_string_with_format(0, 2, "Note", &header_format)?;
+            sheet.write_string_with_format(0, 0, localized_label(locale, "table"), &header_format)?;
+            sheet.write_string_with_format(0, 1, localized_label(locale, "ref"), &header_format)?;
+            sheet.write_string_with_format(0, 2, localized_label(locale, "note"), &header_format)?;
             let mut widths = [5usize, 3usize, 4usize];
             for (index, (table, ref_, text)) in note_rows.iter().enumerate() {
                 let row = index as u32 + 1;

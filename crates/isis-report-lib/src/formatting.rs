@@ -1121,11 +1121,19 @@ pub fn format_value(value: &Value, format_mask: &str, locale: &str, currency: Op
             Err(_) => Ok(pyops::py_str(value)),
         },
         "bool" => {
-            let yes = match value {
-                Value::String(text) => matches!(text.trim().to_ascii_lowercase().as_str(), "true" | "yes" | "y" | "1" | "sim"),
+            let truthy = match value {
+                Value::String(text) => matches!(
+                    text.trim().to_lowercase().as_str(),
+                    "true" | "yes" | "y" | "1" | "sim" | "ja" | "oui" | "sí" | "si"
+                ),
                 other => other.truthy(),
             };
-            Ok(if yes { "Yes" } else { "No" }.to_string())
+            Ok(if truthy {
+                localized_label(locale, "yes")
+            } else {
+                localized_label(locale, "no")
+            }
+            .to_string())
         }
         "date" => match value {
             Value::Date(date) => format_date(*date, &normalized),
@@ -1284,6 +1292,98 @@ pub fn normalize_validation(spec: &Value, context: &str) -> Result<Value> {
         }
     }
     Ok(Value::Object(out))
+}
+
+const LABELS_EN: [(&str, &str); 7] = [
+    ("yes", "Yes"),
+    ("no", "No"),
+    ("item", "Item"),
+    ("value", "Value"),
+    ("table", "Table"),
+    ("ref", "Ref"),
+    ("note", "Note"),
+];
+const LABELS_PT: [(&str, &str); 7] = [
+    ("yes", "Sim"),
+    ("no", "Não"),
+    ("item", "Item"),
+    ("value", "Valor"),
+    ("table", "Tabela"),
+    ("ref", "Ref."),
+    ("note", "Nota"),
+];
+const LABELS_ES: [(&str, &str); 7] = [
+    ("yes", "Sí"),
+    ("no", "No"),
+    ("item", "Elemento"),
+    ("value", "Valor"),
+    ("table", "Tabla"),
+    ("ref", "Ref."),
+    ("note", "Nota"),
+];
+const LABELS_FR: [(&str, &str); 7] = [
+    ("yes", "Oui"),
+    ("no", "Non"),
+    ("item", "Élément"),
+    ("value", "Valeur"),
+    ("table", "Tableau"),
+    ("ref", "Réf."),
+    ("note", "Note"),
+];
+const LABELS_DE: [(&str, &str); 7] = [
+    ("yes", "Ja"),
+    ("no", "Nein"),
+    ("item", "Eintrag"),
+    ("value", "Wert"),
+    ("table", "Tabelle"),
+    ("ref", "Ref."),
+    ("note", "Hinweis"),
+];
+const LABELS_IT: [(&str, &str); 7] = [
+    ("yes", "Sì"),
+    ("no", "No"),
+    ("item", "Voce"),
+    ("value", "Valore"),
+    ("table", "Tabella"),
+    ("ref", "Rif."),
+    ("note", "Nota"),
+];
+const LABELS_NL: [(&str, &str); 7] = [
+    ("yes", "Ja"),
+    ("no", "Nee"),
+    ("item", "Item"),
+    ("value", "Waarde"),
+    ("table", "Tabel"),
+    ("ref", "Ref."),
+    ("note", "Opmerking"),
+];
+
+/// Human-facing built-in label for the locale (English fallback).
+///
+/// Used for display values (the `bool` mask, summary/notes headers). Sheet
+/// names, CSV markers and CLI messages stay in English as stable identifiers.
+pub fn localized_label(locale: &str, key: &str) -> &'static str {
+    let language = locale.replace('_', "-").split('-').next().unwrap_or_default().to_lowercase();
+    let labels = match language.as_str() {
+        "pt" => &LABELS_PT,
+        "es" => &LABELS_ES,
+        "fr" => &LABELS_FR,
+        "de" => &LABELS_DE,
+        "it" => &LABELS_IT,
+        "nl" => &LABELS_NL,
+        _ => &LABELS_EN,
+    };
+    labels
+        .iter()
+        .find(|(name, _)| *name == key)
+        .map(|(_, label)| *label)
+        .unwrap_or_else(|| {
+            LABELS_EN
+                .iter()
+                .find(|(name, _)| *name == key)
+                .map(|(_, label)| *label)
+                .unwrap_or("")
+        })
 }
 
 /// Validate a column width: a positive number (percentage) or a CSS length.
@@ -1712,10 +1812,10 @@ mod tests {
 
     #[test]
     fn bool_and_date_and_invalid() {
-        assert_eq!(format_value(&Value::Bool(true), "bool", "pt-BR", None, None).unwrap(), "Yes");
+        assert_eq!(format_value(&Value::Bool(true), "bool", "pt-BR", None, None).unwrap(), "Sim");
         assert_eq!(
             format_value(&Value::String("false".into()), "bool", "pt-BR", None, None).unwrap(),
-            "No"
+            "Não"
         );
         assert_eq!(
             format_value(&Value::String("abc".into()), "int", "pt-BR", None, None).unwrap(),
@@ -1992,11 +2092,11 @@ mod extra_tests {
         );
         assert_eq!(
             format_value(&Value::String("no".into()), "bool", "pt-BR", None, None).unwrap(),
-            "No"
+            "Não"
         );
         assert_eq!(
             format_value(&Value::String("yes".into()), "bool", "pt-BR", None, None).unwrap(),
-            "Yes"
+            "Sim"
         );
         assert_eq!(
             format_value(&Value::String("01/12/2024".into()), "date", "en-US", None, None).unwrap(),
@@ -2028,5 +2128,20 @@ mod extra_tests {
         assert_eq!(field.get("spanner").and_then(Value::as_str), Some("Totals"));
         definition.insert("spanner".to_string(), Value::from_json(json!("  ")));
         assert!(format_field("total", &definition).is_err());
+    }
+    #[test]
+    fn localized_labels_follow_the_language() {
+        assert_eq!(localized_label("en-US", "yes"), "Yes");
+        assert_eq!(localized_label("pt-BR", "yes"), "Sim");
+        assert_eq!(localized_label("pt-BR", "value"), "Valor");
+        assert_eq!(localized_label("es-ES", "no"), "No");
+        assert_eq!(localized_label("de-DE", "table"), "Tabelle");
+        assert_eq!(localized_label("xx-YY", "note"), "Note");
+        assert_eq!(localized_label("pt_BR", "item"), "Item");
+
+        let render = |v: Value, mask: &str, locale: &str| format_value(&v, mask, locale, None, None).unwrap();
+        assert_eq!(render(value(json!(true)), "bool", "pt-BR"), "Sim");
+        assert_eq!(render(value(json!(false)), "bool", "en-US"), "No");
+        assert_eq!(render(value(json!("oui")), "bool", "fr-FR"), "Oui");
     }
 }

@@ -289,3 +289,22 @@ fn field_validation_is_written_to_the_xlsx() {
     assert!(sheet.contains("<dataValidation"), "{sheet}");
     assert!(sheet.contains("open,closed"), "{sheet}");
 }
+
+#[cfg(feature = "xlsx")]
+#[test]
+fn summary_headers_are_localized() {
+    use std::io::{Cursor, Read};
+
+    let meta = Value::from_json(json!({"title": "T", "locale": "pt-BR"}));
+    let summary = isis_report_lib::SummaryRow::new("Total", Value::Int(10), "int");
+    let bytes = isis_report_lib::build_workbook(&[], &[summary], Some(&meta)).unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut shared = String::new();
+    archive
+        .by_name("xl/sharedStrings.xml")
+        .unwrap()
+        .read_to_string(&mut shared)
+        .unwrap();
+    assert!(shared.contains("<t>Item</t>"), "{shared}");
+    assert!(shared.contains("<t>Valor</t>"), "{shared}");
+}

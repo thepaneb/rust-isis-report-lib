@@ -101,6 +101,7 @@ formatting: fn format_field
 formatting: fn format_number
 formatting: fn format_percent
 formatting: fn format_value
+formatting: fn localized_label
 formatting: fn match_rule
 formatting: fn new
 formatting: fn normalize_color_scale
