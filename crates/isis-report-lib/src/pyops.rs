@@ -343,6 +343,7 @@ fn numeric_cmp(left: &Value, right: &Value) -> Option<Ordering> {
 }
 
 /// Python `value in container` for the containers report rules use.
+#[cfg(test)]
 pub fn py_contains(container: &Value, needle: &Value) -> PyOpResult<bool> {
     match container {
         Value::String(text) => match needle {

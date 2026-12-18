@@ -72,7 +72,7 @@ pub mod pdf;
 mod pdf_attachments;
 #[cfg(feature = "pdf")]
 pub mod pdf_backend;
-pub mod pyops;
+pub(crate) mod pyops;
 #[cfg(feature = "python")]
 pub mod python;
 pub mod rendering;
