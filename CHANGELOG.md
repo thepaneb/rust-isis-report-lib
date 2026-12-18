@@ -4,7 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.0.0] - Unreleased
+
+### Breaking changes
+- Module paths are no longer public API: `api`, `charts`, `codes`, `crosstab`, `error`, `export`, `formatting`, `layout`, `logging`, `media`, `options`, `payload`, `pdf`, `pyops`, `rendering`, `report`, `service`, `text`, `toon` and `value` are `pub(crate)`; use the crate root re-exports. The public modules are `cli`, `inputs`, `pades`, `pdf_backend`, `signing`, `wasm` and `python`. See the [2.0 upgrade guide](https://thepaneb.github.io/rust-isis-report-lib/book/upgrade-2.0.html).
+- `Error::{Payload, Layout, Option, Template, Pdf, Signature}` hold a `Detail { message, field }` instead of a `String`; `Display` output and the constructors are unchanged.
+- Items only reachable through the hidden modules and unused were removed (`DEFAULT_LOCALE`, `field_cell_style`, ...).
+
+### Added
+- `Detail` and the `*_field` error constructors (`payload_field`, `layout_field`, `option_field`, `template_field`, `pdf_field`, `signature_field`), used by the validation paths.
+- Root re-exports for the helpers formerly reached through hidden modules (`inline_css_document`, `color_scale_fill`, `scale_fill`, `color_domain`, `sanitize_html`, `sanitize_text`, `wrap_report_text`, `PREAMBLE`, `FOOTER`, `log_value`, `log_value_with_limit`, `MAX_LOG_FIELD`).
 
 ### Added
 - A [cookbook](https://thepaneb.github.io/rust-isis-report-lib/book/cookbook.html)
