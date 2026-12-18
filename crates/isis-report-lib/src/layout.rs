@@ -52,10 +52,10 @@ pub fn split_layout_node(node: &IndexMap<String, Value>) -> (IndexMap<String, Va
 /// Evaluate a `$print_when`/`visible_when` condition against a row.
 pub fn evaluate_condition(row: &Value, condition: &IndexMap<String, Value>) -> Result<bool> {
     let Some(field) = condition.get("field").and_then(Value::as_str) else {
-        return Err(Error::option(format!(
-            "Condition needs a field name: {}",
-            pyops::py_str(&Value::Object(condition.clone()))
-        )));
+        return Err(Error::option_field(
+            "$print_when",
+            format!("Condition needs a field name: {}", pyops::py_str(&Value::Object(condition.clone()))),
+        ));
     };
     let value = row.get(field).unwrap_or(&Value::Null);
     match_rule(value, condition)
@@ -67,16 +67,16 @@ pub fn filter_rows(rows: &[Value], print_when: Option<&Value>) -> Result<Vec<Val
         return Ok(rows.to_vec());
     };
     let Some(condition) = print_when.as_object() else {
-        return Err(Error::option(format!(
-            "Invalid $print_when condition: {}",
-            pyops::py_str(print_when)
-        )));
+        return Err(Error::option_field(
+            "$print_when",
+            format!("Invalid $print_when condition: {}", pyops::py_str(print_when)),
+        ));
     };
     if !condition.contains_key("field") {
-        return Err(Error::option(format!(
-            "Invalid $print_when condition: {}",
-            pyops::py_str(print_when)
-        )));
+        return Err(Error::option_field(
+            "$print_when",
+            format!("Invalid $print_when condition: {}", pyops::py_str(print_when)),
+        ));
     }
     let mut out = Vec::new();
     for row in rows {
@@ -111,16 +111,21 @@ pub fn sort_rows(rows: &[Value], order_by: Option<&Value>) -> Result<Vec<Value>>
                     (Some(text.as_str()), "asc")
                 }
             }
-            _ => return Err(Error::option(format!("Invalid $order_by spec: {}", pyops::py_str(spec)))),
+            _ => {
+                return Err(Error::option_field(
+                    "$order_by",
+                    format!("Invalid $order_by spec: {}", pyops::py_str(spec)),
+                ))
+            }
         };
         let Some(field) = field else {
-            return Err(Error::option(format!(
-                "Invalid $order_by spec (needs a field name): {}",
-                pyops::py_str(spec)
-            )));
+            return Err(Error::option_field(
+                "$order_by",
+                format!("Invalid $order_by spec (needs a field name): {}", pyops::py_str(spec)),
+            ));
         };
         if !matches!(direction, "asc" | "desc") {
-            return Err(Error::option(format!("Invalid sort direction: {direction:?}")));
+            return Err(Error::option_field("$order_by", format!("Invalid sort direction: {direction:?}")));
         }
         result.sort_by(|left, right| {
             let left = left.get(field).unwrap_or(&Value::Null);
@@ -177,9 +182,10 @@ fn exact_number(value: &Value) -> Option<Decimal> {
 /// Aggregate a field over sibling rows. Returns `""` when there is nothing to show.
 pub fn aggregate_values(rows: &[Value], field: &str, func: &str) -> Result<Value> {
     if !AGGREGATIONS.contains(&func) {
-        return Err(Error::option(format!(
-            "Unknown aggregate: {func:?} (expected one of {AGGREGATIONS:?})"
-        )));
+        return Err(Error::option_field(
+            "aggregate",
+            format!("Unknown aggregate: {func:?} (expected one of {AGGREGATIONS:?})"),
+        ));
     }
     if func == "count" {
         return Ok(Value::UInt(rows.iter().filter(|row| row.is_object()).count() as u64));
@@ -424,7 +430,7 @@ pub fn convert_data(data_raw: &[Value], layout_raw: &IndexMap<String, Value>) ->
                     .find(|(_, value)| is_group_node(value))
                     .map(|(key, _)| key.clone());
                 let Some(sub_items) = value.as_array() else {
-                    return Err(Error::option(format!("Group field {key:?} must be a list of records")));
+                    return Err(Error::option_field(key, format!("Group field {key:?} must be a list of records")));
                 };
                 for sub_item in sub_items {
                     let Some(sub_item) = sub_item.as_object() else {
@@ -519,7 +525,10 @@ pub fn template_header_layout(data: &[Value]) -> Result<Value> {
 pub fn build_report(data_raw: &[Value], layout_raw: &IndexMap<String, Value>) -> Result<(Value, Value)> {
     for (index, record) in data_raw.iter().enumerate() {
         if !record.is_object() {
-            return Err(Error::option(format!("Invalid data record at index {index} (must be an object)")));
+            return Err(Error::option_field(
+                format!("data.{index}"),
+                format!("Invalid data record at index {index} (must be an object)"),
+            ));
         }
     }
     let filtered = filter_rows(data_raw, layout_raw.get("$print_when"))?;
@@ -696,19 +705,19 @@ fn apply_running_balance(rows: &[Value], field_defs: &IndexMap<String, Value>) -
                 let source = object.get("of").and_then(Value::as_str).unwrap_or_default().to_string();
                 let start = object.get("start").cloned().unwrap_or(Value::Int(0));
                 if pyops::py_float(&start).is_err() {
-                    return Err(Error::option(format!(
-                        "Invalid running_balance start for {key:?}: {}",
-                        pyops::py_str(spec)
-                    )));
+                    return Err(Error::option_field(
+                        "$page_break",
+                        format!("Invalid running_balance start for {key:?}: {}", pyops::py_str(spec)),
+                    ));
                 }
                 specs.insert(key.clone(), (source, start));
             }
             Value::Null => {}
             _ => {
-                return Err(Error::option(format!(
-                    "Invalid running_balance spec for {key:?}: {}",
-                    pyops::py_str(spec)
-                )))
+                return Err(Error::option_field(
+                    "$title",
+                    format!("Invalid running_balance spec for {key:?}: {}", pyops::py_str(spec)),
+                ))
             }
         }
     }
