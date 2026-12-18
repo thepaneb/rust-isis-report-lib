@@ -2,7 +2,7 @@
 //!
 //! The library never logs report data, payload bodies or secrets. Caller
 //! values that do reach a log line (host names, labels) must go through
-//! `log_value`, which makes them single-line and escapes control characters.
+//! [`log_value`], which makes them single-line and escapes control characters.
 
 use unicode_general_category::{get_general_category, GeneralCategory};
 
@@ -55,7 +55,7 @@ pub fn log_value(value: &str) -> String {
     log_value_with_limit(value, MAX_LOG_FIELD)
 }
 
-/// Like `log_value`, with an explicit maximum length.
+/// Like [`log_value`], with an explicit maximum length.
 pub fn log_value_with_limit(value: &str, max_length: usize) -> String {
     let encoded = escape(value);
     if encoded.chars().count() <= max_length {
