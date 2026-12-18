@@ -511,14 +511,22 @@ pub fn with_meta_defaults(meta: Option<&Value>) -> Result<Meta> {
         if !source_note.is_null() {
             match source_note.as_str() {
                 Some(text) if !text.is_empty() => {}
-                _ => return Err(Error::option("Invalid meta.source_note (must be a non-empty string)")),
+                _ => {
+                    return Err(Error::option_field(
+                        "meta.source_note",
+                        "Invalid meta.source_note (must be a non-empty string)",
+                    ))
+                }
             }
         }
     }
 
     if let Some(summary_side) = object.get("summary_side") {
         if !summary_side.is_null() && !matches!(summary_side.as_str(), Some("top" | "bottom")) {
-            return Err(Error::option("Invalid meta.summary_side (expected top|bottom)"));
+            return Err(Error::option_field(
+                "meta.summary_side",
+                "Invalid meta.summary_side (expected top|bottom)",
+            ));
         }
     }
 
@@ -551,11 +559,14 @@ pub fn with_meta_defaults(meta: Option<&Value>) -> Result<Meta> {
 /// Validate and normalize a limits object.
 pub fn normalize_limits(value: &Value) -> Result<Limits> {
     let Some(object) = value.as_object() else {
-        return Err(Error::option("Invalid meta.limits (must be an object)"));
+        return Err(Error::option_field("meta.limits", "Invalid meta.limits (must be an object)"));
     };
     for key in object.keys() {
         if !LIMIT_KEYS.contains(&key.as_str()) {
-            return Err(Error::option("Unknown meta.limits key (expected max_rows|max_bytes)"));
+            return Err(Error::option_field(
+                "meta.limits",
+                "Unknown meta.limits key (expected max_rows|max_bytes)",
+            ));
         }
     }
     let mut limits = Limits::none();
@@ -568,10 +579,18 @@ pub fn normalize_limits(value: &Value) -> Result<Limits> {
         }
         let number = match value {
             Value::Int(value) if *value >= 1 => *value as usize,
-            Value::UInt(value) if *value >= 1 => {
-                usize::try_from(*value).map_err(|_| Error::option(format!("Invalid meta.limits.{key} (must be a positive integer)")))?
+            Value::UInt(value) if *value >= 1 => usize::try_from(*value).map_err(|_| {
+                Error::option_field(
+                    format!("meta.limits.{key}"),
+                    format!("Invalid meta.limits.{key} (must be a positive integer)"),
+                )
+            })?,
+            _ => {
+                return Err(Error::option_field(
+                    format!("meta.limits.{key}"),
+                    format!("Invalid meta.limits.{key} (must be a positive integer)"),
+                ))
             }
-            _ => return Err(Error::option(format!("Invalid meta.limits.{key} (must be a positive integer)"))),
         };
         match key {
             "max_rows" => limits.max_rows = Some(number),

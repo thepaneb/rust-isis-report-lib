@@ -34,6 +34,10 @@ fn logo_and_watermark_render() {
 fn bad_logo_and_watermark_fail_closed() {
     let logo = render(json!({"meta": {"title": "T", "logo": "https://example.com/logo.png"}, "data": []})).unwrap_err();
     assert!(logo.to_string().contains("meta.logo"), "{logo}");
+    match &logo {
+        isis_report_lib::Error::Option(detail) => assert_eq!(detail.field.as_deref(), Some("meta.logo")),
+        other => panic!("unexpected {other:?}"),
+    }
     let watermark = render(json!({
         "meta": {"title": "T", "watermark": {"text": "X", "color": "red"}},
         "data": []
