@@ -269,6 +269,16 @@ impl Error {
     pub fn template_field(field: impl Into<String>, message: impl Into<String>) -> Self {
         Self::Template(Detail::field(field, message))
     }
+
+    /// Create a signature error for a specific input.
+    pub fn signature_field(field: impl Into<String>, message: impl Into<String>) -> Self {
+        Self::Signature(Detail::field(field, message))
+    }
+
+    /// Create a PDF error for a specific input.
+    pub fn pdf_field(field: impl Into<String>, message: impl Into<String>) -> Self {
+        Self::Pdf(Detail::field(field, message))
+    }
 }
 
 #[cfg(test)]

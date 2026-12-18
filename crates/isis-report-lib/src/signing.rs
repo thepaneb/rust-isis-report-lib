@@ -105,9 +105,10 @@ impl SignatureInfo {
 /// Generate a random shared secret (at least 32 bytes).
 pub fn generate_hmac_key(nbytes: usize) -> Result<Vec<u8>> {
     if nbytes < HMAC_MIN_KEY_BYTES {
-        return Err(Error::option(format!(
-            "HMAC keys must be at least {HMAC_MIN_KEY_BYTES} bytes, got {nbytes}"
-        )));
+        return Err(Error::option_field(
+            "key",
+            format!("HMAC keys must be at least {HMAC_MIN_KEY_BYTES} bytes, got {nbytes}"),
+        ));
     }
     let mut key = vec![0u8; nbytes];
     getrandom::fill(&mut key).map_err(|error| Error::message(format!("Cannot generate a random key: {error}")))?;
@@ -216,7 +217,10 @@ type SignatureEnvelopes = Vec<IndexMap<String, Value>>;
 
 fn split_blocks(signed: &[u8]) -> Result<(Vec<u8>, SignatureEnvelopes)> {
     let Some(start) = signed.windows(5).position(|window| window == b"%%EOF") else {
-        return Err(Error::signature("Not a PDF (missing %%EOF marker): cannot sign or verify."));
+        return Err(Error::signature_field(
+            "pdf",
+            "Not a PDF (missing %%EOF marker): cannot sign or verify.",
+        ));
     };
     let mut end = start + 5;
     while end < signed.len() && signed[end] != b'\n' {
@@ -233,8 +237,8 @@ fn split_blocks(signed: &[u8]) -> Result<(Vec<u8>, SignatureEnvelopes)> {
             continue;
         }
         let payload = &line[MARKER.len()..];
-        let parsed: serde_json::Value =
-            serde_json::from_slice(payload).map_err(|error| Error::signature(format!("Corrupt signature block: {error}")))?;
+        let parsed: serde_json::Value = serde_json::from_slice(payload)
+            .map_err(|error| Error::signature_field("signature", format!("Corrupt signature block: {error}")))?;
         let value = Value::from_json(parsed);
         if let Value::Object(object) = value {
             envelopes.push(object);
@@ -246,7 +250,7 @@ fn split_blocks(signed: &[u8]) -> Result<(Vec<u8>, SignatureEnvelopes)> {
 fn sign_bytes(message: &[u8], key: &[u8], alg: SignatureAlg) -> Result<String> {
     match alg {
         SignatureAlg::HmacSha256 => {
-            let mut mac = Hmac::<Sha256>::new_from_slice(key).map_err(|_| Error::signature("Invalid HMAC key"))?;
+            let mut mac = Hmac::<Sha256>::new_from_slice(key).map_err(|_| Error::signature_field("key", "Invalid HMAC key"))?;
             mac.update(message);
             Ok(hex::encode(mac.finalize().into_bytes()))
         }
@@ -255,9 +259,9 @@ fn sign_bytes(message: &[u8], key: &[u8], alg: SignatureAlg) -> Result<String> {
             {
                 use ed25519_dalek::pkcs8::DecodePrivateKey;
                 use ed25519_dalek::{Signer, SigningKey};
-                let pem = std::str::from_utf8(key).map_err(|_| Error::signature("Ed25519 private key must be PEM text"))?;
-                let signing_key =
-                    SigningKey::from_pkcs8_pem(pem).map_err(|_| Error::signature("Ed25519 private key must be an Ed25519 PEM key"))?;
+                let pem = std::str::from_utf8(key).map_err(|_| Error::signature_field("key", "Ed25519 private key must be PEM text"))?;
+                let signing_key = SigningKey::from_pkcs8_pem(pem)
+                    .map_err(|_| Error::signature_field("key", "Ed25519 private key must be an Ed25519 PEM key"))?;
                 Ok(hex::encode(signing_key.sign(message).to_bytes()))
             }
             #[cfg(not(feature = "sign"))]
@@ -274,7 +278,7 @@ fn sign_bytes(message: &[u8], key: &[u8], alg: SignatureAlg) -> Result<String> {
 fn verify_bytes(message: &[u8], signature_hex: &str, key: &[u8], alg: SignatureAlg) -> Result<bool> {
     match alg {
         SignatureAlg::HmacSha256 => {
-            let mut mac = Hmac::<Sha256>::new_from_slice(key).map_err(|_| Error::signature("Invalid HMAC key"))?;
+            let mut mac = Hmac::<Sha256>::new_from_slice(key).map_err(|_| Error::signature_field("key", "Invalid HMAC key"))?;
             mac.update(message);
             let expected = hex::encode(mac.finalize().into_bytes());
             Ok(bool::from(expected.as_bytes().ct_eq(signature_hex.as_bytes())))
@@ -284,11 +288,13 @@ fn verify_bytes(message: &[u8], signature_hex: &str, key: &[u8], alg: SignatureA
             {
                 use ed25519_dalek::pkcs8::DecodePublicKey;
                 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
-                let pem = std::str::from_utf8(key).map_err(|_| Error::signature("Ed25519 public key must be PEM text"))?;
+                let pem = std::str::from_utf8(key).map_err(|_| Error::signature_field("key", "Ed25519 public key must be PEM text"))?;
                 let verifying_key = VerifyingKey::from_public_key_pem(pem)
-                    .map_err(|_| Error::signature("Ed25519 public key must be an Ed25519 PEM key"))?;
-                let signature_bytes = hex::decode(signature_hex).map_err(|_| Error::signature("Signature is not valid hex"))?;
-                let signature = Signature::from_slice(&signature_bytes).map_err(|_| Error::signature("Signature has an invalid length"))?;
+                    .map_err(|_| Error::signature_field("key", "Ed25519 public key must be an Ed25519 PEM key"))?;
+                let signature_bytes =
+                    hex::decode(signature_hex).map_err(|_| Error::signature_field("signature", "Signature is not valid hex"))?;
+                let signature = Signature::from_slice(&signature_bytes)
+                    .map_err(|_| Error::signature_field("signature", "Signature has an invalid length"))?;
                 Ok(verifying_key.verify(message, &signature).is_ok())
             }
             #[cfg(not(feature = "sign"))]
@@ -305,10 +311,13 @@ fn verify_bytes(message: &[u8], signature_hex: &str, key: &[u8], alg: SignatureA
 /// Append a signature block to PDF bytes (original bytes untouched).
 pub fn sign_pdf(pdf: &[u8], key: &[u8], alg: SignatureAlg, key_id: Option<&str>, issued_at: Option<&str>) -> Result<Vec<u8>> {
     if alg == SignatureAlg::HmacSha256 && key.len() < HMAC_MIN_KEY_BYTES {
-        return Err(Error::option(format!(
-            "HMAC key must be at least {HMAC_MIN_KEY_BYTES} bytes, got {}; rotate to a new key",
-            key.len()
-        )));
+        return Err(Error::option_field(
+            "key",
+            format!(
+                "HMAC key must be at least {HMAC_MIN_KEY_BYTES} bytes, got {}; rotate to a new key",
+                key.len()
+            ),
+        ));
     }
     let (mut original, _) = split_blocks(pdf)?;
     if !original.ends_with(b"\n") {
@@ -341,13 +350,13 @@ fn candidates<'a>(keys: KeyMaterial<'a>, key_id: Option<&str>) -> Result<Vec<&'a
         KeyMaterial::Single(key) => Ok(vec![key]),
         KeyMaterial::List(keys) => {
             if keys.is_empty() {
-                return Err(Error::signature("No verification keys provided (empty keyring)"));
+                return Err(Error::signature_field("key", "No verification keys provided (empty keyring)"));
             }
             Ok(keys.iter().map(Vec::as_slice).collect())
         }
         KeyMaterial::Keyring(keyring) => {
             if keyring.is_empty() {
-                return Err(Error::signature("No verification keys provided (empty keyring)"));
+                return Err(Error::signature_field("key", "No verification keys provided (empty keyring)"));
             }
             let mut values: Vec<&[u8]> = keyring.values().map(Vec::as_slice).collect();
             if let Some(key_id) = key_id {

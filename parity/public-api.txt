@@ -74,7 +74,9 @@ error: fn option_field
 error: fn payload
 error: fn payload_field
 error: fn pdf
+error: fn pdf_field
 error: fn signature
+error: fn signature_field
 error: fn template
 error: fn template_field
 error: struct Detail
