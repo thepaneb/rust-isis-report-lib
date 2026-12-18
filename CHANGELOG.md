@@ -48,6 +48,8 @@ All notable changes to this project are documented here. The format follows
   percentages over the computed width.
 - Area, scatter, gauge, stacked bar, heatmap, radar and waterfall charts, so
   `chart` sections cover the reference's eleven kinds.
+- Field `validation` specs (list of values or numeric range), exported as Excel
+  data validation.
 - `$page_break: "before" | "after"` on a layout level, which starts a new page
   before (except the first) or after (except the last) each group.
 - `$title` on a detail list, rendered as the table's `<caption>`.
