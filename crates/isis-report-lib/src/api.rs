@@ -158,7 +158,10 @@ pub fn generate_pdf_from_toon_with(
 #[cfg(feature = "pdf")]
 fn validate_concurrency(max_concurrency: usize) -> Result<()> {
     if max_concurrency < 1 {
-        return Err(Error::option(format!("max_concurrency must be >= 1, got {max_concurrency}")));
+        return Err(Error::option_field(
+            "max_concurrency",
+            format!("max_concurrency must be >= 1, got {max_concurrency}"),
+        ));
     }
     Ok(())
 }
