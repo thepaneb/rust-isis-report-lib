@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [2.0.0] - Unreleased
+## [2.0.0] - 2026-12-18
 
 ### Breaking changes
 - Module paths are no longer public API: `api`, `charts`, `codes`, `crosstab`, `error`, `export`, `formatting`, `layout`, `logging`, `media`, `options`, `payload`, `pdf`, `pyops`, `rendering`, `report`, `service`, `text`, `toon` and `value` are `pub(crate)`; use the crate root re-exports. The public modules are `cli`, `inputs`, `pades`, `pdf_backend`, `signing`, `wasm` and `python`. See the [2.0 upgrade guide](https://thepaneb.github.io/rust-isis-report-lib/book/upgrade-2.0.html).

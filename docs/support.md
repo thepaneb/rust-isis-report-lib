@@ -12,11 +12,11 @@ add API without removing it.
 
 | Series | Status | Fixes |
 | --- | --- | --- |
-| `1.3.x` | Supported | Bug and security fixes |
-| `1.2.x` | Security fixes only | Security fixes |
-| `1.1.x` and earlier | Unsupported | None |
+| `2.0.x` | Supported | Bug and security fixes |
+| `1.3.x` | Security fixes only | Security fixes |
+| `1.2.x` and earlier | Unsupported | None |
 
-The latest two minor releases of the `1.x` series receive fixes. A release leaves support when a third minor is published; the move is
+The latest two minor releases of the `2.x` series receive fixes. A release leaves support when a third minor is published; the move is
 announced in the changelog.
 
 ## Cadence
@@ -27,7 +27,7 @@ when a coherent set of additive changes is ready.
 
 ## MSRV
 
-The MSRV is Rust **1.89** for the `1.x` line. It is tested in CI on every
+The MSRV is Rust **1.89** for the `2.x` line. It is tested in CI on every
 push and pull request. Raising it requires a minor release and a changelog
 entry; patch releases keep the current MSRV.
 

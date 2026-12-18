@@ -30,7 +30,7 @@ tests.
 
 The crate root re-exports are the curated surface: they are documented in this
 book and used by the examples. Everything else reachable through a `pub` module
-follows the same 1.x rules (no removal within 1.x) but is not curated: it is
+follows the same 2.x rules (no removal within 2.x) but is not curated: it is
 reviewed at the next major release and may be hidden or moved then.
 
 `parity/public-api.txt` records every public item of the crate, and CI fails
@@ -110,7 +110,7 @@ isolation and `--all-features`.
 
 ## MSRV
 
-Rust 1.89 is the MSRV for the `1.x` line. It can rise in a minor release
+Rust 1.89 is the MSRV for the `2.x` line. It can rise in a minor release
 and is announced in the changelog. Patch releases keep the current MSRV.
 
 ## Deprecation

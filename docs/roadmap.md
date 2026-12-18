@@ -1,20 +1,25 @@
 # Roadmap
 
-Updated after the `1.3.0` release.
+Updated after the `2.0.0` release.
 
 ## Current state
 
-- `isis-report-lib 1.3.0` is published on crates.io and docs.rs.
-- GitHub release `v1.3.0` includes the CycloneDX SBOM; the `Docker` workflow
-  publishes the GHCR image on the same tag, and the `Docs` workflow publishes
-  the mdBook site to GitHub Pages.
+- `isis-report-lib 2.0.0` is published on crates.io and docs.rs.
+- GitHub release `v2.0.0` includes the CycloneDX SBOM and the CLI binaries for
+  Linux x86_64, macOS arm64 and Windows x86_64; the `Docker` workflow publishes
+  the GHCR image on the same tag, and the `Docs` workflow publishes the mdBook
+  site to GitHub Pages.
+- `2.0.0` implements the [2.0 plan](plan-2.0.md): the crate root is the curated
+  contract (only `cli`, `inputs`, `pades`, `pdf_backend`, `signing`, `wasm` and
+  `python` remain public modules) and the `Error` variants carry
+  `Detail { message, field }`. See the [2.0 upgrade guide](upgrade-2.0.md).
 - `1.3.0` completes the PDF/A family (every veraPDF flavour: 1a, 1b, 2a, 2b,
   2u, 3a, 3b, 3u, 4, 4e, 4f), extends the locale matrix to 20, adds the mdBook
   documentation site, contribution templates and a PDF-reader fuzz target, and
-  hardens PDF/A-1 against transparency. The `1.0.0` contract remains in effect.
+  hardens PDF/A-1 against transparency.
 - `0.2.1` is **yanked**: its docs.rs build failed because DuckDB downloads a
   prebuilt library at build time; `0.2.2`, `0.3.0`, `0.4.0`, `0.5.0`, `0.6.0`,
-  `0.6.1`, `0.6.2`, `0.8.0`, `0.9.0`, `0.10.0`, `0.11.0`, `1.0.0`, `1.1.0`, `1.2.0` and `1.3.0` supersede it. The
+  `0.6.1`, `0.6.2`, `0.8.0`, `0.9.0`, `0.10.0`, `0.11.0`, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0` and `2.0.0` supersede it. The
   `0.7.0` work shipped as part of `0.8.0` and was not published separately.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
@@ -35,6 +40,9 @@ Updated after the `1.3.0` release.
 
 ## Now
 
+- `2.0.0` shipped the curated surface and typed errors (see the
+  [2.0 plan](plan-2.0.md) and [upgrade guide](upgrade-2.0.md)), with the CLI
+  binaries attached to the GitHub release.
 - `1.2.0` shipped the PDF/UA-2 corpus hardening (`LBody` under `LI`, fallback `Figure` alt text), a counting-writer quota check that avoids a full JSON buffer, large HTML/text and concurrent PDF budgets, and `audit_pdf_fonts_with_password` for encrypted documents.
 - `1.1.0` shipped PDF/UA-2 behind `--pdf-ua-2` (PDF 2.0 namespace,
   structure-tree repairs, structure destinations), PDF/A-1b with CIDSet
@@ -70,7 +78,7 @@ Updated after the `1.3.0` release.
   optional veraPDF test.
 - `0.3.0` shipped incremental I/O: reader-based inputs with early limits,
   writer-based CSV/text/XLSX exports, CLI stdin/stdout and 100k-row benchmarks.
-- Keep CI green and monitor the `1.3.0` release on crates.io/docs.rs.
+- Keep CI green and monitor the `2.0.0` release on crates.io/docs.rs.
 
 ## Next
 
