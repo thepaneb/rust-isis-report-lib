@@ -103,8 +103,9 @@ pub use crosstab::{build_crosstab, Crosstab};
 pub use error::{Error, Result};
 pub use export::{build_workbook, collect_tables, render_csv, write_csv, write_workbook, Column, SummaryRow, Table};
 pub use formatting::{
-    cell_style, cell_style_dict, field_text, format_value, localized_label, normalize_color_scale, normalize_column_width,
-    normalize_footnote, normalize_locale, normalize_validation, part_style, CellStyle, ColorScale, Footnote,
+    cell_style, cell_style_dict, color_scale_fill, field_text, format_value, localized_label, normalize_color_scale,
+    normalize_column_width, normalize_footnote, normalize_locale, normalize_validation, part_style, scale_fill, CellStyle, ColorScale,
+    Footnote,
 };
 #[cfg(feature = "arrow")]
 pub use inputs::from_arrow_batch;
@@ -122,7 +123,7 @@ pub use inputs::{
 #[cfg(feature = "excel")]
 pub use inputs::{from_excel, from_excel_reader};
 pub use layout::{
-    aggregate_values, assign_report_footnotes, build_report, collect_footnotes, convert_data, convert_layout, infer_layout,
+    aggregate_values, assign_report_footnotes, build_report, collect_footnotes, color_domain, convert_data, convert_layout, infer_layout,
     is_template_format, split_layout_node, template_header_layout, AGGREGATIONS,
 };
 pub use media::{normalize_image_src, normalize_watermark, Watermark};
@@ -152,12 +153,13 @@ pub use pdf_backend::{
     PdfAttachmentRelationship, PdfBackend, PdfEncryption, PdfError, PdfFontAudit, PdfFontInfo, PdfMetadata, PdfOptions, PdfPermissions,
     PdfPoolStats, PdfProfile, PdfSecurityInfo,
 };
-pub use rendering::{render_report_html, resolve_css_vars};
+pub use rendering::{inline_css_document, render_report_html, resolve_css_vars};
 pub use report::{Report, ReportBuilder};
 pub use service::{prepare_report, PreparedReport, ReportService, TabularReportService};
 pub use signing::{
     generate_ed25519_keypair, generate_hmac_key, sign_pdf, verify_pdf, verify_pdf_with_key, KeyMaterial, SignatureAlg, SignatureInfo,
     HMAC_MIN_KEY_BYTES,
 };
+pub use text::{sanitize_html, sanitize_text, wrap_report_text, FOOTER, PREAMBLE};
 pub use toon::{parse_toon, ToonParser};
 pub use value::Value;
