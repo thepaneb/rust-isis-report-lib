@@ -154,7 +154,7 @@ pub use pdf_backend::{
     PdfAttachmentRelationship, PdfBackend, PdfEncryption, PdfError, PdfFontAudit, PdfFontInfo, PdfMetadata, PdfOptions, PdfPermissions,
     PdfPoolStats, PdfProfile, PdfSecurityInfo,
 };
-pub use rendering::{inline_css_document, render_report_html, resolve_css_vars};
+pub use rendering::{inline_css_document, lint_template, render_report_html, resolve_css_vars, TemplateLint, TEMPLATE_CONTEXT};
 pub use report::{Report, ReportBuilder};
 pub use service::{prepare_report, PreparedReport, ReportService, TabularReportService};
 pub use signing::{
