@@ -43,10 +43,11 @@ A maioria desses itens também é re-exportada pela raiz do crate: os caminhos d
    `#[deprecated(since = "x.y.z", note = "use the crate root; this path is hidden in 2.0")]`.
    A página de suporte já promete um minor de depreciação antes da remoção.
    Um achado: `#[deprecated]` em um módulo que o próprio crate usa gera 117
-   warnings dentro do crate, então com `clippy -D warnings` os atributos de
-   depreciação não podem entrar na 1.x. Na 1.x só aplicamos `#[doc(hidden)]` nos
-   módulos internos (`pyops` e `logging` são os primeiros); as notas de
-   depreciação e a troca para `pub(crate)` acontecem juntas no branch 2.0.
+   warnings dentro do crate (`clippy -D warnings` falha), e `#[doc(hidden)]`
+   falha no `cargo semver-checks` (itens escondidos somem do rustdoc JSON e
+   parecem removidos). Nenhum dos dois atributos pode entrar na 1.x: o
+   esconderijo, as notas de depreciação e a troca para `pub(crate)` acontecem
+   juntos no branch 2.0.
 2. **No 2.0 (com quebra):** trocar os módulos para `pub(crate) mod` e remover os
    itens depreciados, depois atualizar `parity/public-api.txt` e a linha de base
    do semver.
