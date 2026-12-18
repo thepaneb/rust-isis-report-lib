@@ -57,6 +57,9 @@ All notable changes to this project are documented here. The format follows
 - Interactive HTML mode: `RenderOptions::with_interactive` (and the CLI
   `--interactive`) enables the bundled table filter/sort script, which is now
   registered as a bundled template.
+- Localized built-in labels (`formatting::localized_label`): the `bool` mask
+  (`Sim`/`Não`, ...) and the XLSX summary/notes headers follow the payload
+  locale (English fallback).
 - `$page_break: "before" | "after"` on a layout level, which starts a new page
   before (except the first) or after (except the last) each group.
 - `$title` on a detail list, rendered as the table's `<caption>`.
