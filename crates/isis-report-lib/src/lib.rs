@@ -52,6 +52,8 @@ pub mod api;
 pub mod charts;
 #[cfg(feature = "cli")]
 pub mod cli;
+#[cfg(feature = "barcode")]
+pub mod codes;
 pub mod crosstab;
 pub mod error;
 pub mod export;
@@ -95,6 +97,8 @@ pub use api::{
     generate_many_async, generate_many_with, generate_pdf_async, generate_pdf_from_toon_with, generate_pdf_with, generate_pdf_with_async,
 };
 pub use charts::{bar_chart, build_chart, line_chart, pie_chart, sparkline};
+#[cfg(feature = "barcode")]
+pub use codes::qr_code;
 pub use crosstab::{build_crosstab, Crosstab};
 pub use error::{Error, Result};
 pub use export::{build_workbook, collect_tables, render_csv, write_csv, write_workbook, Column, SummaryRow, Table};

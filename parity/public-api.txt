@@ -55,6 +55,7 @@ cli: struct LintArgs
 cli: struct ParsedCli
 cli: struct PdfCliOptions
 cli: struct RenderArgs
+codes: fn qr_code
 crosstab: const FUNCTIONS
 crosstab: fn build_crosstab
 crosstab: fn has_data
@@ -168,6 +169,7 @@ layout: fn template_header_layout
 lib: mod api
 lib: mod charts
 lib: mod cli
+lib: mod codes
 lib: mod crosstab
 lib: mod error
 lib: mod export
@@ -192,6 +194,7 @@ lib: mod toon
 lib: mod value
 lib: mod wasm
 lib: use charts::{bar_chart, build_chart, line_chart, pie_chart, sparkline}
+lib: use codes::qr_code
 lib: use crosstab::{build_crosstab, Crosstab}
 lib: use error::{Error, Result}
 lib: use export::{build_workbook, collect_tables, render_csv, write_csv, write_workbook, Column, SummaryRow, Table}

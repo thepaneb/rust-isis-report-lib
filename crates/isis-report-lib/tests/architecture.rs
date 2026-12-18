@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 /// Pure domain: values, payload, layout, formatting, charts, exports shapes.
 const DOMAIN: &[&str] = &[
     "charts",
+    "codes",
     "crosstab",
     "error",
     "formatting",

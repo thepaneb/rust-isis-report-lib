@@ -45,7 +45,7 @@ jobs:
       - run: cargo check -p isis-report-lib --no-default-features
       - name: Check each feature in isolation
         run: |
-          for feature in pdf xlsx email sign arrow parquet excel polars duckdb sqlite schema tracing weasyprint-cli fulgur pades pades-timestamp python cli; do
+          for feature in pdf xlsx email sign arrow parquet excel polars duckdb sqlite schema tracing weasyprint-cli fulgur pades pades-timestamp barcode python cli; do
             cargo check -p isis-report-lib --no-default-features --features "$feature" || exit 1
           done
       - run: cargo check -p isis-report-lib --all-features
