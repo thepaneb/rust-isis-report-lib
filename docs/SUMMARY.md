@@ -85,6 +85,7 @@
   - [ADR 0007: Testes e paridade](pt-br/adr/0007-testing-and-parity.md)
 - [Migrando do Python](pt-br/migration-python.md)
 - [Roadmap](pt-br/roadmap.md)
+- [Plano para 2.0](pt-br/plan-2.0.md)
 - [Conformidade PDF](pt-br/pdf-conformance.md)
 - [Plano 0.2.2: docs.rs e entradas por feature](pt-br/roadmap-0.2.2.md)
 - [Plano 0.6.1: conformidade PDF/A + PDF/UA](pt-br/roadmap-0.6.1.md)
