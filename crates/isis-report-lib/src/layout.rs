@@ -301,8 +301,8 @@ fn apply_spanner_spans(fields: &mut [Value]) {
         if let Some(field) = fields[index].as_object_mut() {
             field.insert("spanner_span".to_string(), Value::UInt((end - index + 1) as u64));
         }
-        for position in index + 1..=end {
-            if let Some(field) = fields[position].as_object_mut() {
+        for field in fields.iter_mut().take(end + 1).skip(index + 1) {
+            if let Some(field) = field.as_object_mut() {
                 field.insert("spanner_continue".to_string(), Value::Bool(true));
             }
         }
