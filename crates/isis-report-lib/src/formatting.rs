@@ -24,8 +24,6 @@ use crate::error::{Error, Result};
 use crate::pyops;
 use crate::value::Value;
 
-/// Locale used when the payload omits one.
-pub const DEFAULT_LOCALE: &str = "pt-BR";
 /// Conditional formatting operators accepted in `cell_rules`.
 pub const CONDITION_OPS: [&str; 12] = [
     "equals",
@@ -477,7 +475,7 @@ pub fn normalize_footnote(spec: &Value, where_: &str) -> Result<Footnote> {
     match spec {
         Value::String(text) => {
             if text.is_empty() {
-                return Err(Error::option(format!("Invalid empty footnote for {where_}")));
+                return Err(Error::option_field(where_, format!("Invalid empty footnote for {where_}")));
             }
             Ok(Footnote {
                 mark: None,
@@ -487,26 +485,30 @@ pub fn normalize_footnote(spec: &Value, where_: &str) -> Result<Footnote> {
         Value::Object(object) => {
             let unknown: Vec<&String> = object.keys().filter(|key| !matches!(key.as_str(), "mark" | "text")).collect();
             if !unknown.is_empty() {
-                return Err(Error::option(format!("Invalid footnote keys {unknown:?} for {where_}")));
+                return Err(Error::option_field(
+                    where_,
+                    format!("Invalid footnote keys {unknown:?} for {where_}"),
+                ));
             }
             let text = object
                 .get("text")
                 .and_then(Value::as_str)
                 .filter(|text| !text.is_empty())
-                .ok_or_else(|| Error::option(format!("Invalid footnote text for {where_}")))?;
+                .ok_or_else(|| Error::option_field(where_, format!("Invalid footnote text for {where_}")))?;
             let mark = match object.get("mark") {
                 None | Some(Value::Null) => None,
                 Some(Value::String(mark)) if !mark.is_empty() => Some(mark.clone()),
-                Some(_) => return Err(Error::option(format!("Invalid footnote mark for {where_}"))),
+                Some(_) => return Err(Error::option_field(where_, format!("Invalid footnote mark for {where_}"))),
             };
             Ok(Footnote {
                 mark,
                 text: text.to_string(),
             })
         }
-        _ => Err(Error::option(format!(
-            "Invalid footnote for {where_} (need text or {{mark, text}})"
-        ))),
+        _ => Err(Error::option_field(
+            where_,
+            format!("Invalid footnote for {where_} (need text or {{mark, text}})"),
+        )),
     }
 }
 
@@ -635,15 +637,17 @@ fn parse_hex_color(spec: &Value, where_: &str) -> Result<(u8, u8, u8)> {
 /// Normalize and validate a `color_scale` definition.
 pub fn normalize_color_scale(spec: &Value, where_: &str) -> Result<ColorScale> {
     let Some(object) = spec.as_object() else {
-        return Err(Error::option(format!(
-            "Invalid color_scale for {where_} (need {{min, max}} colors): {spec:?}"
-        )));
+        return Err(Error::option_field(
+            where_,
+            format!("Invalid color_scale for {where_} (need {{min, max}} colors): {spec:?}"),
+        ));
     };
     let unknown = object.keys().any(|key| !matches!(key.as_str(), "min" | "max"));
     if unknown || !object.contains_key("min") || !object.contains_key("max") {
-        return Err(Error::option(format!(
-            "Invalid color_scale for {where_} (need {{min, max}} colors): {spec:?}"
-        )));
+        return Err(Error::option_field(
+            where_,
+            format!("Invalid color_scale for {where_} (need {{min, max}} colors): {spec:?}"),
+        ));
     }
     parse_hex_color(object.get("min").unwrap_or(&Value::Null), where_)?;
     parse_hex_color(object.get("max").unwrap_or(&Value::Null), where_)?;
@@ -1195,16 +1199,14 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
         out.insert("data_bar".to_string(), Value::Bool(flag));
     }
     if let Some(value) = field_def.get("width") {
-        out.insert(
-            "width".to_string(),
-            Value::String(normalize_column_width(value, &format!("field {name:?} width"))?),
-        );
+        let width = normalize_column_width(value, &format!("field {name:?} width"))
+            .map_err(|error| Error::option_field(name, error.to_string()))?;
+        out.insert("width".to_string(), Value::String(width));
     }
     if let Some(value) = field_def.get("validation") {
-        out.insert(
-            "validation".to_string(),
-            normalize_validation(value, &format!("field {name:?} validation"))?,
-        );
+        let validation = normalize_validation(value, &format!("field {name:?} validation"))
+            .map_err(|error| Error::option_field(name, error.to_string()))?;
+        out.insert("validation".to_string(), validation);
     }
     if let Some(value) = field_def.get("spanner") {
         let Some(spanner) = value.as_str().map(str::trim).filter(|spanner| !spanner.is_empty()) else {
@@ -1224,32 +1226,39 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
 /// `{type: "list", values: [...]}` or `{type: "number", min?, max?}`.
 pub fn normalize_validation(spec: &Value, context: &str) -> Result<Value> {
     let Some(object) = spec.as_object() else {
-        return Err(Error::option(format!("Invalid {context} (must be an object)")));
+        return Err(Error::option_field(context, format!("Invalid {context} (must be an object)")));
     };
     let allowed = ["type", "values", "min", "max"];
     if let Some(unknown) = object.keys().find(|key| !allowed.contains(&key.as_str())) {
-        return Err(Error::option(format!(
-            "Invalid {context} key {unknown:?} (expected type|values|min|max)"
-        )));
+        return Err(Error::option_field(
+            context,
+            format!("Invalid {context} key {unknown:?} (expected type|values|min|max)"),
+        ));
     }
     let mut out = IndexMap::new();
     match object.get("type").and_then(Value::as_str) {
         Some("list") => {
             let values = object.get("values").and_then(Value::as_array);
             let Some(values) = values.filter(|values| !values.is_empty()) else {
-                return Err(Error::option(format!("Invalid {context}.values (must be a non-empty list)")));
+                return Err(Error::option_field(
+                    context,
+                    format!("Invalid {context}.values (must be a non-empty list)"),
+                ));
             };
             let mut cleaned = Vec::with_capacity(values.len());
             for value in values {
                 if matches!(value, Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_)) {
-                    return Err(Error::option(format!("Invalid {context}.values item: {}", pyops::py_repr(value))));
+                    return Err(Error::option_field(
+                        context,
+                        format!("Invalid {context}.values item: {}", pyops::py_repr(value)),
+                    ));
                 }
                 let text = pyops::py_str(value);
                 if text.contains(',') || text.contains('"') {
-                    return Err(Error::option(format!(
-                        "Invalid {context}.values item (no commas or quotes): {}",
-                        pyops::py_repr(value)
-                    )));
+                    return Err(Error::option_field(
+                        context,
+                        format!("Invalid {context}.values item (no commas or quotes): {}", pyops::py_repr(value)),
+                    ));
                 }
                 cleaned.push(Value::String(text));
             }
@@ -1264,10 +1273,10 @@ pub fn normalize_validation(spec: &Value, context: &str) -> Result<Value> {
                     return Ok(());
                 };
                 if matches!(value, Value::Bool(_)) || pyops::py_float(value).is_err() {
-                    return Err(Error::option(format!(
-                        "Invalid {context}.{label} (must be a number): {}",
-                        pyops::py_repr(value)
-                    )));
+                    return Err(Error::option_field(
+                        context,
+                        format!("Invalid {context}.{label} (must be a number): {}", pyops::py_repr(value)),
+                    ));
                 }
                 out.insert(label.to_string(), value.clone());
                 Ok(())
@@ -1276,7 +1285,7 @@ pub fn normalize_validation(spec: &Value, context: &str) -> Result<Value> {
             bound("max", high)?;
             if let (Some(low), Some(high)) = (low, high) {
                 if pyops::py_float(low).unwrap_or_default() > pyops::py_float(high).unwrap_or_default() {
-                    return Err(Error::option(format!("Invalid {context} (min must not exceed max)")));
+                    return Err(Error::option_field(context, format!("Invalid {context} (min must not exceed max)")));
                 }
             }
             let mut with_type = IndexMap::new();
@@ -1285,10 +1294,13 @@ pub fn normalize_validation(spec: &Value, context: &str) -> Result<Value> {
             out = with_type;
         }
         other => {
-            return Err(Error::option(format!(
-                "Invalid {context}.type {} (expected list|number)",
-                other.map(|kind| format!("{kind:?}")).unwrap_or_else(|| "null".to_string())
-            )))
+            return Err(Error::option_field(
+                context,
+                format!(
+                    "Invalid {context}.type {} (expected list|number)",
+                    other.map(|kind| format!("{kind:?}")).unwrap_or_else(|| "null".to_string())
+                ),
+            ))
         }
     }
     Ok(Value::Object(out))
@@ -1391,10 +1403,13 @@ pub fn localized_label(locale: &str, key: &str) -> &'static str {
 /// `context` names the field in the error, for example `field "total" width`.
 pub fn normalize_column_width(spec: &Value, context: &str) -> Result<String> {
     let invalid = || {
-        Error::option(format!(
-            "Invalid {context} (must be a positive number or CSS length): {}",
-            pyops::py_repr(spec)
-        ))
+        Error::option_field(
+            context,
+            format!(
+                "Invalid {context} (must be a positive number or CSS length): {}",
+                pyops::py_repr(spec)
+            ),
+        )
     };
     match spec {
         Value::Bool(_) => Err(invalid()),
@@ -1411,10 +1426,10 @@ pub fn normalize_column_width(spec: &Value, context: &str) -> Result<String> {
                 return Err(invalid());
             };
             if number <= 0.0 {
-                return Err(Error::option(format!(
-                    "Invalid {context} (must be positive): {}",
-                    pyops::py_repr(spec)
-                )));
+                return Err(Error::option_field(
+                    context,
+                    format!("Invalid {context} (must be positive): {}", pyops::py_repr(spec)),
+                ));
             }
             Ok(text.to_string())
         }

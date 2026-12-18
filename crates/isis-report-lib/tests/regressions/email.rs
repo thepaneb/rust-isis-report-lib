@@ -46,7 +46,7 @@ fn inline_css_strips_remote_stylesheets() {
         r#"<link rel="stylesheet" href="http://127.0.0.1:9/evil.css">"#,
         "<style>p{font-size:14px}</style></head><body><p>hi</p></body></html>"
     );
-    let out = isis_report_lib::rendering::inline_css_document(document).unwrap();
+    let out = isis_report_lib::inline_css_document(document).unwrap();
     assert!(!out.contains("<link"), "{out}");
     assert!(out.contains("font-size: 14px") || out.contains("font-size:14px"), "{out}");
 }

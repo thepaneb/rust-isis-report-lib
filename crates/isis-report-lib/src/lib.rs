@@ -48,40 +48,40 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-pub mod api;
-pub mod charts;
+pub(crate) mod api;
+pub(crate) mod charts;
 #[cfg(feature = "cli")]
 pub mod cli;
 #[cfg(feature = "barcode")]
-pub mod codes;
-pub mod crosstab;
-pub mod error;
-pub mod export;
-pub mod formatting;
+pub(crate) mod codes;
+pub(crate) mod crosstab;
+pub(crate) mod error;
+pub(crate) mod export;
+pub(crate) mod formatting;
 pub mod inputs;
-pub mod layout;
-pub mod logging;
-pub mod media;
-pub mod options;
+pub(crate) mod layout;
+pub(crate) mod logging;
+pub(crate) mod media;
+pub(crate) mod options;
 #[cfg(feature = "pades")]
 pub mod pades;
-pub mod payload;
+pub(crate) mod payload;
 #[cfg(feature = "pdf")]
-pub mod pdf;
+pub(crate) mod pdf;
 #[cfg(feature = "pdf")]
 mod pdf_attachments;
 #[cfg(feature = "pdf")]
 pub mod pdf_backend;
-pub mod pyops;
+pub(crate) mod pyops;
 #[cfg(feature = "python")]
 pub mod python;
-pub mod rendering;
-pub mod report;
-pub mod service;
+pub(crate) mod rendering;
+pub(crate) mod report;
+pub(crate) mod service;
 pub mod signing;
-pub mod text;
-pub mod toon;
-pub mod value;
+pub(crate) mod text;
+pub(crate) mod toon;
+pub(crate) mod value;
 #[cfg(all(feature = "wasm", target_arch = "wasm32"))]
 pub mod wasm;
 
@@ -103,8 +103,9 @@ pub use crosstab::{build_crosstab, Crosstab};
 pub use error::{Error, Result};
 pub use export::{build_workbook, collect_tables, render_csv, write_csv, write_workbook, Column, SummaryRow, Table};
 pub use formatting::{
-    cell_style, cell_style_dict, field_text, format_value, localized_label, normalize_color_scale, normalize_column_width,
-    normalize_footnote, normalize_locale, normalize_validation, part_style, CellStyle, ColorScale, Footnote,
+    cell_style, cell_style_dict, color_scale_fill, field_text, format_value, localized_label, normalize_color_scale,
+    normalize_column_width, normalize_footnote, normalize_locale, normalize_validation, part_style, scale_fill, CellStyle, ColorScale,
+    Footnote,
 };
 #[cfg(feature = "arrow")]
 pub use inputs::from_arrow_batch;
@@ -122,9 +123,10 @@ pub use inputs::{
 #[cfg(feature = "excel")]
 pub use inputs::{from_excel, from_excel_reader};
 pub use layout::{
-    aggregate_values, assign_report_footnotes, build_report, collect_footnotes, convert_data, convert_layout, infer_layout,
+    aggregate_values, assign_report_footnotes, build_report, collect_footnotes, color_domain, convert_data, convert_layout, infer_layout,
     is_template_format, split_layout_node, template_header_layout, AGGREGATIONS,
 };
+pub use logging::{log_value, log_value_with_limit, MAX_LOG_FIELD};
 pub use media::{normalize_image_src, normalize_watermark, Watermark};
 pub use options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions};
 #[cfg(feature = "pades-timestamp")]
@@ -152,12 +154,13 @@ pub use pdf_backend::{
     PdfAttachmentRelationship, PdfBackend, PdfEncryption, PdfError, PdfFontAudit, PdfFontInfo, PdfMetadata, PdfOptions, PdfPermissions,
     PdfPoolStats, PdfProfile, PdfSecurityInfo,
 };
-pub use rendering::{render_report_html, resolve_css_vars};
+pub use rendering::{inline_css_document, lint_template, render_report_html, resolve_css_vars, TemplateLint, TEMPLATE_CONTEXT};
 pub use report::{Report, ReportBuilder};
 pub use service::{prepare_report, PreparedReport, ReportService, TabularReportService};
 pub use signing::{
     generate_ed25519_keypair, generate_hmac_key, sign_pdf, verify_pdf, verify_pdf_with_key, KeyMaterial, SignatureAlg, SignatureInfo,
     HMAC_MIN_KEY_BYTES,
 };
+pub use text::{sanitize_html, sanitize_text, wrap_report_text, FOOTER, PREAMBLE};
 pub use toon::{parse_toon, ToonParser};
 pub use value::Value;

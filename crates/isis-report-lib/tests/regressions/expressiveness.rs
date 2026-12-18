@@ -1,9 +1,9 @@
 //! Expressiveness regressions: aggregates, color scales, sparklines and summaries.
 
-use isis_report_lib::formatting::{color_scale_fill, scale_fill};
 use isis_report_lib::{
     aggregate_values, bar_chart, build_chart, format_value, normalize_color_scale, render_html, sparkline, ColorScale, Value,
 };
+use isis_report_lib::{color_scale_fill, scale_fill};
 use serde_json::json;
 
 fn value(value: serde_json::Value) -> Value {
@@ -45,7 +45,7 @@ fn color_scale_helpers() {
     assert_eq!(color_scale_fill(99.0, 0.0, 10.0, "#000000", "#FFFFFF"), "#FFFFFF");
     assert_eq!(color_scale_fill(5.0, 5.0, 5.0, "#000000", "#FFFFFF"), "#808080");
 
-    let domain = isis_report_lib::layout::color_domain(&[
+    let domain = isis_report_lib::color_domain(&[
         Value::Int(3),
         Value::Int(1),
         Value::Int(2),
@@ -54,7 +54,7 @@ fn color_scale_helpers() {
         Value::String("x".into()),
     ]);
     assert_eq!(domain, Some((1.0, 3.0)));
-    assert_eq!(isis_report_lib::layout::color_domain(&[]), None);
+    assert_eq!(isis_report_lib::color_domain(&[]), None);
 
     assert!(normalize_color_scale(&value(json!({"min": "#000"})), "f").is_err());
     assert!(normalize_color_scale(&value(json!({"min": "#000000", "max": "red"})), "f").is_err());

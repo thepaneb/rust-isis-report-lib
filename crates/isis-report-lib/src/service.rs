@@ -2,17 +2,22 @@
 
 #[cfg(feature = "pdf")]
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::path::Path;
+use std::path::PathBuf;
 
 use indexmap::IndexMap;
 
 use crate::charts::build_chart;
-use crate::crosstab::{build_crosstab, Crosstab};
+use crate::crosstab::build_crosstab;
+#[cfg(test)]
+use crate::crosstab::Crosstab;
 use crate::error::{Error, Result};
 use crate::formatting::normalize_footnote;
 use crate::layout::{assign_report_footnotes, build_report, collect_footnotes, infer_layout, is_template_format, template_header_layout};
 use crate::media::normalize_image_src;
 use crate::payload::{normalize_payload, Limits, Meta, Payload};
+#[cfg(test)]
 use crate::pyops;
 use crate::value::Value;
 
@@ -45,7 +50,7 @@ fn section_source(section: &IndexMap<String, Value>) -> Result<String> {
         None | Some(Value::Null) => Ok(String::new()),
         Some(Value::String(source)) if source.is_empty() => Ok(String::new()),
         Some(Value::String(source)) => Ok(source.clone()),
-        Some(_) => Err(Error::option("Invalid section source (must be a string)")),
+        Some(_) => Err(Error::option_field("sections.source", "Invalid section source (must be a string)")),
     }
 }
 
@@ -102,7 +107,10 @@ fn margin_value(value: Option<&Value>, default: &str) -> Result<String> {
         Some(Value::Int(value)) if *value >= 0 => Ok(format!("{value}in")),
         Some(Value::UInt(value)) => Ok(format!("{value}in")),
         Some(Value::Float(value)) if *value >= 0.0 => Ok(format!("{value}in")),
-        Some(_) => Err(Error::option("Invalid page margin (expected a positive CSS length)")),
+        Some(_) => Err(Error::option_field(
+            "meta.page.margins",
+            "Invalid page margin (expected a positive CSS length)",
+        )),
     }
 }
 
@@ -115,9 +123,10 @@ fn prepare_sections(sections: &[IndexMap<String, Value>], _meta: &Meta) -> Resul
                 None | Some(Value::Null) => {}
                 Some(Value::Array(_)) => {}
                 Some(_) => {
-                    return Err(Error::option(format!(
-                        "Invalid {section_type} section data (must be a list of records)"
-                    )))
+                    return Err(Error::option_field(
+                        format!("sections.{section_type}.data"),
+                        format!("Invalid {section_type} section data (must be a list of records)"),
+                    ))
                 }
             }
         }
@@ -127,7 +136,12 @@ fn prepare_sections(sections: &[IndexMap<String, Value>], _meta: &Meta) -> Resul
                 let layout_raw = match section.get("layout") {
                     None | Some(Value::Null) => IndexMap::new(),
                     Some(Value::Object(object)) => object.clone(),
-                    Some(_) => return Err(Error::option("Invalid table section layout (must be an object)")),
+                    Some(_) => {
+                        return Err(Error::option_field(
+                            "sections.table.layout",
+                            "Invalid table section layout (must be an object)",
+                        ))
+                    }
                 };
                 let (dataset, layout) = build_report(&data, &layout_raw)?;
                 let mut entry = IndexMap::new();
@@ -151,10 +165,16 @@ fn prepare_sections(sections: &[IndexMap<String, Value>], _meta: &Meta) -> Resul
                     },
                 };
                 let Some(paragraphs) = paragraphs.as_array() else {
-                    return Err(Error::option("Invalid text section (need paragraphs: [...])"));
+                    return Err(Error::option_field(
+                        "sections.text.paragraphs",
+                        "Invalid text section (need paragraphs: [...])",
+                    ));
                 };
                 if !paragraphs.iter().all(Value::is_string) {
-                    return Err(Error::option("Invalid text section (need paragraphs: [...])"));
+                    return Err(Error::option_field(
+                        "sections.text.paragraphs",
+                        "Invalid text section (need paragraphs: [...])",
+                    ));
                 }
                 let mut entry = IndexMap::new();
                 entry.insert("type".to_string(), Value::String("text".to_string()));
@@ -164,15 +184,21 @@ fn prepare_sections(sections: &[IndexMap<String, Value>], _meta: &Meta) -> Resul
             }
             "kpi" => {
                 let Some(raw_items) = section.get("items").and_then(Value::as_array) else {
-                    return Err(Error::option("Invalid kpi section (need items: [...])"));
+                    return Err(Error::option_field("sections.kpi.items", "Invalid kpi section (need items: [...])"));
                 };
                 let mut items = Vec::new();
                 for (index, raw) in raw_items.iter().enumerate() {
                     let Some(raw) = raw.as_object() else {
-                        return Err(Error::option("Invalid kpi item (need at least a label)"));
+                        return Err(Error::option_field(
+                            "sections.kpi.items",
+                            "Invalid kpi item (need at least a label)",
+                        ));
                     };
                     if !raw.contains_key("label") {
-                        return Err(Error::option("Invalid kpi item (need at least a label)"));
+                        return Err(Error::option_field(
+                            "sections.kpi.items",
+                            "Invalid kpi item (need at least a label)",
+                        ));
                     }
                     let mut item = raw.clone();
                     if let Some(note) = item.get("footnote").cloned() {
@@ -228,22 +254,40 @@ fn prepare_sections(sections: &[IndexMap<String, Value>], _meta: &Meta) -> Resul
                 let alt = match section.get("alt") {
                     None | Some(Value::Null) => String::new(),
                     Some(Value::String(alt)) => alt.clone(),
-                    Some(_) => return Err(Error::option("Invalid image section alt (must be a string)")),
+                    Some(_) => {
+                        return Err(Error::option_field(
+                            "sections.image.alt",
+                            "Invalid image section alt (must be a string)",
+                        ))
+                    }
                 };
                 let caption = match section.get("caption") {
                     None | Some(Value::Null) => String::new(),
                     Some(Value::String(caption)) => caption.clone(),
-                    Some(_) => return Err(Error::option("Invalid image section caption (must be a string)")),
+                    Some(_) => {
+                        return Err(Error::option_field(
+                            "sections.image.caption",
+                            "Invalid image section caption (must be a string)",
+                        ))
+                    }
                 };
                 let width = match section.get("width") {
                     None | Some(Value::Null) => None,
                     Some(Value::Int(width)) if (16..=1600).contains(width) => Some(*width),
                     Some(Value::UInt(width)) if (16..=1600).contains(width) => Some(*width as i64),
-                    Some(_) => return Err(Error::option("Invalid image section width (must be an integer 16..1600)")),
+                    Some(_) => {
+                        return Err(Error::option_field(
+                            "sections.image.width",
+                            "Invalid image section width (must be an integer 16..1600)",
+                        ))
+                    }
                 };
                 let align = section.get("align").and_then(Value::as_str).unwrap_or("center");
                 if !matches!(align, "left" | "center" | "right") {
-                    return Err(Error::option("Invalid image section align (expected left|center|right)"));
+                    return Err(Error::option_field(
+                        "sections.image.align",
+                        "Invalid image section align (expected left|center|right)",
+                    ));
                 }
                 let mut entry = IndexMap::new();
                 entry.insert("type".to_string(), Value::String("image".to_string()));
@@ -264,7 +308,7 @@ fn prepare_sections(sections: &[IndexMap<String, Value>], _meta: &Meta) -> Resul
             }
             "html" => {
                 let Some(html) = section.get("html").and_then(Value::as_str) else {
-                    return Err(Error::option("Invalid html section (need html: \"...\")"));
+                    return Err(Error::option_field("sections.html", "Invalid html section (need html: \"...\")"));
                 };
                 let mut entry = IndexMap::new();
                 entry.insert("type".to_string(), Value::String("html".to_string()));
@@ -274,7 +318,8 @@ fn prepare_sections(sections: &[IndexMap<String, Value>], _meta: &Meta) -> Resul
             }
             other => {
                 let _ = other;
-                return Err(Error::option(
+                return Err(Error::option_field(
+                    "sections.type",
                     "Unknown section type (expected table|text|kpi|chart|crosstab|image|toc|html)",
                 ));
             }
@@ -515,18 +560,25 @@ impl ReportService {
             if let Some(size) = page.get("size") {
                 let size = size
                     .as_str()
-                    .ok_or_else(|| Error::option("Invalid page size (must be a string such as A4)"))?;
-                options.format = size.parse::<PageFormat>().map_err(|error| Error::option(error.to_string()))?;
+                    .ok_or_else(|| Error::option_field("meta.page.size", "Invalid page size (must be a string such as A4)"))?;
+                options.format = size
+                    .parse::<PageFormat>()
+                    .map_err(|error| Error::option_field("meta.page.size", error.to_string()))?;
             }
             match page.get("orientation").and_then(Value::as_str) {
                 None | Some("portrait") => {}
                 Some("landscape") => options.landscape = true,
-                Some(_) => return Err(Error::option("Invalid page orientation (expected portrait|landscape)")),
+                Some(_) => {
+                    return Err(Error::option_field(
+                        "meta.page.orientation",
+                        "Invalid page orientation (expected portrait|landscape)",
+                    ))
+                }
             }
             if let Some(margins) = page.get("margins") {
                 let margins = margins
                     .as_object()
-                    .ok_or_else(|| Error::option("Invalid page margins (must be an object)"))?;
+                    .ok_or_else(|| Error::option_field("meta.page.margins", "Invalid page margins (must be an object)"))?;
                 options.margin = Margins {
                     top: margin_value(margins.get("top"), ".15in")?,
                     bottom: margin_value(margins.get("bottom"), ".4in")?,
@@ -697,21 +749,25 @@ impl ReportService {
 pub type TabularReportService = ReportService;
 
 /// Convenience helper used by tests and embedders.
+#[cfg(test)]
 pub fn meta_value(meta: &Meta) -> Value {
     meta.to_value()
 }
 
 /// Convenience helper for callers that already have a `Crosstab`.
+#[cfg(test)]
 pub fn crosstab_value(crosstab: &Crosstab) -> Value {
     crosstab.to_value()
 }
 
 /// Validate a section source without building the section.
+#[cfg(test)]
 pub fn validate_section_source(section: &IndexMap<String, Value>) -> Result<String> {
     section_source(section)
 }
 
 /// Python-like text for diagnostics.
+#[cfg(test)]
 pub fn value_text(value: &Value) -> String {
     pyops::py_str(value)
 }
@@ -722,6 +778,7 @@ fn svg_with_title(svg: &str, title: &str) -> String {
 }
 
 /// Template directory validation used by the API layer.
+#[cfg(test)]
 pub fn validate_template_dir(directory: Option<&Path>) -> Result<Option<PathBuf>> {
     match directory {
         None => Ok(None),

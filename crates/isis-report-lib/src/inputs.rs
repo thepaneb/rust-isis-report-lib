@@ -119,16 +119,19 @@ fn read_all<R: Read>(mut reader: R, limits: Option<Limits>) -> Result<String> {
             .by_ref()
             .take((max_bytes as u64).saturating_add(1))
             .read_to_end(&mut buffer)
-            .map_err(|error| Error::option(format!("Cannot read input: {error}")))?;
+            .map_err(|error| Error::option_field("input", format!("Cannot read input: {error}")))?;
         if buffer.len() > max_bytes {
-            return Err(Error::option(format!("Input exceeds the max_bytes limit ({max_bytes})")));
+            return Err(Error::option_field(
+                "max_bytes",
+                format!("Input exceeds the max_bytes limit ({max_bytes})"),
+            ));
         }
     } else {
         reader
             .read_to_end(&mut buffer)
-            .map_err(|error| Error::option(format!("Cannot read input: {error}")))?;
+            .map_err(|error| Error::option_field("input", format!("Cannot read input: {error}")))?;
     }
-    String::from_utf8(buffer).map_err(|error| Error::option(format!("Input is not valid UTF-8: {error}")))
+    String::from_utf8(buffer).map_err(|error| Error::option_field("input", format!("Input is not valid UTF-8: {error}")))
 }
 
 fn with_meta_layout(mut payload: IndexMap<String, Value>, meta: Option<&Value>, layout: Option<&Value>) -> Value {
@@ -165,7 +168,7 @@ pub fn from_rows(columns: &[String], rows: &[Vec<Value>], meta: Option<&Value>, 
     let mut records = Vec::with_capacity(rows.len());
     for row in rows {
         if row.len() != columns.len() {
-            return Err(Error::option("DB-API row width does not match the result columns"));
+            return Err(Error::option_field("rows", "DB-API row width does not match the result columns"));
         }
         let mut record = IndexMap::new();
         for (column, value) in columns.iter().zip(row) {
@@ -188,7 +191,7 @@ fn csv_records<R: Read>(reader: R, delimiter: u8, limits: Option<Limits>) -> Res
     let mut reader = csv::ReaderBuilder::new().delimiter(delimiter).flexible(true).from_reader(reader);
     let headers: Vec<String> = reader
         .headers()
-        .map_err(|error| Error::option(format!("Invalid CSV header: {error}")))?
+        .map_err(|error| Error::option_field("csv.header", format!("Invalid CSV header: {error}")))?
         .iter()
         .map(str::to_string)
         .collect();
@@ -196,7 +199,7 @@ fn csv_records<R: Read>(reader: R, delimiter: u8, limits: Option<Limits>) -> Res
     let mut records = Vec::new();
     for record in reader.records() {
         check_read_bytes(bytes.get(), limits)?;
-        let record = record.map_err(|error| Error::option(format!("Invalid CSV row: {error}")))?;
+        let record = record.map_err(|error| Error::option_field("csv.row", format!("Invalid CSV row: {error}")))?;
         let mut row = IndexMap::new();
         for (index, column) in headers.iter().enumerate() {
             let value = record.get(index).unwrap_or_default();
@@ -217,7 +220,7 @@ pub fn from_csv(source: impl AsRef<Path>, meta: Option<&Value>, layout: Option<&
         )));
     }
     let file = std::fs::File::open(source.as_ref())
-        .map_err(|error| Error::option(format!("Input file not found: {:?} ({error})", source.as_ref())))?;
+        .map_err(|error| Error::option_field("path", format!("Input file not found: {:?} ({error})", source.as_ref())))?;
     let records = csv_records(file, delimiter as u8, None)?;
     Ok(payload_from_records(records, meta, layout))
 }
@@ -304,14 +307,15 @@ pub fn from_json_value(loaded: Value, meta: Option<&Value>, layout: Option<&Valu
 /// # Ok::<(), isis_report_lib::Error>(())
 /// ```
 pub fn from_json_str(text: &str, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
-    let loaded: serde_json::Value = serde_json::from_str(text).map_err(|error| Error::option(format!("Invalid JSON: {error}")))?;
+    let loaded: serde_json::Value =
+        serde_json::from_str(text).map_err(|error| Error::option_field("json", format!("Invalid JSON: {error}")))?;
     from_json_value(Value::from_json(loaded), meta, layout)
 }
 
 /// Build a payload from a JSON file.
 pub fn from_json(source: impl AsRef<Path>, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
     let text = std::fs::read_to_string(source.as_ref())
-        .map_err(|error| Error::option(format!("Cannot read JSON file {:?}: {error}", source.as_ref())))?;
+        .map_err(|error| Error::option_field("json", format!("Cannot read JSON file {:?}: {error}", source.as_ref())))?;
     from_json_str(&text, meta, layout)
 }
 
@@ -337,7 +341,8 @@ pub fn from_json_reader_with_options<R: Read>(
     options: ReadOptions,
 ) -> Result<Value> {
     let text = read_all(reader, options.limits)?;
-    let loaded: serde_json::Value = serde_json::from_str(&text).map_err(|error| Error::option(format!("Invalid JSON: {error}")))?;
+    let loaded: serde_json::Value =
+        serde_json::from_str(&text).map_err(|error| Error::option_field("json", format!("Invalid JSON: {error}")))?;
     let payload = from_json_value(Value::from_json(loaded), meta, layout)?;
     finish_payload(payload, options.limits)
 }
@@ -351,7 +356,7 @@ fn read_jsonl<R: BufRead>(mut reader: R, limits: Option<Limits>) -> Result<Vec<V
         line.clear();
         let read = reader
             .read_line(&mut line)
-            .map_err(|error| Error::option(format!("Cannot read JSONL: {error}")))?;
+            .map_err(|error| Error::option_field("jsonl", format!("Cannot read JSONL: {error}")))?;
         if read == 0 {
             break;
         }
@@ -362,10 +367,17 @@ fn read_jsonl<R: BufRead>(mut reader: R, limits: Option<Limits>) -> Result<Vec<V
         if line.is_empty() {
             continue;
         }
-        let parsed: serde_json::Value =
-            serde_json::from_str(line).map_err(|error| Error::option(format!("Malformed JSON on line {line_number}: {error}")))?;
+        let parsed: serde_json::Value = serde_json::from_str(line).map_err(|error| {
+            Error::option_field(
+                format!("jsonl.line.{line_number}"),
+                format!("Malformed JSON on line {line_number}: {error}"),
+            )
+        })?;
         if !parsed.is_object() {
-            return Err(Error::option(format!("JSON value on line {line_number} is not an object")));
+            return Err(Error::option_field(
+                format!("jsonl.line.{line_number}"),
+                format!("JSON value on line {line_number} is not an object"),
+            ));
         }
         records.push(Value::from_json(parsed));
         check_read_rows(records.len(), limits)?;

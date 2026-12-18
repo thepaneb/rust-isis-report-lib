@@ -123,3 +123,15 @@ pub enum Error {
       intentional.
 - [ ] The book (English and PT-BR) uses only curated paths.
 - [ ] Both error-formatting and matching examples in the docs are updated.
+
+## Status (2.0 branch)
+
+- [x] Part 1: 20 modules are `pub(crate)`; the public modules are `cli`,
+      `inputs`, `pades`, `pdf_backend`, `signing`, `wasm` and `python`. The
+      useful helpers moved to the root re-exports.
+- [x] Part 2: `Detail { message, field }` and the `*_field` constructors, with
+      migrations in formatting, service, media, payload, layout, rendering,
+      export, inputs, toon, api, charts and signing.
+- [x] `docs/upgrade-2.0.md` and the `[2.0.0]` changelog section.
+- [ ] More call sites can adopt `*_field` incrementally, and the PR runs the
+      full CI.

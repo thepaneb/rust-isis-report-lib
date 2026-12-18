@@ -36,10 +36,16 @@ fn magic_ok(mime: &str, raw: &[u8]) -> bool {
 /// Validate a `data:image/...;base64` URI and return it unchanged.
 pub fn normalize_image_src(value: &Value, field: &str) -> Result<String> {
     let Some(text) = value.as_str() else {
-        return Err(Error::option(format!("Invalid {field} (must be a data:image/...;base64 URI)")));
+        return Err(Error::option_field(
+            field,
+            format!("Invalid {field} (must be a data:image/...;base64 URI)"),
+        ));
     };
     if !text.starts_with("data:") {
-        return Err(Error::option(format!("Invalid {field} (must be a data:image/...;base64 URI)")));
+        return Err(Error::option_field(
+            field,
+            format!("Invalid {field} (must be a data:image/...;base64 URI)"),
+        ));
     }
     let Some(captures) = IMAGE_RE.captures(text) else {
         return Err(Error::option(format!(
@@ -50,7 +56,7 @@ pub fn normalize_image_src(value: &Value, field: &str) -> Result<String> {
     let payload = captures.get(2).map(|m| m.as_str()).unwrap_or_default();
     let raw = STANDARD
         .decode(payload)
-        .map_err(|_| Error::option(format!("Invalid {field} (base64 payload is malformed)")))?;
+        .map_err(|_| Error::option_field(field, format!("Invalid {field} (base64 payload is malformed)")))?;
     if raw.len() > MAX_IMAGE_BYTES {
         return Err(Error::option(format!(
             "Invalid {field} ({} decoded bytes; max {MAX_IMAGE_BYTES})",
@@ -58,7 +64,10 @@ pub fn normalize_image_src(value: &Value, field: &str) -> Result<String> {
         )));
     }
     if !magic_ok(mime, &raw) {
-        return Err(Error::option(format!("Invalid {field} (decoded bytes do not match {mime})")));
+        return Err(Error::option_field(
+            field,
+            format!("Invalid {field} (decoded bytes do not match {mime})"),
+        ));
     }
     Ok(text.to_string())
 }
@@ -104,7 +113,10 @@ fn number(value: &Value, field: &str, minimum: f64, maximum: f64) -> Result<f64>
         }
     };
     if !(minimum..=maximum).contains(&number) || number.is_nan() {
-        return Err(Error::option(format!("Invalid {field} (must be between {minimum} and {maximum})")));
+        return Err(Error::option_field(
+            field,
+            format!("Invalid {field} (must be between {minimum} and {maximum})"),
+        ));
     }
     Ok(number)
 }
@@ -170,6 +182,7 @@ pub fn normalize_watermark(value: &Value) -> Result<Option<Watermark>> {
 }
 
 /// Convenience used by the payload layer when `meta.logo` is present.
+#[cfg(test)]
 pub fn normalize_logo(value: &Value) -> Result<Option<String>> {
     if value.is_null() {
         return Ok(None);

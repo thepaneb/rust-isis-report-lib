@@ -1,7 +1,7 @@
 //! Safe plain-text export regressions.
 
-use isis_report_lib::text::{sanitize_text, wrap_report_text, FOOTER, PREAMBLE};
 use isis_report_lib::{render_text, Value};
+use isis_report_lib::{sanitize_text, wrap_report_text, FOOTER, PREAMBLE};
 use serde_json::json;
 
 const SENTINEL: &str = "TEXT-SECRET-9c2f";

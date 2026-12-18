@@ -63,14 +63,23 @@ crosstab: fn to_value
 crosstab: struct Crosstab
 error: enum Error
 error: enum ErrorKind
+error: fn field
 error: fn kind
 error: fn layout
+error: fn layout_field
 error: fn message
+error: fn new
 error: fn option
+error: fn option_field
 error: fn payload
+error: fn payload_field
 error: fn pdf
+error: fn pdf_field
 error: fn signature
+error: fn signature_field
 error: fn template
+error: fn template_field
+error: struct Detail
 error: type Result
 export: fn build_workbook
 export: fn collect_tables
@@ -82,7 +91,6 @@ export: struct Column
 export: struct SummaryRow
 export: struct Table
 formatting: const CONDITION_OPS
-formatting: const DEFAULT_LOCALE
 formatting: const FOOTNOTE_MARKS
 formatting: const SPARK_BLOCKS
 formatting: const STYLE_KEYS
@@ -158,7 +166,6 @@ layout: fn color_scale
 layout: fn convert_data
 layout: fn convert_layout
 layout: fn evaluate_condition
-layout: fn field_cell_style
 layout: fn field_scale_fill
 layout: fn filter_rows
 layout: fn footnote
@@ -167,32 +174,12 @@ layout: fn is_template_format
 layout: fn sort_rows
 layout: fn split_layout_node
 layout: fn template_header_layout
-lib: mod api
-lib: mod charts
 lib: mod cli
-lib: mod codes
-lib: mod crosstab
-lib: mod error
-lib: mod export
-lib: mod formatting
 lib: mod inputs
-lib: mod layout
-lib: mod logging
-lib: mod media
-lib: mod options
 lib: mod pades
-lib: mod payload
-lib: mod pdf
 lib: mod pdf_backend
-lib: mod pyops
 lib: mod python
-lib: mod rendering
-lib: mod report
-lib: mod service
 lib: mod signing
-lib: mod text
-lib: mod toon
-lib: mod value
 lib: mod wasm
 lib: use charts::{bar_chart, build_chart, line_chart, pie_chart, sparkline}
 lib: use codes::qr_code
@@ -204,6 +191,7 @@ lib: use inputs::from_duckdb_connection
 lib: use inputs::from_parquet
 lib: use inputs::from_sqlite_connection
 lib: use inputs::{from_excel, from_excel_reader}
+lib: use logging::{log_value, log_value_with_limit, MAX_LOG_FIELD}
 lib: use media::{normalize_image_src, normalize_watermark, Watermark}
 lib: use options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions}
 lib: use pades::sign_pdf_pades_with_timestamp
@@ -211,9 +199,10 @@ lib: use pades::{sign_pdf_pades, sign_pdf_pades_with_key}
 lib: use pdf::{PdfRenderFuture, PdfRenderRequest, PdfRenderer}
 lib: use pdf_backend::ChromiumRenderer
 lib: use pdf_backend::FulgurRenderer
-lib: use rendering::{render_report_html, resolve_css_vars}
+lib: use rendering::{inline_css_document, lint_template, render_report_html, resolve_css_vars, TemplateLint, TEMPLATE_CONTEXT}
 lib: use report::{Report, ReportBuilder}
 lib: use service::{prepare_report, PreparedReport, ReportService, TabularReportService}
+lib: use text::{sanitize_html, sanitize_text, wrap_report_text, FOOTER, PREAMBLE}
 lib: use toon::{parse_toon, ToonParser}
 lib: use value::Value
 logging: const MAX_LOG_FIELD

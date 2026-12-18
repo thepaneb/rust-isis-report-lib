@@ -99,7 +99,7 @@ fn split_fields(value: &str) -> Vec<String> {
 
 fn parse_dict(tokens: &[Token], index: &mut usize, level: usize, depth: usize) -> Result<IndexMap<String, Value>> {
     if depth > MAX_DEPTH {
-        return Err(Error::payload("Input is nested too deeply to parse"));
+        return Err(Error::payload_field("input", "Input is nested too deeply to parse"));
     }
     let mut result = IndexMap::new();
     while *index < tokens.len() {
@@ -125,7 +125,8 @@ fn parse_dict(tokens: &[Token], index: &mut usize, level: usize, depth: usize) -
             while *index < tokens.len() && tokens[*index].level > token_level {
                 let values: Vec<Value> = tokens[*index].content.split(',').map(convert_value).collect();
                 if values.len() != fields.len() {
-                    return Err(Error::payload(
+                    return Err(Error::payload_field(
+                        "toon.row",
                         "Invalid .toon array row: value count does not match the declared fields",
                     ));
                 }
@@ -199,7 +200,7 @@ fn parse_dict(tokens: &[Token], index: &mut usize, level: usize, depth: usize) -
 
 fn parse_array(tokens: &[Token], index: &mut usize, level: usize, depth: usize) -> Result<Vec<Value>> {
     if depth > MAX_DEPTH {
-        return Err(Error::payload("Input is nested too deeply to parse"));
+        return Err(Error::payload_field("input", "Input is nested too deeply to parse"));
     }
     let mut result = Vec::new();
     while *index < tokens.len() {
