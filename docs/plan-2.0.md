@@ -50,6 +50,11 @@ paths are a second, uncurated door to the same API.
 1. **In 1.x (non-breaking):** mark every non-curated item
    `#[doc(hidden)]` and `#[deprecated(since = "x.y.z", note = "use the crate root; this path is hidden in 2.0")]`.
    The support page already promises one minor of deprecation before removal.
+   One finding: `#[deprecated]` on a module the crate itself uses produces 117
+   warnings inside the crate, so with `clippy -D warnings` the deprecation
+   attributes cannot land in 1.x. In 1.x we only `#[doc(hidden)]` the internal
+   modules (`pyops` and `logging` are the first); the deprecation notes and the
+   `pub(crate)` flip happen together on the 2.0 branch.
 2. **In 2.0 (breaking):** change the modules to `pub(crate) mod` and drop the
    deprecated items, then update `parity/public-api.txt` and the semver
    baseline.
