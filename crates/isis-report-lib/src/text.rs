@@ -4,6 +4,8 @@
 //! flattening and adds an explicit data boundary plus a sanitizer for
 //! invisible Unicode and control characters.
 
+use std::collections::{HashMap, HashSet};
+
 use unicode_general_category::{get_general_category, GeneralCategory};
 
 /// Prefix that marks exported text as untrusted data.
@@ -34,14 +36,60 @@ pub fn wrap_report_text(text: &str) -> String {
     format!("{PREAMBLE}{}{FOOTER}", text.trim_end_matches('\n'))
 }
 
+/// Allow-listed tags for the `html` section (matches the Python reference).
+const HTML_TAGS: [&str; 26] = [
+    "a",
+    "b",
+    "blockquote",
+    "br",
+    "code",
+    "div",
+    "em",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "hr",
+    "i",
+    "li",
+    "ol",
+    "p",
+    "pre",
+    "s",
+    "span",
+    "strong",
+    "table",
+    "tbody",
+    "td",
+    "th",
+    "thead",
+    "tr",
+];
+
+/// Elements whose content is dropped entirely (including their text).
+const HTML_DROP_CONTENT: [&str; 9] = [
+    "applet", "embed", "iframe", "noscript", "object", "script", "style", "svg", "template",
+];
+
 /// Sanitize untrusted HTML for the `html` section.
 ///
-/// Keeps a safe allow-list (text, lists, links, tables), drops scripts,
-/// styles, iframes, event handlers and unknown attributes, and never fetches
-/// anything.
+/// Uses the same allow-list as the Python reference: only the listed tags and
+/// attributes survive, links accept `http`, `https` and `mailto`, and dropped
+/// elements lose their content. The text is never logged.
 pub fn sanitize_html(html: &str) -> String {
+    let attributes: HashMap<&str, HashSet<&str>> = HashMap::from([
+        ("a", HashSet::from(["href", "title"])),
+        ("th", HashSet::from(["colspan", "rowspan", "scope"])),
+        ("td", HashSet::from(["colspan", "rowspan"])),
+        ("ol", HashSet::from(["start"])),
+    ]);
     ammonia::Builder::default()
-        .link_rel(Some("noopener noreferrer"))
+        .tags(HTML_TAGS.into_iter().collect())
+        .clean_content_tags(HTML_DROP_CONTENT.into_iter().collect())
+        .generic_attributes(HashSet::from(["title"]))
+        .tag_attributes(attributes)
+        .url_schemes(HashSet::from(["http", "https", "mailto"]))
+        .link_rel(None)
         .clean(html)
         .to_string()
 }
@@ -70,9 +118,19 @@ mod tests {
         assert!(clean.contains("click"), "{clean}");
 
         let clean = sanitize_html("<a href=\"https://example.com\">link</a>");
-        assert!(clean.contains("rel=\"noopener noreferrer\""), "{clean}");
+        assert!(clean.contains("href=\"https://example.com\""), "{clean}");
+        assert!(!clean.contains("rel="), "{clean}");
         let clean = sanitize_html("<a href=\"javascript:alert(1)\">bad</a>");
         assert!(!clean.contains("javascript:"), "{clean}");
+
+        // Tags outside the allow-list are dropped but their text stays; the
+        // content of dropped elements disappears.
+        let clean = sanitize_html("<h5>heading</h5><div title=\"t\">ok</div>");
+        assert!(!clean.contains("h5"), "{clean}");
+        assert!(clean.contains("heading"), "{clean}");
+        assert!(clean.contains("<div title=\"t\">"), "{clean}");
+        let clean = sanitize_html("<svg><text>hidden</text></svg>");
+        assert!(!clean.contains("hidden"), "{clean}");
     }
 
     #[test]
