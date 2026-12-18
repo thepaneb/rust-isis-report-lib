@@ -60,18 +60,21 @@ fn trim_zeros(value: &str) -> String {
 
 fn check_series(labels: &[Value], values: &[Value]) -> Result<(Vec<String>, Vec<f64>)> {
     if labels.is_empty() || values.is_empty() {
-        return Err(Error::option("Chart needs non-empty labels and values."));
+        return Err(Error::option_field("labels", "Chart needs non-empty labels and values."));
     }
     if labels.len() != values.len() {
-        return Err(Error::option(format!(
-            "Chart labels ({}) and values ({}) must match in length.",
-            labels.len(),
-            values.len()
-        )));
+        return Err(Error::option_field(
+            "labels",
+            format!(
+                "Chart labels ({}) and values ({}) must match in length.",
+                labels.len(),
+                values.len()
+            ),
+        ));
     }
     let mut numbers = Vec::with_capacity(values.len());
     for value in values {
-        numbers.push(pyops::py_float(value).map_err(|_| Error::option("Chart values must be numeric"))?);
+        numbers.push(pyops::py_float(value).map_err(|_| Error::option_field("values", "Chart values must be numeric"))?);
     }
     let labels = labels.iter().map(pyops::py_str).collect();
     Ok((labels, numbers))
@@ -80,9 +83,10 @@ fn check_series(labels: &[Value], values: &[Value]) -> Result<(Vec<String>, Vec<
 /// Bar chart as an inline SVG string.
 pub fn bar_chart(labels: &[Value], values: &[Value], width: u32, height: u32, color: &str, orientation: &str) -> Result<String> {
     if !matches!(orientation, "vertical" | "horizontal") {
-        return Err(Error::option(format!(
-            "Unknown bar orientation: {orientation:?} (expected vertical|horizontal)"
-        )));
+        return Err(Error::option_field(
+            "values",
+            format!("Unknown bar orientation: {orientation:?} (expected vertical|horizontal)"),
+        ));
     }
     let color = escape_attr(color);
     if orientation == "horizontal" {
@@ -244,7 +248,10 @@ pub(crate) fn spark_numbers(value: &Value) -> Vec<f64> {
 /// Inline SVG nanoplot (`kind`: line or bar); `""` when there is no data.
 pub fn sparkline(values: &Value, kind: &str, width: u32, height: u32, color: &str) -> Result<String> {
     if !matches!(kind, "line" | "bar") {
-        return Err(Error::option(format!("Unknown sparkline kind: {kind:?} (expected line|bar)")));
+        return Err(Error::option_field(
+            "kind",
+            format!("Unknown sparkline kind: {kind:?} (expected line|bar)"),
+        ));
     }
     let color = escape_attr(color);
     let numbers = spark_numbers(values);
@@ -313,7 +320,7 @@ pub fn pie_chart(labels: &[Value], values: &[Value], width: u32, height: u32, co
     let (labels, numbers) = check_series(labels, values)?;
     let total: f64 = numbers.iter().sum();
     if total <= 0.0 {
-        return Err(Error::option("Pie chart needs a positive total."));
+        return Err(Error::option_field("values", "Pie chart needs a positive total."));
     }
     let cx = 150.0;
     let cy = (height / 2) as f64;
@@ -364,8 +371,8 @@ fn int_option(spec: &IndexMap<String, Value>, key: &str, default: i64) -> Result
     match spec.get(key) {
         None | Some(Value::Null) => Ok(default as u32),
         Some(value) => {
-            let value = pyops::py_int(value).map_err(|_| Error::option(format!("Invalid chart {key} (expected an integer)")))?;
-            u32::try_from(value).map_err(|_| Error::option(format!("Invalid chart {key} (expected a positive integer)")))
+            let value = pyops::py_int(value).map_err(|_| Error::option_field(key, format!("Invalid chart {key} (expected an integer)")))?;
+            u32::try_from(value).map_err(|_| Error::option_field(key, format!("Invalid chart {key} (expected a positive integer)")))
         }
     }
 }
@@ -475,9 +482,9 @@ pub fn scatter_chart(labels: &[Value], values: &[Value], width: u32, height: u32
 /// Half-donut gauge for one value as an inline SVG string.
 pub fn gauge_chart(value: &Value, minimum: f64, maximum: f64, label: &str, width: u32, height: u32, color: &str) -> Result<String> {
     let color = escape_attr(color);
-    let number = pyops::py_float(value).map_err(|_| Error::option("Gauge value must be numeric"))?;
+    let number = pyops::py_float(value).map_err(|_| Error::option_field("values", "Gauge value must be numeric"))?;
     if maximum <= minimum {
-        return Err(Error::option("Gauge maximum must be greater than minimum"));
+        return Err(Error::option_field("maximum", "Gauge maximum must be greater than minimum"));
     }
     let fraction = ((number - minimum) / (maximum - minimum)).clamp(0.0, 1.0);
     let cx = width as f64 / 2.0;
@@ -531,23 +538,26 @@ pub fn gauge_chart(value: &Value, minimum: f64, maximum: f64, label: &str, width
 pub fn stacked_bar_chart(labels: &[Value], series: &[Value], width: u32, height: u32, colors: Option<&[String]>) -> Result<String> {
     let label_texts: Vec<String> = labels.iter().map(pyops::py_str).collect();
     if label_texts.is_empty() || series.is_empty() {
-        return Err(Error::option("Stacked chart needs non-empty labels and series."));
+        return Err(Error::option_field("series", "Stacked chart needs non-empty labels and series."));
     }
     let mut numbers: Vec<Vec<f64>> = Vec::with_capacity(series.len());
     for item in series {
         let Some(items) = item.as_array() else {
-            return Err(Error::option("Stacked chart series must be lists of numbers."));
+            return Err(Error::option_field("series", "Stacked chart series must be lists of numbers."));
         };
         let mut values = Vec::with_capacity(items.len());
         for value in items {
-            values.push(pyops::py_float(value).map_err(|_| Error::option("Chart values must be numeric"))?);
+            values.push(pyops::py_float(value).map_err(|_| Error::option_field("values", "Chart values must be numeric"))?);
         }
         if values.len() != label_texts.len() {
-            return Err(Error::option(format!(
-                "Chart labels ({}) and values ({}) must match in length.",
-                label_texts.len(),
-                values.len()
-            )));
+            return Err(Error::option_field(
+                "labels",
+                format!(
+                    "Chart labels ({}) and values ({}) must match in length.",
+                    label_texts.len(),
+                    values.len()
+                ),
+            ));
         }
         numbers.push(values);
     }
@@ -611,7 +621,7 @@ pub fn heatmap_chart(
     let mut matrix: Vec<Vec<f64>> = Vec::with_capacity(values.len());
     for item in values {
         let Some(items) = item.as_array() else {
-            return Err(Error::option("Heatmap values must be numeric rows"));
+            return Err(Error::option_field("values", "Heatmap values must be numeric rows"));
         };
         let mut row = Vec::with_capacity(items.len());
         for value in items {
