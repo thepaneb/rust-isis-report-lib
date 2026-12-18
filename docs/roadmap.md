@@ -99,6 +99,20 @@ Open issues in the Python reference, ported when they apply:
 
 - #301 barcode/QR image helpers (a scope question, not a commitment).
 
+Gaps found in the December 2026 reference audit:
+
+- Chart kinds `area`, `scatter`, `gauge`, `stacked bar`, `heatmap`, `radar` and
+  `waterfall` (Rust has bar, horizontal bar, line, sparkline and pie).
+- Barcode/QR helpers (`codes.py`, the `[barcode]` extra) - see #301.
+- Align the `html` section allow-list with the reference (`ALLOWED_TAGS` and
+  `ALLOWED_ATTRIBUTES` instead of ammonia's defaults).
+- XLSX cell validation from a field `validation` spec (list or number range).
+- Spanner column grouping in the layout (the template block is already ported).
+- A public option for the interactive HTML mode (`interactive.jinja` is bundled
+  but never enabled).
+- Localized XLSX sheet headers and bool mask.
+- A "migrating from JasperReports" chapter in the book.
+
 ### Product and strategy
 
 - Publish the wasm JS package (npm): the metadata and build script are ready in
