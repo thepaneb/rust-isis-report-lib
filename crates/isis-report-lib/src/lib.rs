@@ -60,6 +60,10 @@ pub mod export;
 pub mod formatting;
 pub mod inputs;
 pub mod layout;
+/// Log-field encoding helpers.
+///
+/// Internal: not part of the curated surface (see `docs/plan-2.0.md`).
+#[doc(hidden)]
 pub mod logging;
 pub mod media;
 pub mod options;
@@ -72,6 +76,10 @@ pub mod pdf;
 mod pdf_attachments;
 #[cfg(feature = "pdf")]
 pub mod pdf_backend;
+/// Python-semantics helpers used across the crate.
+///
+/// Internal: not part of the curated surface (see `docs/plan-2.0.md`).
+#[doc(hidden)]
 pub mod pyops;
 #[cfg(feature = "python")]
 pub mod python;
