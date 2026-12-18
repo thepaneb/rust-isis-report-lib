@@ -102,8 +102,6 @@ Open issues in the Python reference, ported when they apply:
 Gaps found in the December 2026 reference audit:
 
 - Barcode/QR helpers (`codes.py`, the `[barcode]` extra) - see #301.
-- Align the `html` section allow-list with the reference (`ALLOWED_TAGS` and
-  `ALLOWED_ATTRIBUTES` instead of ammonia's defaults).
 - XLSX cell validation from a field `validation` spec (list or number range).
 - Spanner column grouping in the layout (the template block is already ported).
 - A public option for the interactive HTML mode (`interactive.jinja` is bundled

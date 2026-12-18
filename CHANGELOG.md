@@ -51,7 +51,7 @@ All notable changes to this project are documented here. The format follows
 - `$page_break: "before" | "after"` on a layout level, which starts a new page
   before (except the first) or after (except the last) each group.
 - `$title` on a detail list, rendered as the table's `<caption>`.
-- A sanitized `html` section (`text::sanitize_html`, ammonia allow-list): scripts,
+- A sanitized `html` section (`text::sanitize_html`) with the reference's tag/attribute allow-list: scripts,
   styles, iframes and event handlers are dropped, and the content is never
   logged.
 - Exact aggregation: `sum`/`avg`/`min`/`max`/`median` and `running_balance` stay
