@@ -24,6 +24,7 @@ const BASE: &str = include_str!("../templates/base.jinja");
 const TABULAR: &str = include_str!("../templates/tabular.jinja");
 const SECTIONS: &str = include_str!("../templates/sections.jinja");
 const TABULAR_SECTIONS: &str = include_str!("../templates/tabular_sections.jinja");
+const INTERACTIVE: &str = include_str!("../templates/interactive.jinja");
 
 static BUNDLED: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
     let mut templates = HashMap::new();
@@ -31,6 +32,7 @@ static BUNDLED: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(||
     templates.insert("tabular.jinja", TABULAR);
     templates.insert("sections.jinja", SECTIONS);
     templates.insert("tabular_sections.jinja", TABULAR_SECTIONS);
+    templates.insert("interactive.jinja", INTERACTIVE);
     templates
 });
 
@@ -174,7 +176,7 @@ pub fn render_report_html(
     template_dir: Option<&Path>,
     inline_css: bool,
 ) -> Result<String> {
-    render_report_html_with_accessibility(dataset, layout, meta, template_name, template_dir, inline_css, false)
+    render_report_html_with_accessibility(dataset, layout, meta, template_name, template_dir, inline_css, false, false)
 }
 
 /// Render report HTML with optional accessible table/title semantics.
@@ -189,6 +191,7 @@ pub(crate) fn render_report_html_with_accessibility(
     template_dir: Option<&Path>,
     inline_css: bool,
     accessible: bool,
+    interactive: bool,
 ) -> Result<String> {
     let env = build_env(template_dir, meta)?;
     let template = env
@@ -199,7 +202,7 @@ pub(crate) fn render_report_html_with_accessibility(
         layout => to_mj(layout),
         meta => to_mj(meta),
         accessible => accessible,
-        interactive => false,
+        interactive => interactive,
     };
     let html = template.render(context).map_err(|error| template_error(template_name, error))?;
     if inline_css {
@@ -339,14 +342,14 @@ mod tests {
             }
         }));
         let meta = value(json!({"title": "Order <Q4>", "locale": "pt-BR", "direction": "rtl"}));
-        let html = render_report_html_with_accessibility(&dataset, &layout, &meta, "tabular.jinja", None, false, true).unwrap();
+        let html = render_report_html_with_accessibility(&dataset, &layout, &meta, "tabular.jinja", None, false, true, false).unwrap();
         assert!(html.contains("<html lang=\"pt-BR\" dir=\"rtl\">"));
         assert!(html.contains("<title>Order &lt;Q4&gt;</title>"));
         assert!(html.contains("<caption>Order &lt;Q4&gt;</caption>"));
         assert!(html.contains("<th scope=\"col\""));
 
         let meta = value(json!({"locale": "en-US"}));
-        let html = render_report_html_with_accessibility(&dataset, &layout, &meta, "tabular.jinja", None, false, true).unwrap();
+        let html = render_report_html_with_accessibility(&dataset, &layout, &meta, "tabular.jinja", None, false, true, false).unwrap();
         assert!(html.contains("<title>Isis Report</title>"));
 
         let meta = value(json!({"title": "Order <Q4>", "locale": "pt-BR", "direction": "rtl"}));
@@ -372,7 +375,7 @@ mod tests {
         }));
         let layout = value(json!({}));
         let meta = value(json!({"title": "Report", "locale": "en-US"}));
-        let html = render_report_html_with_accessibility(&dataset, &layout, &meta, "sections.jinja", None, false, true).unwrap();
+        let html = render_report_html_with_accessibility(&dataset, &layout, &meta, "sections.jinja", None, false, true, false).unwrap();
         assert!(html.contains("role=\"img\" aria-label=\"isis-report-lib logo\""), "{html}");
         assert!(html.contains("<p><a href=\"#s1\">Intro</a></p>"), "{html}");
         assert!(html.contains("<svg><title>Trend</title><rect/></svg>"), "{html}");
@@ -411,7 +414,7 @@ mod tests {
         }));
         let layout = value(json!({}));
         let meta = value(json!({"title": "Sales", "locale": "en-US"}));
-        let html = render_report_html_with_accessibility(&dataset, &layout, &meta, "sections.jinja", None, false, true).unwrap();
+        let html = render_report_html_with_accessibility(&dataset, &layout, &meta, "sections.jinja", None, false, true, false).unwrap();
         assert!(html.contains("<caption>Sales by region</caption>"));
         assert!(html.contains("<th scope=\"col\""));
     }
@@ -587,5 +590,18 @@ mod tests {
         let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
         assert!(html.contains("<tr class=\"spanners\">"), "{html}");
         assert!(html.contains("scope=\"colgroup\""), "{html}");
+    }
+    #[test]
+    fn interactive_mode_includes_the_filter_script() {
+        let payload = value(json!({
+            "meta": {"title": "T", "locale": "en-US"},
+            "layout": {"a": {"label": "A"}},
+            "data": [{"a": 1}]
+        }));
+        let plain = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
+        assert!(!plain.contains("table-filter"));
+        let report = crate::Report::from_value(payload).unwrap();
+        let interactive = report.render_html(&crate::RenderOptions::default().with_interactive(true)).unwrap();
+        assert!(interactive.contains("table-filter"), "expected the filter script");
     }
 }

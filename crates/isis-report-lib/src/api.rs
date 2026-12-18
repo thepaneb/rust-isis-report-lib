@@ -44,6 +44,7 @@ pub fn render_html(
         template_dir,
         template_name,
         inline_css,
+        interactive: false,
         limits,
     };
     service.render_html(payload)

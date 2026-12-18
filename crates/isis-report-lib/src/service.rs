@@ -434,6 +434,8 @@ pub struct ReportService {
     pub template_name: String,
     /// Inline CSS (requires the `email` feature).
     pub inline_css: bool,
+    /// Add the interactive table filter/sort script to the HTML.
+    pub interactive: bool,
     /// Operator quotas.
     pub limits: Option<Limits>,
     /// Explicit PDF options. When `None`, `meta.page` drives the page format,
@@ -448,6 +450,7 @@ impl Default for ReportService {
             template_dir: None,
             template_name: "tabular.jinja".to_string(),
             inline_css: false,
+            interactive: false,
             limits: None,
             #[cfg(feature = "pdf")]
             pdf_options: None,
@@ -476,6 +479,12 @@ impl ReportService {
     /// Enable inline CSS. Requires the `email` feature.
     pub fn with_inline_css(mut self, inline_css: bool) -> Self {
         self.inline_css = inline_css;
+        self
+    }
+
+    /// Enable the interactive table filter/sort script in the HTML output.
+    pub fn with_interactive(mut self, interactive: bool) -> Self {
+        self.interactive = interactive;
         self
     }
 
@@ -588,6 +597,7 @@ impl ReportService {
             self.template_dir.as_deref(),
             self.inline_css,
             accessible,
+            self.interactive,
         )
     }
 

@@ -13,7 +13,7 @@ use crate::inputs::{
     from_csv_reader_with_options, from_json_reader_with_options, from_jsonl_reader_with_options, from_toon_reader_with_options,
     payload_schema, ReadOptions,
 };
-use crate::options::{CsvOptions, TextOptions};
+use crate::options::{CsvOptions, RenderOptions, TextOptions};
 use crate::payload::{Limits, DEFAULT_MAX_BYTES, DEFAULT_MAX_ROWS};
 use crate::report::Report;
 use crate::service::ReportService;
@@ -247,6 +247,9 @@ pub struct GenerateArgs {
     /// Inline CSS into HTML (requires the `email` feature).
     #[arg(long)]
     pub inline_css: bool,
+    /// Add the interactive table filter/sort script (HTML only).
+    #[arg(long)]
+    pub interactive: bool,
     /// CSV delimiter (one ASCII character).
     #[arg(long, default_value = ",")]
     pub delimiter: String,
@@ -656,6 +659,9 @@ pub struct RenderArgs {
     /// Inline CSS into HTML (requires the `email` feature).
     #[arg(long)]
     pub inline_css: bool,
+    /// Add the interactive table filter/sort script (HTML only).
+    #[arg(long)]
+    pub interactive: bool,
     /// CSV delimiter (one ASCII character).
     #[arg(long, default_value = ",")]
     pub delimiter: String,
@@ -1108,7 +1114,16 @@ fn run_render(args: RenderArgs) -> Result<()> {
     let output_format = detect_output_format(&args.format, args.output.as_deref(), "html")?;
     let result = match output_format.as_str() {
         "text" => render_text(&payload, true, limits)?,
-        "html" => render_html(&payload, args.template_dir.as_deref(), &args.template_name, args.inline_css, limits)?,
+        "html" => {
+            let options = RenderOptions {
+                template_dir: args.template_dir.clone(),
+                template_name: args.template_name.clone(),
+                inline_css: args.inline_css,
+                interactive: args.interactive,
+                limits,
+            };
+            Report::from_value(payload.clone())?.render_html(&options)?
+        }
         other => return Err(Error::option(format!("Unknown render format: {other} (expected html|text)"))),
     };
     let output = args.output.unwrap_or_else(|| PathBuf::from("-"));
@@ -2361,5 +2376,13 @@ mod extra_tests {
         write_output(&output, b"hello", "text").unwrap();
         assert_eq!(std::fs::read_to_string(&output).unwrap(), "hello");
         assert!(write_output(Path::new("-"), b"%PDF", "pdf").is_err());
+    }
+    #[test]
+    fn parses_render_interactive() {
+        let parsed = parse_from(["isis-report", "render", "in.json", "--interactive"]).unwrap();
+        match parsed.cli.command {
+            Command::Render(args) => assert!(args.interactive),
+            _ => panic!("expected the render command"),
+        }
     }
 }

@@ -14,6 +14,8 @@ pub struct RenderOptions {
     pub template_name: String,
     /// Inline CSS variables and rules into the HTML.
     pub inline_css: bool,
+    /// Add the interactive table filter/sort script to the HTML.
+    pub interactive: bool,
     /// Optional operator quotas.
     pub limits: Option<Limits>,
 }
@@ -24,6 +26,7 @@ impl Default for RenderOptions {
             template_dir: None,
             template_name: "tabular.jinja".to_string(),
             inline_css: false,
+            interactive: false,
             limits: None,
         }
     }
@@ -51,6 +54,12 @@ impl RenderOptions {
     /// Enable inline CSS. Requires the `email` feature.
     pub fn with_inline_css(mut self, inline_css: bool) -> Self {
         self.inline_css = inline_css;
+        self
+    }
+
+    /// Enable the interactive table filter/sort script in the HTML output.
+    pub fn with_interactive(mut self, interactive: bool) -> Self {
+        self.interactive = interactive;
         self
     }
 

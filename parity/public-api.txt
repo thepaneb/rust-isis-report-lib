@@ -229,6 +229,7 @@ options: fn new
 options: fn with_bom
 options: fn with_delimiter
 options: fn with_inline_css
+options: fn with_interactive
 options: fn with_limits
 options: fn with_sanitize
 options: fn with_template_dir
@@ -489,6 +490,7 @@ service: fn validate_section_source
 service: fn validate_template_dir
 service: fn value_text
 service: fn with_inline_css
+service: fn with_interactive
 service: fn with_limits
 service: fn with_pdf_options
 service: fn with_template_dir

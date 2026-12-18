@@ -302,6 +302,7 @@ impl Report {
             template_dir: options.template_dir.clone(),
             template_name: options.template_name.clone(),
             inline_css: options.inline_css,
+            interactive: options.interactive,
             limits: options.limits,
             #[cfg(feature = "pdf")]
             pdf_options: None,
@@ -402,6 +403,7 @@ impl Report {
             template_dir: render.template_dir.clone(),
             template_name: render.template_name.clone(),
             inline_css: render.inline_css,
+            interactive: render.interactive,
             limits: render.limits,
             pdf_options: Some(options.clone()),
         };
@@ -435,6 +437,7 @@ impl Report {
             template_dir: render.template_dir.clone(),
             template_name: render.template_name.clone(),
             inline_css: render.inline_css,
+            interactive: render.interactive,
             limits: render.limits,
             pdf_options: Some(options.clone()),
         };
