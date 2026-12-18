@@ -5,6 +5,43 @@ use std::path::PathBuf;
 /// Result alias used across the crate.
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// A validation failure with the field it refers to, when known.
+///
+/// The message is unchanged from the string payloads of 1.x, so `Display`
+/// output stays identical; `field` adds structure for callers that want it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Detail {
+    /// Human-readable message.
+    pub message: String,
+    /// Payload field or option name, when known.
+    pub field: Option<String>,
+}
+
+impl Detail {
+    /// Create a detail without a field.
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            field: None,
+        }
+    }
+
+    /// Create a detail for a specific field.
+    pub fn field(field: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            field: Some(field.into()),
+        }
+    }
+}
+
+impl std::fmt::Display for Detail {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
 /// Everything the library can fail with.
 ///
 /// Messages are intentionally about the contract (field names, shapes,
@@ -14,22 +51,22 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     /// Invalid payload shape or values.
     #[error("{0}")]
-    Payload(String),
+    Payload(Detail),
     /// Layout building failure.
     #[error("{0}")]
-    Layout(String),
+    Layout(Detail),
     /// Invalid option or argument.
     #[error("{0}")]
-    Option(String),
+    Option(Detail),
     /// Template resolution or rendering failure.
     #[error("Template error: {0}")]
-    Template(String),
+    Template(Detail),
     /// PDF backend failure.
     #[error("PDF error: {0}")]
-    Pdf(String),
+    Pdf(Detail),
     /// Signature or verification failure.
     #[error("Signature error: {0}")]
-    Signature(String),
+    Signature(Detail),
     /// The requested feature was compiled out.
     #[error("Feature disabled: {0}")]
     FeatureDisabled(&'static str),
@@ -180,37 +217,52 @@ impl Error {
 
     /// Create a payload error.
     pub fn payload(message: impl Into<String>) -> Self {
-        Self::Payload(message.into())
+        Self::Payload(Detail::new(message))
     }
 
     /// Create a layout error.
     pub fn layout(message: impl Into<String>) -> Self {
-        Self::Layout(message.into())
+        Self::Layout(Detail::new(message))
     }
 
     /// Create an option error.
     pub fn option(message: impl Into<String>) -> Self {
-        Self::Option(message.into())
+        Self::Option(Detail::new(message))
     }
 
     /// Create a template error.
     pub fn template(message: impl Into<String>) -> Self {
-        Self::Template(message.into())
+        Self::Template(Detail::new(message))
     }
 
     /// Create a PDF error.
     pub fn pdf(message: impl Into<String>) -> Self {
-        Self::Pdf(message.into())
+        Self::Pdf(Detail::new(message))
     }
 
     /// Create a signature error.
     pub fn signature(message: impl Into<String>) -> Self {
-        Self::Signature(message.into())
+        Self::Signature(Detail::new(message))
     }
 
     /// Create a generic message error.
     pub fn message(message: impl Into<String>) -> Self {
         Self::Message(message.into())
+    }
+
+    /// Create a payload error for a specific field.
+    pub fn payload_field(field: impl Into<String>, message: impl Into<String>) -> Self {
+        Self::Payload(Detail::field(field, message))
+    }
+
+    /// Create a layout error for a specific field.
+    pub fn layout_field(field: impl Into<String>, message: impl Into<String>) -> Self {
+        Self::Layout(Detail::field(field, message))
+    }
+
+    /// Create an option error for a specific option.
+    pub fn option_field(field: impl Into<String>, message: impl Into<String>) -> Self {
+        Self::Option(Detail::field(field, message))
     }
 }
 
@@ -280,5 +332,21 @@ mod tests {
             Error::from(serde_json::from_str::<serde_json::Value>("{").unwrap_err()).kind(),
             ErrorKind::Json
         );
+    }
+    #[test]
+    fn details_carry_the_field() {
+        let error = Error::payload_field("meta.title", "must be a string");
+        assert_eq!(error.to_string(), "must be a string");
+        assert_eq!(error.kind(), ErrorKind::Payload);
+        match error {
+            Error::Payload(detail) => {
+                assert_eq!(detail.field.as_deref(), Some("meta.title"));
+                assert_eq!(detail.message, "must be a string");
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        assert_eq!(Error::payload("plain").to_string(), "plain");
+        assert_eq!(Error::layout_field("groups", "bad shape").to_string(), "bad shape");
+        assert_eq!(Error::option_field("page", "invalid").kind(), ErrorKind::Option);
     }
 }
