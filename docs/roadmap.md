@@ -103,17 +103,25 @@ Updated after the `2.0.0` release.
   [spike](spike-pure-rust-html-pdf.md) compares the options); the WeasyPrint
   shim stays as the external fallback.
 
-Open issues in the Python reference, ported when they apply:
+Gaps found in the December 2026 reference audit (Python 1.6):
 
-
-Gaps found in the December 2026 reference audit:
-
-- A "migrating from JasperReports" chapter in the book.
+- `from_xml` input (hardened XML).
+- Themes (`meta.theme`: brand color, strips, header contrast, font).
+- Row-level style rules.
+- Cell tooltips in the XLSX.
+- Native Excel sparklines.
+- A `serve` preview with `--watch`.
+- An `init` scaffold command.
 
 ### Product and strategy
 
 - Publish the wasm JS package (npm): the metadata and build script are ready in
   `playground/` (`package.json`, `build.sh`, `smoke.js`).
+- Ship an `isis-report` agent skill (`skills/isis-report/SKILL.md` plus
+  `references/` for the cookbook, PDF conformance and the migration guides).
+- Generate `llms.txt` from the book in CI and publish it with the docs site.
+- Optionally publish a thin `isis-report-mcp` MCP server wrapping the CLI in the
+  official registry.
 
 ### Performance and determinism
 
