@@ -66,7 +66,10 @@ fn to_mj(value: &Value) -> MjValue {
 }
 
 fn template_error(name: &str, error: minijinja::Error) -> Error {
-    Error::template(format!("Template {name:?} uses blocked constructs or invalid template: {error}"))
+    Error::template_field(
+        name,
+        format!("Template {name:?} uses blocked constructs or invalid template: {error}"),
+    )
 }
 
 fn safe_join(base: &Path, name: &str) -> Option<PathBuf> {

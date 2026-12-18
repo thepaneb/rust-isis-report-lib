@@ -264,6 +264,11 @@ impl Error {
     pub fn option_field(field: impl Into<String>, message: impl Into<String>) -> Self {
         Self::Option(Detail::field(field, message))
     }
+
+    /// Create a template error for a specific template.
+    pub fn template_field(field: impl Into<String>, message: impl Into<String>) -> Self {
+        Self::Template(Detail::field(field, message))
+    }
 }
 
 #[cfg(test)]

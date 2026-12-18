@@ -76,6 +76,7 @@ error: fn payload_field
 error: fn pdf
 error: fn signature
 error: fn template
+error: fn template_field
 error: struct Detail
 error: type Result
 export: fn build_workbook
