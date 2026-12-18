@@ -183,6 +183,7 @@ pub fn render_report_html(
 ///
 /// The default HTML output stays byte-compatible with the Python reference;
 /// PDF/UA generation opts into captions and explicit table header scopes.
+#[allow(clippy::too_many_arguments)] // one flag per output mode keeps the call sites explicit
 pub(crate) fn render_report_html_with_accessibility(
     dataset: &Value,
     layout: &Value,
