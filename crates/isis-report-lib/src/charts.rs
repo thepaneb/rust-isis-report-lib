@@ -98,25 +98,25 @@ pub fn bar_chart(labels: &[Value], values: &[Value], width: u32, height: u32, co
     let bar_w = (slot * 0.6).min(60.0);
     let label = chart_label("Bar", &labels);
     let mut parts = vec![format!(
-        r#"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"#
+        r##"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"##
     )];
     for (index, (label, value)) in labels.iter().zip(&numbers).enumerate() {
         let bar_h = ((value / span) * (bottom - top)).max(if *value != 0.0 { 2.0 } else { 0.0 });
         let x = slot * index as f64 + (slot - bar_w) / 2.0;
         let y = bottom - bar_h;
         parts.push(format!(
-            r#"<rect x="{x:.1}" y="{y:.1}" width="{bar_w:.1}" height="{bar_h:.1}" fill="{color}"/>"#
+            r##"<rect x="{x:.1}" y="{y:.1}" width="{bar_w:.1}" height="{bar_h:.1}" fill="{color}"/>"##
         ));
         if *value != 0.0 {
             parts.push(format!(
-                r#"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="11">{}</text>"#,
+                r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="11">{}</text>"##,
                 x + bar_w / 2.0,
                 y - 4.0,
                 format_g(*value)
             ));
         }
         parts.push(format!(
-            r#"<text x="{:.1}" y="{}" text-anchor="middle" font-size="11">{}</text>"#,
+            r##"<text x="{:.1}" y="{}" text-anchor="middle" font-size="11">{}</text>"##,
             slot * index as f64 + slot / 2.0,
             height - 8,
             escape_text(label)
@@ -143,24 +143,24 @@ pub fn horizontal_bar_chart(labels: &[Value], values: &[Value], width: u32, heig
     let total_h = (height as f64).max(plot_h + 20.0);
     let label = chart_label("Bar", &labels);
     let mut parts = vec![format!(
-        r#"<svg width="{width}" height="{total_h}" viewBox="0 0 {width} {total_h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"#
+        r##"<svg width="{width}" height="{total_h}" viewBox="0 0 {width} {total_h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"##
     )];
     for (index, (label, value)) in labels.iter().zip(&numbers).enumerate() {
         let y = 10.0 + index as f64 * (row_h + gap);
         let bar_w = ((value / span) * plot_w).max(if *value != 0.0 { 2.0 } else { 0.0 });
         parts.push(format!(
-            r#"<rect x="{left}" y="{y}" width="{bar_w:.1}" height="{row_h}" fill="{color}"/>"#
+            r##"<rect x="{left}" y="{y}" width="{bar_w:.1}" height="{row_h}" fill="{color}"/>"##
         ));
         if *value != 0.0 {
             parts.push(format!(
-                r#"<text x="{:.1}" y="{}" font-size="11">{}</text>"#,
+                r##"<text x="{:.1}" y="{}" font-size="11">{}</text>"##,
                 left + bar_w + 4.0,
                 y + 17.0,
                 format_g(*value)
             ));
         }
         parts.push(format!(
-            r#"<text x="{}" y="{}" text-anchor="end" font-size="11">{}</text>"#,
+            r##"<text x="{}" y="{}" text-anchor="end" font-size="11">{}</text>"##,
             left - 6.0,
             y + 17.0,
             escape_text(label)
@@ -187,7 +187,7 @@ pub fn line_chart(labels: &[Value], values: &[Value], width: u32, height: u32, c
     let y = |value: f64| bottom - (value - lo) / span * (bottom - top);
     let label = chart_label("Line", &labels);
     let mut parts = vec![format!(
-        r#"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"#
+        r##"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"##
     )];
     let points: Vec<String> = numbers
         .iter()
@@ -195,23 +195,23 @@ pub fn line_chart(labels: &[Value], values: &[Value], width: u32, height: u32, c
         .map(|(index, value)| format!("{:.1},{:.1}", x(index), y(*value)))
         .collect();
     parts.push(format!(
-        r#"<polyline points="{}" fill="none" stroke="{color}" stroke-width="2"/>"#,
+        r##"<polyline points="{}" fill="none" stroke="{color}" stroke-width="2"/>"##,
         points.join(" ")
     ));
     for (index, (label, value)) in labels.iter().zip(&numbers).enumerate() {
         parts.push(format!(
-            r#"<circle cx="{:.1}" cy="{:.1}" r="3" fill="{color}"/>"#,
+            r##"<circle cx="{:.1}" cy="{:.1}" r="3" fill="{color}"/>"##,
             x(index),
             y(*value)
         ));
         parts.push(format!(
-            r#"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="11">{}</text>"#,
+            r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="11">{}</text>"##,
             x(index),
             y(*value) - 8.0,
             format_g(*value)
         ));
         parts.push(format!(
-            r#"<text x="{:.1}" y="{}" text-anchor="middle" font-size="11">{}</text>"#,
+            r##"<text x="{:.1}" y="{}" text-anchor="middle" font-size="11">{}</text>"##,
             x(index),
             height - 8,
             escape_text(label)
@@ -257,7 +257,7 @@ pub fn sparkline(values: &Value, kind: &str, width: u32, height: u32, color: &st
     let pad = 2.0;
     let n = numbers.len();
     let mut parts = vec![format!(
-        r#"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sparkline">"#
+        r##"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sparkline">"##
     )];
     if kind == "line" {
         let step = if n > 1 { (width as f64 - 2.0 * pad) / (n - 1) as f64 } else { 0.0 };
@@ -268,7 +268,7 @@ pub fn sparkline(values: &Value, kind: &str, width: u32, height: u32, color: &st
         };
         if n == 1 {
             parts.push(format!(
-                r#"<circle cx="{:.1}" cy="{:.1}" r="2.5" fill="{color}"/>"#,
+                r##"<circle cx="{:.1}" cy="{:.1}" r="2.5" fill="{color}"/>"##,
                 width as f64 / 2.0,
                 height as f64 / 2.0
             ));
@@ -282,11 +282,11 @@ pub fn sparkline(values: &Value, kind: &str, width: u32, height: u32, color: &st
                 })
                 .collect();
             parts.push(format!(
-                r#"<polyline points="{}" fill="none" stroke="{color}" stroke-width="1.5"/>"#,
+                r##"<polyline points="{}" fill="none" stroke="{color}" stroke-width="1.5"/>"##,
                 points.join(" ")
             ));
             let (x, y) = point(n - 1, numbers[n - 1]);
-            parts.push(format!(r#"<circle cx="{x:.1}" cy="{y:.1}" r="2" fill="{color}"/>"#));
+            parts.push(format!(r##"<circle cx="{x:.1}" cy="{y:.1}" r="2" fill="{color}"/>"##));
         }
     } else {
         let slot = (width as f64 - 2.0 * pad) / n as f64;
@@ -295,7 +295,7 @@ pub fn sparkline(values: &Value, kind: &str, width: u32, height: u32, color: &st
             let bar_h = (((value - lo) / span) * (height as f64 - 2.0 * pad)).max(if *value != lo || hi == lo { 1.0 } else { 0.0 });
             let left = pad + slot * index as f64 + (slot - bar_w) / 2.0;
             parts.push(format!(
-                r#"<rect x="{left:.1}" y="{:.1}" width="{bar_w:.1}" height="{bar_h:.1}" fill="{color}"/>"#,
+                r##"<rect x="{left:.1}" y="{:.1}" width="{bar_w:.1}" height="{bar_h:.1}" fill="{color}"/>"##,
                 height as f64 - pad - bar_h
             ));
         }
@@ -321,7 +321,7 @@ pub fn pie_chart(labels: &[Value], values: &[Value], width: u32, height: u32, co
     let legend_x = 320.0;
     let label = chart_label("Pie", &labels);
     let mut parts = vec![format!(
-        r#"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"#
+        r##"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"##
     )];
     let mut angle = -90.0f64;
     for (index, (label, value)) in labels.iter().zip(&numbers).enumerate() {
@@ -334,15 +334,15 @@ pub fn pie_chart(labels: &[Value], values: &[Value], width: u32, height: u32, co
         let y2 = cy + radius * (angle + sweep).to_radians().sin();
         let color = &colors[index % colors.len()];
         parts.push(format!(
-            r#"<path d="M {cx},{cy} L {x1:.1},{y1:.1} A {radius},{radius} 0 {large},1 {x2:.1},{y2:.1} Z" fill="{color}"/>"#
+            r##"<path d="M {cx},{cy} L {x1:.1},{y1:.1} A {radius},{radius} 0 {large},1 {x2:.1},{y2:.1} Z" fill="{color}"/>"##
         ));
         let ly = 30.0 + index as f64 * 24.0;
         parts.push(format!(
-            r#"<rect x="{legend_x}" y="{:.1}" width="12" height="12" fill="{color}"/>"#,
+            r##"<rect x="{legend_x}" y="{:.1}" width="12" height="12" fill="{color}"/>"##,
             ly - 12.0
         ));
         parts.push(format!(
-            r#"<text x="{}" y="{ly}" font-size="12">{} ({:.0}%)</text>"#,
+            r##"<text x="{}" y="{ly}" font-size="12">{} ({:.0}%)</text>"##,
             legend_x + 18.0,
             escape_text(label),
             frac * 100.0
@@ -350,7 +350,7 @@ pub fn pie_chart(labels: &[Value], values: &[Value], width: u32, height: u32, co
         angle += sweep;
     }
     if donut {
-        parts.push(format!(r#"<circle cx="{cx}" cy="{cy}" r="{}" fill="white"/>"#, radius / 2.0));
+        parts.push(format!(r##"<circle cx="{cx}" cy="{cy}" r="{}" fill="white"/>"##, radius / 2.0));
     }
     parts.push("</svg>".to_string());
     Ok(parts.concat())
@@ -367,6 +367,497 @@ fn int_option(spec: &IndexMap<String, Value>, key: &str, default: i64) -> Result
             let value = pyops::py_int(value).map_err(|_| Error::option(format!("Invalid chart {key} (expected an integer)")))?;
             u32::try_from(value).map_err(|_| Error::option(format!("Invalid chart {key} (expected a positive integer)")))
         }
+    }
+}
+
+/// Filled area chart as an inline SVG string.
+pub fn area_chart(labels: &[Value], values: &[Value], width: u32, height: u32, color: &str) -> Result<String> {
+    let color = escape_attr(color);
+    let (labels, numbers) = check_series(labels, values)?;
+    let top = 22.0;
+    let bottom = height as f64 - 30.0;
+    let left = 40.0;
+    let right = width as f64 - 10.0;
+    let lo = 0.0f64.min(numbers.iter().copied().fold(f64::INFINITY, f64::min));
+    let hi = numbers.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let span = if (hi - lo) == 0.0 { 1.0 } else { hi - lo };
+    let n = numbers.len();
+    let step = if n > 1 { (right - left) / (n - 1) as f64 } else { 0.0 };
+    let x = |index: usize| left + step * index as f64;
+    let y = |value: f64| bottom - (value - lo) / span * (bottom - top);
+    let label = chart_label("Area", &labels);
+    let mut parts = vec![format!(
+        r##"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"##
+    )];
+    let points: Vec<String> = numbers
+        .iter()
+        .enumerate()
+        .map(|(index, value)| format!("{:.1},{:.1}", x(index), y(*value)))
+        .collect();
+    let line = points.join(" ");
+    let baseline = y(lo);
+    parts.push(format!(
+        r##"<polygon points="{:.1},{baseline:.1} {line} {:.1},{baseline:.1}" fill="{color}" fill-opacity="0.25"/>"##,
+        x(0),
+        x(n - 1)
+    ));
+    parts.push(format!(
+        r##"<polyline points="{line}" fill="none" stroke="{color}" stroke-width="2"/>"##
+    ));
+    for (index, (label, value)) in labels.iter().zip(&numbers).enumerate() {
+        parts.push(format!(
+            r##"<circle cx="{:.1}" cy="{:.1}" r="3" fill="{color}"/>"##,
+            x(index),
+            y(*value)
+        ));
+        parts.push(format!(
+            r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="11">{}</text>"##,
+            x(index),
+            y(*value) - 8.0,
+            format_g(*value)
+        ));
+        parts.push(format!(
+            r##"<text x="{:.1}" y="{}" text-anchor="middle" font-size="11">{}</text>"##,
+            x(index),
+            height - 8,
+            escape_text(label)
+        ));
+    }
+    parts.push(format!(
+        r##"<line x1="{left}" y1="{bottom}" x2="{right}" y2="{bottom}" stroke="#999"/>"##
+    ));
+    parts.push("</svg>".to_string());
+    Ok(parts.concat())
+}
+
+/// Scatter chart with axes (labels are x categories) as an inline SVG string.
+pub fn scatter_chart(labels: &[Value], values: &[Value], width: u32, height: u32, color: &str) -> Result<String> {
+    let color = escape_attr(color);
+    let (labels, numbers) = check_series(labels, values)?;
+    let top = 22.0;
+    let bottom = height as f64 - 30.0;
+    let left = 40.0;
+    let right = width as f64 - 10.0;
+    let lo = 0.0f64.min(numbers.iter().copied().fold(f64::INFINITY, f64::min));
+    let hi = numbers.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let span = if (hi - lo) == 0.0 { 1.0 } else { hi - lo };
+    let n = numbers.len();
+    let step = if n > 1 { (right - left) / (n - 1) as f64 } else { 0.0 };
+    let x = |index: usize| left + step * index as f64;
+    let y = |value: f64| bottom - (value - lo) / span * (bottom - top);
+    let label = chart_label("Scatter", &labels);
+    let mut parts = vec![format!(
+        r##"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"##
+    )];
+    parts.push(format!(
+        r##"<line x1="{left}" y1="{top}" x2="{left}" y2="{bottom}" stroke="#999"/>"##
+    ));
+    parts.push(format!(
+        r##"<line x1="{left}" y1="{bottom}" x2="{right}" y2="{bottom}" stroke="#999"/>"##
+    ));
+    for (index, (label, value)) in labels.iter().zip(&numbers).enumerate() {
+        parts.push(format!(
+            r##"<circle cx="{:.1}" cy="{:.1}" r="4" fill="{color}"/>"##,
+            x(index),
+            y(*value)
+        ));
+        parts.push(format!(
+            r##"<text x="{:.1}" y="{}" text-anchor="middle" font-size="11">{}</text>"##,
+            x(index),
+            height - 8,
+            escape_text(label)
+        ));
+    }
+    parts.push("</svg>".to_string());
+    Ok(parts.concat())
+}
+
+/// Half-donut gauge for one value as an inline SVG string.
+pub fn gauge_chart(value: &Value, minimum: f64, maximum: f64, label: &str, width: u32, height: u32, color: &str) -> Result<String> {
+    let color = escape_attr(color);
+    let number = pyops::py_float(value).map_err(|_| Error::option("Gauge value must be numeric"))?;
+    if maximum <= minimum {
+        return Err(Error::option("Gauge maximum must be greater than minimum"));
+    }
+    let fraction = ((number - minimum) / (maximum - minimum)).clamp(0.0, 1.0);
+    let cx = width as f64 / 2.0;
+    let cy = height as f64 - 20.0;
+    let radius = ((width as f64 / 2.0 - 20.0).min(height as f64 - 40.0)).max(1.0);
+    let arc = |part: f64| {
+        let angle = std::f64::consts::PI * (1.0 - part);
+        let end_x = cx + radius * angle.cos();
+        let end_y = cy - radius * angle.sin();
+        format!(
+            "M {:.1},{:.1} A {:.1},{:.1} 0 0,1 {:.1},{:.1}",
+            cx - radius,
+            cy,
+            radius,
+            radius,
+            end_x,
+            end_y
+        )
+    };
+    let name = escape_attr(&format!("Gauge: {}", format_g(number)));
+    let mut parts = vec![format!(
+        r##"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{name}">"##
+    )];
+    parts.push(format!(
+        r##"<path d="{}" fill="none" stroke="#e5e7eb" stroke-width="18"/>"##,
+        arc(1.0)
+    ));
+    if fraction > 0.0 {
+        parts.push(format!(
+            r##"<path d="{}" fill="none" stroke="{color}" stroke-width="18"/>"##,
+            arc(fraction)
+        ));
+    }
+    parts.push(format!(
+        r##"<text x="{cx:.1}" y="{:.1}" text-anchor="middle" font-size="22" font-weight="600">{}</text>"##,
+        cy - 12.0,
+        format_g(number)
+    ));
+    if !label.is_empty() {
+        parts.push(format!(
+            r##"<text x="{cx:.1}" y="{:.1}" text-anchor="middle" font-size="11">{}</text>"##,
+            cy + 8.0,
+            escape_text(label)
+        ));
+    }
+    parts.push("</svg>".to_string());
+    Ok(parts.concat())
+}
+
+/// Stacked bar chart (one segment per series) as an inline SVG string.
+pub fn stacked_bar_chart(labels: &[Value], series: &[Value], width: u32, height: u32, colors: Option<&[String]>) -> Result<String> {
+    let label_texts: Vec<String> = labels.iter().map(pyops::py_str).collect();
+    if label_texts.is_empty() || series.is_empty() {
+        return Err(Error::option("Stacked chart needs non-empty labels and series."));
+    }
+    let mut numbers: Vec<Vec<f64>> = Vec::with_capacity(series.len());
+    for item in series {
+        let Some(items) = item.as_array() else {
+            return Err(Error::option("Stacked chart series must be lists of numbers."));
+        };
+        let mut values = Vec::with_capacity(items.len());
+        for value in items {
+            values.push(pyops::py_float(value).map_err(|_| Error::option("Chart values must be numeric"))?);
+        }
+        if values.len() != label_texts.len() {
+            return Err(Error::option(format!(
+                "Chart labels ({}) and values ({}) must match in length.",
+                label_texts.len(),
+                values.len()
+            )));
+        }
+        numbers.push(values);
+    }
+    let palette: Vec<String> = match colors {
+        Some(colors) => colors.iter().map(|color| escape_attr(color)).collect(),
+        None => DEFAULT_COLORS.iter().map(|color| color.to_string()).collect(),
+    };
+    let totals: Vec<f64> = (0..label_texts.len())
+        .map(|index| numbers.iter().map(|item| item[index]).sum())
+        .collect();
+    let max_total = totals.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let span = if max_total > 0.0 { max_total } else { 1.0 };
+    let top = 22.0;
+    let bottom = height as f64 - 30.0;
+    let slot = width as f64 / label_texts.len() as f64;
+    let bar_w = (slot * 0.6).min(60.0);
+    let label = chart_label("Stacked bar", &label_texts);
+    let mut parts = vec![format!(
+        r##"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"##
+    )];
+    for (index, label) in label_texts.iter().enumerate() {
+        let left = slot * index as f64 + (slot - bar_w) / 2.0;
+        let mut cursor = bottom;
+        for (series_index, item) in numbers.iter().enumerate() {
+            let value = item[index];
+            if value <= 0.0 {
+                continue;
+            }
+            let bar_h = value / span * (bottom - top);
+            cursor -= bar_h;
+            let color = &palette[series_index % palette.len()];
+            parts.push(format!(
+                r##"<rect x="{left:.1}" y="{cursor:.1}" width="{bar_w:.1}" height="{bar_h:.1}" fill="{color}"/>"##
+            ));
+        }
+        parts.push(format!(
+            r##"<text x="{:.1}" y="{}" text-anchor="middle" font-size="11">{}</text>"##,
+            slot * index as f64 + slot / 2.0,
+            height - 8,
+            escape_text(label)
+        ));
+    }
+    parts.push(format!(
+        r##"<line x1="0" y1="{bottom}" x2="{width}" y2="{bottom}" stroke="#999"/>"##
+    ));
+    parts.push("</svg>".to_string());
+    Ok(parts.concat())
+}
+
+/// Heatmap grid (one row per label, cells colored by value) as inline SVG.
+pub fn heatmap_chart(
+    rows: &[Value],
+    values: &[Value],
+    col_labels: Option<&[Value]>,
+    width: u32,
+    height: Option<u32>,
+    min_color: &str,
+    max_color: &str,
+) -> Result<String> {
+    let row_labels: Vec<String> = rows.iter().map(pyops::py_str).collect();
+    let mut matrix: Vec<Vec<f64>> = Vec::with_capacity(values.len());
+    for item in values {
+        let Some(items) = item.as_array() else {
+            return Err(Error::option("Heatmap values must be numeric rows"));
+        };
+        let mut row = Vec::with_capacity(items.len());
+        for value in items {
+            row.push(pyops::py_float(value).map_err(|_| Error::option("Heatmap values must be numeric rows"))?);
+        }
+        matrix.push(row);
+    }
+    if row_labels.is_empty() || matrix.is_empty() {
+        return Err(Error::option("Heatmap needs non-empty rows and values."));
+    }
+    let columns = matrix[0].len();
+    if columns == 0 || matrix.iter().any(|row| row.len() != columns) {
+        return Err(Error::option("Heatmap rows must have the same non-zero length."));
+    }
+    let numbers: Vec<f64> = matrix.iter().flatten().copied().collect();
+    let lo = numbers.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = numbers.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let column_labels: Vec<String> = col_labels
+        .map(|labels| labels.iter().map(pyops::py_str).collect())
+        .unwrap_or_default();
+    let left = 110.0;
+    let top = if column_labels.is_empty() { 24.0 } else { 40.0 };
+    let cell_h = 24.0;
+    let cell_w = ((width as f64 - left - 10.0) / columns as f64).max(8.0);
+    let total_h = height
+        .map(f64::from)
+        .unwrap_or(top + row_labels.len().max(matrix.len()) as f64 * cell_h + 10.0);
+    let mut parts = vec![format!(
+        r##"<svg width="{width}" height="{total_h}" viewBox="0 0 {width} {total_h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Heatmap">"##
+    )];
+    for (index, label) in column_labels.iter().take(columns).enumerate() {
+        parts.push(format!(
+            r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="11">{}</text>"##,
+            left + index as f64 * cell_w + cell_w / 2.0,
+            top - 8.0,
+            escape_text(label)
+        ));
+    }
+    for (row_index, label) in row_labels.iter().enumerate() {
+        let y = top + row_index as f64 * cell_h;
+        parts.push(format!(
+            r##"<text x="{:.1}" y="{:.1}" text-anchor="end" font-size="11">{}</text>"##,
+            left - 6.0,
+            y + 16.0,
+            escape_text(label)
+        ));
+        let Some(row) = matrix.get(row_index) else {
+            continue;
+        };
+        for (column, value) in row.iter().enumerate() {
+            let fill = if hi <= lo {
+                max_color.to_string()
+            } else {
+                color_scale_fill(*value, lo, hi, min_color, max_color)?
+            };
+            parts.push(format!(
+                r##"<rect x="{:.1}" y="{y:.1}" width="{cell_w:.1}" height="{cell_h:.1}" fill="{}"/>"##,
+                left + column as f64 * cell_w,
+                escape_attr(&fill)
+            ));
+            parts.push(format!(
+                r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="10" fill="{}">{}</text>"##,
+                left + column as f64 * cell_w + cell_w / 2.0,
+                y + 16.0,
+                fill_text_color(&fill),
+                format_g(*value)
+            ));
+        }
+    }
+    parts.push("</svg>".to_string());
+    Ok(parts.concat())
+}
+
+/// Radar/spider chart (one series, at least three axes) as inline SVG.
+pub fn radar_chart(labels: &[Value], values: &[Value], width: u32, height: u32, color: &str, levels: u32) -> Result<String> {
+    let color = escape_attr(color);
+    let (labels, numbers) = check_series(labels, values)?;
+    if numbers.len() < 3 {
+        return Err(Error::option("Radar chart needs at least three axes."));
+    }
+    let cx = width as f64 / 2.0;
+    let cy = height as f64 / 2.0;
+    let radius = (width.min(height) as f64 / 2.0 - 45.0).max(1.0);
+    let lo = 0.0f64.min(numbers.iter().copied().fold(f64::INFINITY, f64::min));
+    let hi = numbers.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let span = if (hi - lo) == 0.0 { 1.0 } else { hi - lo };
+    let count = numbers.len();
+    let point = |index: usize, scale: f64| {
+        let angle = -std::f64::consts::PI / 2.0 + 2.0 * std::f64::consts::PI * index as f64 / count as f64;
+        (cx + radius * scale * angle.cos(), cy + radius * scale * angle.sin())
+    };
+    let mut parts = vec![format!(
+        r##"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Radar chart">"##
+    )];
+    let levels = levels.max(1);
+    for level in 1..=levels {
+        let ring: Vec<String> = (0..count)
+            .map(|index| {
+                let (x, y) = point(index, level as f64 / levels as f64);
+                format!("{x:.1},{y:.1}")
+            })
+            .collect();
+        parts.push(format!(r##"<polygon points="{}" fill="none" stroke="#e5e7eb"/>"##, ring.join(" ")));
+    }
+    for (index, label) in labels.iter().enumerate() {
+        let (x, y) = point(index, 1.0);
+        parts.push(format!(
+            r##"<line x1="{cx:.1}" y1="{cy:.1}" x2="{x:.1}" y2="{y:.1}" stroke="#e5e7eb"/>"##
+        ));
+        let (lx, ly) = point(index, 1.12);
+        let anchor = if (lx - cx).abs() < 5.0 {
+            "middle"
+        } else if lx > cx {
+            "start"
+        } else {
+            "end"
+        };
+        parts.push(format!(
+            r##"<text x="{lx:.1}" y="{ly:.1}" text-anchor="{anchor}" font-size="11">{}</text>"##,
+            escape_text(label)
+        ));
+    }
+    let data: Vec<String> = numbers
+        .iter()
+        .enumerate()
+        .map(|(index, value)| {
+            let (x, y) = point(index, (value - lo) / span);
+            format!("{x:.1},{y:.1}")
+        })
+        .collect();
+    parts.push(format!(
+        r##"<polygon points="{}" fill="{color}" fill-opacity="0.3" stroke="{color}" stroke-width="2"/>"##,
+        data.join(" ")
+    ));
+    parts.push("</svg>".to_string());
+    Ok(parts.concat())
+}
+
+/// Waterfall chart of deltas (running total) as inline SVG.
+pub fn waterfall_chart(labels: &[Value], values: &[Value], width: u32, height: u32, color: &str, negative_color: &str) -> Result<String> {
+    let positive = escape_attr(color);
+    let negative = escape_attr(negative_color);
+    let (labels, numbers) = check_series(labels, values)?;
+    let mut running = 0.0;
+    let mut bars: Vec<(f64, f64)> = Vec::with_capacity(numbers.len());
+    for value in &numbers {
+        let start = running;
+        running += value;
+        bars.push((start, running));
+    }
+    let mut bounds: Vec<f64> = bars.iter().flat_map(|(start, end)| [*start, *end]).collect();
+    bounds.push(0.0);
+    let lo = bounds.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = bounds.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let span = if (hi - lo) == 0.0 { 1.0 } else { hi - lo };
+    let top = 22.0;
+    let bottom = height as f64 - 30.0;
+    let left = 40.0;
+    let right = width as f64 - 10.0;
+    let plot_h = bottom - top;
+    let n = bars.len();
+    let slot = (right - left) / n as f64;
+    let bar_w = (slot * 0.6).min(60.0);
+    let y = |value: f64| bottom - (value - lo) / span * plot_h;
+    let mut parts = vec![format!(
+        r##"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Waterfall chart">"##
+    )];
+    let mut previous: Option<f64> = None;
+    for (index, (start, end)) in bars.iter().enumerate() {
+        let x = left + slot * index as f64 + (slot - bar_w) / 2.0;
+        let top_y = y(*start).min(y(*end));
+        let bottom_y = y(*start).max(y(*end));
+        let fill = if end >= start { &positive } else { &negative };
+        parts.push(format!(
+            r##"<rect x="{x:.1}" y="{top_y:.1}" width="{bar_w:.1}" height="{:.1}" fill="{fill}"/>"##,
+            (bottom_y - top_y).max(1.0)
+        ));
+        let delta = end - start;
+        let signed = format!("{}{}", if delta >= 0.0 { "+" } else { "" }, format_g(delta));
+        parts.push(format!(
+            r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-size="11">{signed}</text>"##,
+            x + bar_w / 2.0,
+            top_y - 4.0
+        ));
+        parts.push(format!(
+            r##"<text x="{:.1}" y="{}" text-anchor="middle" font-size="11">{}</text>"##,
+            x + bar_w / 2.0,
+            height - 8,
+            escape_text(&labels[index])
+        ));
+        if let Some(previous) = previous {
+            parts.push(format!(
+                r##"<line x1="{previous:.1}" y1="{:.1}" x2="{x:.1}" y2="{:.1}" stroke="#999" stroke-dasharray="3"/>"##,
+                y(*start),
+                y(*start)
+            ));
+        }
+        previous = Some(x + bar_w);
+    }
+    parts.push(format!(
+        r##"<line x1="{left}" y1="{:.1}" x2="{right}" y2="{:.1}" stroke="#999"/>"##,
+        y(0.0),
+        y(0.0)
+    ));
+    parts.push("</svg>".to_string());
+    Ok(parts.concat())
+}
+
+/// Interpolate a `#rrggbb` fill between the min and max colors (clamped).
+fn color_scale_fill(value: f64, low: f64, high: f64, min_color: &str, max_color: &str) -> Result<String> {
+    let (lo_r, lo_g, lo_b) = parse_hex_color(min_color, "color_scale")?;
+    let (hi_r, hi_g, hi_b) = parse_hex_color(max_color, "color_scale")?;
+    let t = if high == low {
+        0.5
+    } else {
+        ((value - low) / (high - low)).clamp(0.0, 1.0)
+    };
+    let mix = |lo: i64, hi: i64| (lo as f64 + (hi - lo) as f64 * t).round() as i64;
+    Ok(format!("#{:02X}{:02X}{:02X}", mix(lo_r, hi_r), mix(lo_g, hi_g), mix(lo_b, hi_b)))
+}
+
+fn parse_hex_color(value: &str, name: &str) -> Result<(i64, i64, i64)> {
+    let text = value.trim().trim_start_matches('#');
+    if text.len() != 6 || !text.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(Error::option(format!("Invalid {name} (expected #rrggbb): {value:?}")));
+    }
+    let channel = |range: std::ops::Range<usize>| i64::from_str_radix(&text[range], 16).unwrap_or(0);
+    Ok((channel(0..2), channel(2..4), channel(4..6)))
+}
+
+/// Pick readable text (`#ffffff` or `#111111`) for a hex fill.
+fn fill_text_color(fill: &str) -> String {
+    let value = fill.trim_start_matches('#');
+    if value.len() != 6 {
+        return "#111111".to_string();
+    }
+    let channel = |index: usize| {
+        u8::from_str_radix(&value[index..index + 2], 16)
+            .map(|value| f64::from(value) / 255.0)
+            .unwrap_or(0.0)
+    };
+    let luminance = 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
+    if luminance < 0.5 {
+        "#ffffff".to_string()
+    } else {
+        "#111111".to_string()
     }
 }
 
@@ -388,6 +879,67 @@ pub fn build_chart(spec: &IndexMap<String, Value>) -> Result<String> {
             spec.get("orientation").and_then(Value::as_str).unwrap_or("vertical"),
         ),
         "line" => line_chart(&labels, &values, width, height, color),
+        "area" => area_chart(&labels, &values, width, height, color),
+        "scatter" => scatter_chart(&labels, &values, width, height, color),
+        "gauge" => {
+            let Some(first) = values.first() else {
+                return Err(Error::option("Gauge chart needs a value."));
+            };
+            gauge_chart(
+                first,
+                spec.get("minimum").and_then(|value| pyops::py_float(value).ok()).unwrap_or(0.0),
+                spec.get("maximum").and_then(|value| pyops::py_float(value).ok()).unwrap_or(100.0),
+                &spec.get("label").map(pyops::py_str).unwrap_or_default(),
+                int_option(spec, "width", 300)?,
+                int_option(spec, "height", 170)?,
+                color,
+            )
+        }
+        "stacked" => {
+            let series = match spec.get("series") {
+                Some(Value::Array(series)) => series.clone(),
+                _ => vec![Value::Array(values.clone())],
+            };
+            let colors = spec.get("colors").and_then(Value::as_array).map(|colors| {
+                colors
+                    .iter()
+                    .filter_map(|color| color.as_str().map(str::to_string))
+                    .collect::<Vec<_>>()
+            });
+            stacked_bar_chart(&labels, &series, width, height, colors.as_deref())
+        }
+        "heatmap" => {
+            let col_labels = spec.get("col_labels").and_then(Value::as_array).cloned();
+            let height = match spec.get("height") {
+                None | Some(Value::Null) => None,
+                Some(_) => Some(int_option(spec, "height", 0)?),
+            };
+            heatmap_chart(
+                &labels,
+                &values,
+                col_labels.as_deref(),
+                width,
+                height,
+                spec.get("min_color").and_then(Value::as_str).unwrap_or("#f1f5f9"),
+                spec.get("max_color").and_then(Value::as_str).unwrap_or("#0A2F46"),
+            )
+        }
+        "radar" => radar_chart(
+            &labels,
+            &values,
+            int_option(spec, "width", 400)?,
+            int_option(spec, "height", 400)?,
+            color,
+            4,
+        ),
+        "waterfall" => waterfall_chart(
+            &labels,
+            &values,
+            width,
+            height,
+            spec.get("color").and_then(Value::as_str).unwrap_or("#1B7A3D"),
+            spec.get("negative_color").and_then(Value::as_str).unwrap_or("#B03A3A"),
+        ),
         "pie" | "donut" => {
             let colors = spec.get("colors").and_then(Value::as_array).map(|colors| {
                 colors
@@ -398,7 +950,7 @@ pub fn build_chart(spec: &IndexMap<String, Value>) -> Result<String> {
             pie_chart(&labels, &values, width, height, colors.as_deref(), kind == "donut")
         }
         other => Err(Error::option(format!(
-            "Unknown chart kind: {other:?} (expected one of bar|line|pie|donut)"
+            "Unknown chart kind: {other:?} (expected one of bar|line|area|scatter|gauge|stacked|heatmap|radar|waterfall|pie|donut)"
         ))),
     }
 }
@@ -431,7 +983,7 @@ mod tests {
     #[test]
     fn bar_chart_scales_to_max() {
         let svg = bar_chart(&labels(&["A", "B"]), &numbers(&[5.0, 10.0]), 200, 100, "#0A2F46", "vertical").unwrap();
-        assert!(svg.contains(r#"height="48.0""#));
+        assert!(svg.contains(r##"height="48.0""##));
     }
 
     #[test]
@@ -535,6 +1087,8 @@ mod extra_tests {
         spec.insert("kind".into(), Value::String("donut".into()));
         assert!(build_chart(&spec).unwrap().contains("<circle"));
         spec.insert("kind".into(), Value::String("area".into()));
+        assert!(build_chart(&spec).unwrap().contains("<polygon"));
+        spec.insert("kind".into(), Value::String("bubble".into()));
         assert!(build_chart(&spec).is_err());
 
         spec.insert("kind".into(), Value::String("bar".into()));
@@ -583,5 +1137,42 @@ mod extra_tests {
         assert!(bar_chart(&labels(&["A"]), &numbers(&[1.0]), 400, 200, "#0A2F46", "horizontal").is_ok());
         assert!(bar_chart(&labels(&["A"]), &numbers(&[1.0]), 400, 200, "#0A2F46", "vertical").is_ok());
         assert!(bar_chart(&labels(&["A"]), &numbers(&[1.0]), 400, 200, "#0A2F46", "diagonal").is_err());
+    }
+
+    #[test]
+    fn extra_chart_kinds_render_svg() {
+        use serde_json::json;
+
+        let label_list = labels(&["Jan", "Fev", "Mar"]);
+        let value_list = numbers(&[10.0, 20.0, 15.0]);
+        assert!(area_chart(&label_list, &value_list, 600, 300, "#000").unwrap().contains("<polygon"));
+        assert!(scatter_chart(&label_list, &value_list, 600, 300, "#000")
+            .unwrap()
+            .contains("<circle"));
+
+        let gauge = gauge_chart(&Value::Int(42), 0.0, 100.0, "Score", 300, 170, "#000").unwrap();
+        assert!(gauge.contains("Gauge: 42"), "{gauge}");
+        assert!(gauge_chart(&Value::Int(1), 10.0, 0.0, "", 300, 170, "#000").is_err());
+
+        let series = vec![Value::from_json(json!([1, 2, 3])), Value::from_json(json!([2, 1, 1]))];
+        assert!(stacked_bar_chart(&label_list, &series, 600, 300, None).unwrap().contains("<rect"));
+
+        let matrix = vec![Value::from_json(json!([1.0, 2.0])), Value::from_json(json!([3.0, 4.0]))];
+        let rows = labels(&["A", "B"]);
+        let columns = labels(&["X", "Y"]);
+        assert!(heatmap_chart(&rows, &matrix, Some(&columns), 600, None, "#f1f5f9", "#0A2F46")
+            .unwrap()
+            .contains("<rect"));
+
+        assert!(radar_chart(&label_list, &value_list, 400, 400, "#000", 4)
+            .unwrap()
+            .contains("<polygon"));
+        assert!(radar_chart(&labels(&["A", "B"]), &numbers(&[1.0, 2.0]), 400, 400, "#000", 4).is_err());
+        assert!(waterfall_chart(&label_list, &value_list, 600, 300, "#1B7A3D", "#B03A3A")
+            .unwrap()
+            .contains("<rect"));
+
+        let spec = Value::from_json(json!({"kind": "area", "labels": ["A"], "values": [1]}));
+        assert!(build_chart(spec.as_object().unwrap()).is_ok());
     }
 }
