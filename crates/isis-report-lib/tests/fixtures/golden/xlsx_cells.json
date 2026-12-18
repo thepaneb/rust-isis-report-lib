@@ -311,7 +311,7 @@
       {
         "sheet": "Summary",
         "ref": "B2",
-        "value": "Value",
+        "value": "Valor",
         "number_format": "General",
         "bold": true,
         "italic": false,
@@ -1544,7 +1544,7 @@
       {
         "sheet": "Summary",
         "ref": "B2",
-        "value": "Value",
+        "value": "Valor",
         "number_format": "General",
         "bold": true,
         "italic": false,

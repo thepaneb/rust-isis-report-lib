@@ -1313,7 +1313,7 @@ mod xlsx_impl {
         let title = meta.and_then(|meta| meta.get("title")).and_then(Value::as_str);
         let sub_title = meta.and_then(|meta| meta.get("sub_title")).and_then(Value::as_str);
         let symbol = currency_symbol(meta);
-        let locale = meta.and_then(|meta| meta.get("locale")).and_then(Value::as_str).unwrap_or("pt-BR");
+        let locale = meta.and_then(|meta| meta.get("locale")).and_then(Value::as_str).unwrap_or("");
 
         let header_format = Format::new()
             .set_bold()
