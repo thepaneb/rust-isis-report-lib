@@ -170,6 +170,7 @@ pub fn normalize_watermark(value: &Value) -> Result<Option<Watermark>> {
 }
 
 /// Convenience used by the payload layer when `meta.logo` is present.
+#[cfg(test)]
 pub fn normalize_logo(value: &Value) -> Result<Option<String>> {
     if value.is_null() {
         return Ok(None);

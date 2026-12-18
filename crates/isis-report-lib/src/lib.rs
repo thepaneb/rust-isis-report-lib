@@ -48,26 +48,26 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-pub mod api;
-pub mod charts;
+pub(crate) mod api;
+pub(crate) mod charts;
 #[cfg(feature = "cli")]
 pub mod cli;
 #[cfg(feature = "barcode")]
-pub mod codes;
-pub mod crosstab;
-pub mod error;
-pub mod export;
+pub(crate) mod codes;
+pub(crate) mod crosstab;
+pub(crate) mod error;
+pub(crate) mod export;
 pub mod formatting;
 pub mod inputs;
 pub mod layout;
 pub mod logging;
-pub mod media;
-pub mod options;
+pub(crate) mod media;
+pub(crate) mod options;
 #[cfg(feature = "pades")]
 pub mod pades;
-pub mod payload;
+pub(crate) mod payload;
 #[cfg(feature = "pdf")]
-pub mod pdf;
+pub(crate) mod pdf;
 #[cfg(feature = "pdf")]
 mod pdf_attachments;
 #[cfg(feature = "pdf")]
@@ -76,12 +76,12 @@ pub(crate) mod pyops;
 #[cfg(feature = "python")]
 pub mod python;
 pub mod rendering;
-pub mod report;
-pub mod service;
+pub(crate) mod report;
+pub(crate) mod service;
 pub mod signing;
 pub mod text;
-pub mod toon;
-pub mod value;
+pub(crate) mod toon;
+pub(crate) mod value;
 #[cfg(all(feature = "wasm", target_arch = "wasm32"))]
 pub mod wasm;
 

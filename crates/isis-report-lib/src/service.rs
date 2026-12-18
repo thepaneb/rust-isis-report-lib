@@ -2,17 +2,22 @@
 
 #[cfg(feature = "pdf")]
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::path::Path;
+use std::path::PathBuf;
 
 use indexmap::IndexMap;
 
 use crate::charts::build_chart;
-use crate::crosstab::{build_crosstab, Crosstab};
+use crate::crosstab::build_crosstab;
+#[cfg(test)]
+use crate::crosstab::Crosstab;
 use crate::error::{Error, Result};
 use crate::formatting::normalize_footnote;
 use crate::layout::{assign_report_footnotes, build_report, collect_footnotes, infer_layout, is_template_format, template_header_layout};
 use crate::media::normalize_image_src;
 use crate::payload::{normalize_payload, Limits, Meta, Payload};
+#[cfg(test)]
 use crate::pyops;
 use crate::value::Value;
 
@@ -697,21 +702,25 @@ impl ReportService {
 pub type TabularReportService = ReportService;
 
 /// Convenience helper used by tests and embedders.
+#[cfg(test)]
 pub fn meta_value(meta: &Meta) -> Value {
     meta.to_value()
 }
 
 /// Convenience helper for callers that already have a `Crosstab`.
+#[cfg(test)]
 pub fn crosstab_value(crosstab: &Crosstab) -> Value {
     crosstab.to_value()
 }
 
 /// Validate a section source without building the section.
+#[cfg(test)]
 pub fn validate_section_source(section: &IndexMap<String, Value>) -> Result<String> {
     section_source(section)
 }
 
 /// Python-like text for diagnostics.
+#[cfg(test)]
 pub fn value_text(value: &Value) -> String {
     pyops::py_str(value)
 }
@@ -722,6 +731,7 @@ fn svg_with_title(svg: &str, title: &str) -> String {
 }
 
 /// Template directory validation used by the API layer.
+#[cfg(test)]
 pub fn validate_template_dir(directory: Option<&Path>) -> Result<Option<PathBuf>> {
     match directory {
         None => Ok(None),
