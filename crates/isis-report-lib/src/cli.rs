@@ -49,6 +49,10 @@ pub enum Command {
     Generate(GenerateArgs),
     /// Render HTML or plain text (no browser needed).
     Render(RenderArgs),
+    /// Serve a live HTML preview of a report on localhost.
+    Serve(ServeArgs),
+    /// Scaffold a starter report project.
+    Init(InitArgs),
     /// Lint a template against the rendering context.
     Lint(LintArgs),
     /// Print the report payload JSON Schema.
@@ -690,6 +694,56 @@ pub struct LintArgs {
     pub template_dir: Option<PathBuf>,
 }
 
+/// Arguments for `serve`.
+#[derive(Debug, clap::Args)]
+#[non_exhaustive]
+pub struct ServeArgs {
+    /// Input file (.json, .jsonl, .toon or .csv).
+    pub input: PathBuf,
+    /// Bind address (default: 127.0.0.1, local only).
+    #[arg(long, default_value = "127.0.0.1")]
+    pub host: String,
+    /// Port (0 picks a free one).
+    #[arg(short, long, default_value_t = 8000)]
+    pub port: u16,
+    /// Open the preview in the default browser.
+    #[arg(long)]
+    pub open: bool,
+    /// Reload the preview when the input or templates change.
+    #[arg(long)]
+    pub watch: bool,
+    /// Override input format detection.
+    #[arg(long, value_enum, default_value = "auto")]
+    pub input_format: InputFormat,
+    /// Override the payload locale.
+    #[arg(long)]
+    pub locale: Option<String>,
+    /// Inline CSS into HTML (requires the `email` feature).
+    #[arg(long)]
+    pub inline_css: bool,
+    /// CSV delimiter (one ASCII character).
+    #[arg(long, default_value = ",")]
+    pub delimiter: String,
+    /// Custom template directory.
+    #[arg(long)]
+    pub template_dir: Option<PathBuf>,
+    /// Template name.
+    #[arg(long, default_value = "tabular.jinja")]
+    pub template_name: String,
+}
+
+/// Arguments for `init`.
+#[derive(Debug, clap::Args)]
+#[non_exhaustive]
+pub struct InitArgs {
+    /// Target directory.
+    #[arg(default_value = ".")]
+    pub directory: PathBuf,
+    /// Overwrite existing files.
+    #[arg(long)]
+    pub force: bool,
+}
+
 fn detect_input_format(path: &Path, explicit: &InputFormat) -> Result<&'static str> {
     if path == Path::new("-") && matches!(explicit, InputFormat::Auto) {
         return Err(Error::option(
@@ -1155,6 +1209,220 @@ fn run_lint(args: LintArgs) -> Result<bool> {
     }
 }
 
+/// Starter payload written by `init`.
+const INIT_PAYLOAD: &str = r#"{
+  "meta": {"title": "Sales report", "locale": "pt-BR"},
+  "layout": {
+    "company": {"label": "Company", "format_mask": "str"},
+    "orders": {
+      "order": {"label": "Order", "format_mask": "int"},
+      "total": {"label": "Total", "format_mask": "currency", "aggregate": "sum"},
+      "items": {
+        "product": {"label": "Product"},
+        "qty": {"label": "Qty", "format_mask": "int", "aggregate": "sum"},
+        "price": {"label": "Price", "format_mask": "currency"}
+      }
+    }
+  },
+  "data": [
+    {
+      "company": "ACME",
+      "orders": [
+        {"order": 1, "total": 150.0, "items": [{"product": "Pen", "qty": 10, "price": 5.0}]},
+        {"order": 2, "total": 90.0, "items": [{"product": "Pencil", "qty": 30, "price": 3.0}]}
+      ]
+    }
+  ]
+}
+"#;
+
+/// Starter template written by `init`.
+const INIT_TEMPLATE: &str = "{% extends 'tabular.jinja' %}
+{% block content %}
+{{ super() }}
+<p style=\"text-align:right;font-size:11px\">Prepared by {{ meta.printed_at }}</p>
+{% endblock %}
+";
+
+/// Starter README written by `init`.
+const INIT_README: &str = "# My isis-report project
+
+- `payload.json` - an example report payload (meta + layout + data).
+- `templates/report.jinja` - a custom template extending the bundled one.
+
+Generate a PDF:
+
+```console
+isis-report generate payload.json -o report.pdf --template-dir templates --template-name report.jinja
+```
+
+Live preview while editing:
+
+```console
+isis-report serve payload.json --open --watch
+```
+";
+
+fn run_init(args: InitArgs) -> Result<()> {
+    let files = [
+        (args.directory.join("payload.json"), INIT_PAYLOAD),
+        (args.directory.join("templates").join("report.jinja"), INIT_TEMPLATE),
+        (args.directory.join("README.md"), INIT_README),
+    ];
+    let existing: Vec<String> = files
+        .iter()
+        .filter(|(path, _)| path.exists())
+        .map(|(path, _)| path.display().to_string())
+        .collect();
+    if !existing.is_empty() && !args.force {
+        return Err(Error::option(format!("already exists (use --force): {}", existing.join(", "))));
+    }
+    for (path, content) in files {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| Error::message(format!("Cannot create {}: {error}", parent.display())))?;
+        }
+        std::fs::write(&path, content).map_err(|error| Error::message(format!("Cannot write {}: {error}", path.display())))?;
+        println!("{}", path.display());
+    }
+    Ok(())
+}
+
+fn run_serve(args: ServeArgs) -> Result<()> {
+    use std::io::{BufRead, BufReader};
+    use std::net::TcpListener;
+
+    let listener = TcpListener::bind((args.host.as_str(), args.port))
+        .map_err(|error| Error::option(format!("Cannot listen on {}:{}: {error}", args.host, args.port)))?;
+    let port = listener
+        .local_addr()
+        .map_err(|error| Error::option(format!("Cannot read the server address: {error}")))?
+        .port();
+    let url = format!("http://{}:{port}/", args.host);
+    println!("serving {} at {url} (Ctrl+C to stop)", args.input.display());
+    if args.open {
+        open_browser(&url);
+    }
+    for stream in listener.incoming() {
+        let Ok(mut stream) = stream else {
+            continue;
+        };
+        let mut request_line = String::new();
+        {
+            let mut reader = BufReader::new(&mut stream);
+            if reader.read_line(&mut request_line).is_err() {
+                continue;
+            }
+            let mut header = String::new();
+            while reader.read_line(&mut header).map(|read| read > 0).unwrap_or(false) {
+                if header.trim().is_empty() {
+                    break;
+                }
+                header.clear();
+            }
+        }
+        let path = request_line.split_whitespace().nth(1).unwrap_or("/").to_string();
+        let (content_type, body) = if path == "/__version" {
+            ("text/plain; charset=utf-8", watch_version(&args).to_string())
+        } else {
+            ("text/html; charset=utf-8", render_preview(&args))
+        };
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        let _ = stream.write_all(response.as_bytes());
+        let _ = stream.write_all(body.as_bytes());
+        let _ = stream.flush();
+    }
+    Ok(())
+}
+
+fn render_preview(args: &ServeArgs) -> String {
+    match preview_html(args) {
+        Ok(html) => html,
+        Err(error) => format!(
+            "<pre style='color:#b00020;font-family:monospace'>isis-report: error: {}</pre>",
+            escape_html(&error.to_string())
+        ),
+    }
+}
+
+fn preview_html(args: &ServeArgs) -> Result<String> {
+    let delimiter = first_delimiter(&args.delimiter)?;
+    let format = detect_input_format(&args.input, &args.input_format)?;
+    let mut payload = load_payload_with_limits(&args.input, format, delimiter, None)?;
+    apply_locale(&mut payload, args.locale.as_deref());
+    let options = RenderOptions {
+        template_dir: args.template_dir.clone(),
+        template_name: args.template_name.clone(),
+        inline_css: args.inline_css,
+        interactive: false,
+        limits: None,
+    };
+    let html = Report::from_value(payload)?.render_html(&options)?;
+    Ok(if args.watch { inject_reload(&html) } else { html })
+}
+
+/// Add the auto-reload script that polls `/__version`.
+fn inject_reload(html: &str) -> String {
+    const SCRIPT: &str = "<script>let seen;setInterval(async()=>{const r=await fetch('/__version');const n=await r.text();if(seen===undefined)seen=n;else if(n!==seen)location.reload()},1000)</script>";
+    match html.rfind("</body>") {
+        Some(index) => format!("{}{SCRIPT}{}", &html[..index], &html[index..]),
+        None => format!("{html}{SCRIPT}"),
+    }
+}
+
+/// A counter over the modification times and sizes of the watched files.
+fn watch_version(args: &ServeArgs) -> u128 {
+    let mut files = vec![args.input.clone()];
+    if let Some(directory) = &args.template_dir {
+        let mut pending = vec![directory.clone()];
+        while let Some(path) = pending.pop() {
+            let Ok(entries) = std::fs::read_dir(&path) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let entry_path = entry.path();
+                if entry_path.is_dir() {
+                    pending.push(entry_path);
+                } else {
+                    files.push(entry_path);
+                }
+            }
+        }
+    }
+    let mut version = 0u128;
+    for path in files {
+        if let Ok(metadata) = std::fs::metadata(&path) {
+            let modified = metadata
+                .modified()
+                .ok()
+                .and_then(|modified| modified.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|duration| duration.as_nanos())
+                .unwrap_or_default();
+            version = version.wrapping_add(modified ^ metadata.len() as u128);
+        }
+    }
+    version
+}
+
+fn open_browser(url: &str) {
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("cmd").args(["/C", "start", "", url]).spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+}
+
+fn escape_html(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
 fn read_key_file(path: &Path, require_permissions: bool) -> Result<Vec<u8>> {
     let data = std::fs::read(path).map_err(|error| Error::option(format!("Cannot read key file {path:?}: {error}")))?;
     #[cfg(unix)]
@@ -1289,6 +1557,8 @@ pub fn main() -> std::process::ExitCode {
     let result = match cli.command {
         Command::Generate(args) => run_generate(args, pdf).map(|_| true),
         Command::Render(args) => run_render(args).map(|_| true),
+        Command::Serve(args) => run_serve(args).map(|_| true),
+        Command::Init(args) => run_init(args).map(|_| true),
         Command::Lint(args) => run_lint(args),
         Command::Schema { output } => {
             let text = serde_json::to_string_pretty(&payload_schema()).unwrap_or_default();
@@ -1371,6 +1641,8 @@ pub fn run_with_args(args: &[&str]) -> i32 {
     let result = match cli.command {
         Command::Generate(args) => run_generate(args, pdf).map(|_| true),
         Command::Render(args) => run_render(args).map(|_| true),
+        Command::Serve(args) => run_serve(args).map(|_| true),
+        Command::Init(args) => run_init(args).map(|_| true),
         Command::Lint(args) => run_lint(args),
         Command::Schema { output } => {
             let text = serde_json::to_string_pretty(&payload_schema()).unwrap_or_default();
@@ -2384,5 +2656,52 @@ mod extra_tests {
             Command::Render(args) => assert!(args.interactive),
             _ => panic!("expected the render command"),
         }
+    }
+    #[test]
+    fn parses_serve_flags() {
+        let parsed = parse_from(["isis-report", "serve", "in.json", "--watch", "--port", "0", "--open"]).unwrap();
+        match parsed.cli.command {
+            Command::Serve(args) => {
+                assert!(args.watch);
+                assert!(args.open);
+                assert_eq!(args.port, 0);
+            }
+            _ => panic!("expected the serve command"),
+        }
+    }
+
+    #[test]
+    fn init_scaffolds_a_project() {
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("project");
+        let path = target.to_str().unwrap();
+        assert_eq!(run_with_args(&["isis-report", "init", path]), 0);
+        assert!(target.join("payload.json").exists());
+        assert!(target.join("templates").join("report.jinja").exists());
+        assert!(target.join("README.md").exists());
+        assert_eq!(run_with_args(&["isis-report", "init", path]), 2);
+        assert_eq!(run_with_args(&["isis-report", "init", path, "--force"]), 0);
+    }
+
+    #[test]
+    fn serve_helpers_reload_and_escape() {
+        let html = inject_reload("<html><body>x</body></html>");
+        assert!(html.contains("<script>"), "{html}");
+        assert!(html.ends_with("</body></html>"), "{html}");
+        assert_eq!(escape_html("<a&\"b>"), "&lt;a&amp;&quot;b&gt;");
+        let args = ServeArgs {
+            input: PathBuf::from("missing.json"),
+            host: "127.0.0.1".to_string(),
+            port: 0,
+            open: false,
+            watch: true,
+            input_format: InputFormat::Auto,
+            locale: None,
+            inline_css: false,
+            delimiter: ",".to_string(),
+            template_dir: None,
+            template_name: "tabular.jinja".to_string(),
+        };
+        assert_eq!(watch_version(&args), 0);
     }
 }

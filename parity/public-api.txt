@@ -51,10 +51,12 @@ cli: struct AttachmentsExtractArgs
 cli: struct AttachmentsListArgs
 cli: struct Cli
 cli: struct GenerateArgs
+cli: struct InitArgs
 cli: struct LintArgs
 cli: struct ParsedCli
 cli: struct PdfCliOptions
 cli: struct RenderArgs
+cli: struct ServeArgs
 codes: fn qr_code
 crosstab: const FUNCTIONS
 crosstab: fn build_crosstab
