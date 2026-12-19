@@ -62,6 +62,9 @@ All notable changes to this project are documented here. The format follows
   data validation.
 - Spanner column grouping: a field `spanner` label groups consecutive columns
   under a shared header (`scope="colgroup"`) in HTML.
+- Themes: `meta.theme` accepts a built-in name (`default`, `mono`, `forest`,
+  `sunset`) or a token object (brand color, strips, header contrast, font),
+  applied through `normalize_theme`; `meta.accent_color` still wins.
 - QR codes: the `barcode` feature adds `qr_code` (inline SVG with scale, quiet
   zone, colors and error-correction level), matching the reference helper.
 - Interactive HTML mode: `RenderOptions::with_interactive` (and the CLI
