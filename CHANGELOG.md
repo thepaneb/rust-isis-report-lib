@@ -65,6 +65,7 @@ All notable changes to this project are documented here. The format follows
 - Themes: `meta.theme` accepts a built-in name (`default`, `mono`, `forest`,
   `sunset`) or a token object (brand color, strips, header contrast, font),
   applied through `normalize_theme`; `meta.accent_color` still wins.
+- Row-level style rules: `$row_rules` on a layout level match a row and apply `color`/`background`/`bold`/`italic` to the HTML table rows (`normalize_row_rules`, `match_row_rule`, `row_style`).
 - `isis-report serve <input>`: a localhost HTML preview (re-rendered per request,
   with `--open` and a `--watch` auto-reload) and `isis-report init [directory]`,
   which scaffolds `payload.json`, `templates/report.jinja` and a README.
