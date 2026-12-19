@@ -46,6 +46,7 @@ All notable changes to this project are documented here. The format follows
   implementation.
 - Parquet input (`parquet` feature: `from_parquet`) and Excel input (`excel`
   feature: `from_excel`, `from_excel_reader`) adapters.
+- XML input (`xml` feature: `from_xml`, `from_xml_str`): records from the root's children, `@attribute` fields, DOCTYPE/entity rejection and the default size cap.
 - PAdES B-B signatures: the `pades` feature adds `sign_pdf_pades` (PKCS#12
   identity) and `sign_pdf_pades_with_key` (RSA DER key + certificate chain)
   through the `underskrift` crate; `pades-timestamp` adds

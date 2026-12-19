@@ -9,6 +9,7 @@ instead of on docs.rs:
 | `duckdb` | `from_duckdb`, `from_duckdb_connection` | `libduckdb-sys` downloads a prebuilt library at build time, but the docs.rs sandbox has no network. |
 | `parquet` | `from_parquet` | Builds on `arrow`, which docs.rs does not build with Parquet support. |
 | `excel` | `from_excel`, `from_excel_reader` | `calamine` is kept out of the docs.rs build. |
+| `xml` | `from_xml`, `from_xml_str` | `roxmltree` is kept out of the docs.rs build. |
 
 Enable the feature in `Cargo.toml`:
 
@@ -97,3 +98,18 @@ Integers, floats, booleans and text keep their type, Excel dates become
 - [Input adapters on docs.rs](https://docs.rs/isis-report-lib/0.2.2/isis_report_lib/inputs/index.html)
 - [Python migration guide](migration-python.md)
 
+## XML
+
+```rust
+use isis_report_lib::{from_xml, Value};
+
+fn payload() -> isis_report_lib::Result<Value> {
+    from_xml("sales.xml", None, None, Some("row"))
+}
+```
+
+Each direct child of the root element becomes a record (or only the ones named
+by `record_tag`): child elements become fields with their full text and
+attributes become `@name` fields. Values are lightly coerced like the CSV
+adapter. Documents with a DOCTYPE or entity declarations are rejected, and the
+input is capped at the default payload size.
