@@ -659,4 +659,22 @@ mod tests {
         let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
         assert_eq!(html.matches("background:#abcdef").count(), 1, "{html}");
     }
+    #[test]
+    fn tooltips_render_title_attributes() {
+        let payload = value(json!({
+            "meta": {"title": "T", "locale": "en-US"},
+            "layout": {
+                "company": {"label": "Company"},
+                "orders": {
+                    "total": {"label": "Total", "tooltip_field": "hint"},
+                    "note": {"label": "Note", "tooltip": "Static hint"},
+                    "hint": {"label": "Hint", "visible": false}
+                }
+            },
+            "data": [{"company": "ACME", "orders": [{"total": 1, "note": "x", "hint": "Dynamic hint"}]}]
+        }));
+        let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
+        assert!(html.contains("title=\"Dynamic hint\""), "{html}");
+        assert!(html.contains("title=\"Static hint\""), "{html}");
+    }
 }

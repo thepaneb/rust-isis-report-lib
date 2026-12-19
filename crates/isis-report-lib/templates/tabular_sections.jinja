@@ -45,7 +45,7 @@
             {% for row in rows %}
                 <tr{% if row_rules %} style="{{ rowstyle(row, row_rules) }}"{% endif %}>
                     {% for field in layout %}
-                        <td style="text-align: {{ text_align(field.alignment) }};{{cellstyle(row[field.name], field)}}"><p>{{fmt(row[field.name], field.format_mask, field=field)}}</p></td>
+                        <td{% if field.tooltip_field and row[field.tooltip_field] is defined and row[field.tooltip_field] is not none %} title="{{ row[field.tooltip_field] }}"{% elif field.tooltip %} title="{{ field.tooltip }}"{% endif %} style="text-align: {{ text_align(field.alignment) }};{{cellstyle(row[field.name], field)}}"><p>{{fmt(row[field.name], field.format_mask, field=field)}}</p></td>
                     {% endfor %}
                 </tr>
             {% endfor %}

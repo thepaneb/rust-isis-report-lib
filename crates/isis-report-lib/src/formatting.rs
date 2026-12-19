@@ -1217,6 +1217,17 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
         };
         out.insert("spanner".to_string(), Value::String(spanner.to_string()));
     }
+    for key in ["tooltip", "tooltip_field"] {
+        if let Some(value) = field_def.get(key) {
+            let Some(tooltip) = value.as_str().map(str::trim).filter(|tooltip| !tooltip.is_empty()) else {
+                return Err(Error::option(format!(
+                    "Invalid {key} for field {name:?} (must be a non-empty string): {}",
+                    pyops::py_repr(value)
+                )));
+            };
+            out.insert(key.to_string(), Value::String(tooltip.to_string()));
+        }
+    }
     Ok(Value::Object(out))
 }
 
@@ -2287,5 +2298,16 @@ mod extra_tests {
         assert!(normalize_row_rules(Some(&value(json!({"field": "x"}))), "row_rules").is_err());
         assert!(normalize_row_rules(Some(&value(json!([{"field": "x", "gte": 1}]))), "row_rules").is_err());
         assert!(normalize_row_rules(Some(&value(json!([{"field": "x", "gte": 1, "background": "red"}]))), "row_rules").is_err());
+    }
+    #[test]
+    fn format_field_keeps_tooltips() {
+        let mut definition = IndexMap::new();
+        definition.insert("tooltip".to_string(), Value::from_json(json!(" see note ")));
+        definition.insert("tooltip_field".to_string(), Value::from_json(json!("status")));
+        let field = format_field("total", &definition).unwrap();
+        assert_eq!(field.get("tooltip").and_then(Value::as_str), Some("see note"));
+        assert_eq!(field.get("tooltip_field").and_then(Value::as_str), Some("status"));
+        definition.insert("tooltip".to_string(), Value::from_json(json!("")));
+        assert!(format_field("total", &definition).is_err());
     }
 }
