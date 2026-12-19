@@ -820,13 +820,12 @@ mod tests {
         }
 
         let names = Arc::new(Mutex::new(Vec::new()));
-        tracing::subscriber::with_default(Recorder(Arc::clone(&names)), || {
-            // Callsite interest is cached globally: another test may have hit
-            // prepare_report first with no subscriber.
-            tracing::callsite::rebuild_interest_cache();
-            let payload = value(json!({"meta": {"title": "T"}, "data": [{"a": 1}]}));
-            prepare_report(&payload, None).unwrap();
-        });
+        // A global subscriber keeps the callsite interest stable while other
+        // tests run in parallel.
+        let _ = tracing::subscriber::set_global_default(Recorder(Arc::clone(&names)));
+        tracing::callsite::rebuild_interest_cache();
+        let payload = value(json!({"meta": {"title": "T"}, "data": [{"a": 1}]}));
+        prepare_report(&payload, None).unwrap();
         assert!(names.lock().unwrap().iter().any(|name| name == "prepare_report"));
     }
 

@@ -55,9 +55,9 @@ pub fn normalize_locale(locale: &str) -> Result<String> {
     let normalized = locale.replace('_', "-");
     let language = normalized.split('-').next().unwrap_or_default().to_ascii_lowercase();
     if !KNOWN_LANGUAGES.split_whitespace().any(|known| known == language) {
-        return Err(Error::option(format!("Unknown locale: {locale:?}")));
+        return Err(Error::option_field("locale", format!("Unknown locale: {locale:?}")));
     }
-    Locale::try_from_str(&normalized).map_err(|_| Error::option(format!("Unknown locale: {locale:?}")))?;
+    Locale::try_from_str(&normalized).map_err(|_| Error::option_field("locale", format!("Unknown locale: {locale:?}")))?;
     Ok(normalized)
 }
 
@@ -67,7 +67,7 @@ fn icu_locale(normalized: &str) -> Result<Locale> {
     } else {
         format!("{normalized}-u-nu-latn")
     };
-    Locale::try_from_str(&tag).map_err(|_| Error::option(format!("Unknown locale: {normalized:?}")))
+    Locale::try_from_str(&tag).map_err(|_| Error::option_field("locale", format!("Unknown locale: {normalized:?}")))
 }
 
 fn decimal_formatter(normalized: &str) -> Result<Arc<DecimalFormatter>> {
@@ -81,7 +81,7 @@ fn decimal_formatter(normalized: &str) -> Result<Arc<DecimalFormatter>> {
     }
     let locale = icu_locale(normalized)?;
     let formatter = DecimalFormatter::try_new(locale.into(), Default::default())
-        .map_err(|_| Error::option(format!("Unknown locale: {normalized:?}")))?;
+        .map_err(|_| Error::option_field("locale", format!("Unknown locale: {normalized:?}")))?;
     let formatter = Arc::new(formatter);
     DECIMAL_CACHE
         .lock()
@@ -407,7 +407,7 @@ fn gregorian_locale(normalized: &str) -> Result<Locale> {
     } else {
         format!("{normalized}-u-ca-gregory-nu-latn")
     };
-    Locale::try_from_str(&tag).map_err(|_| Error::option(format!("Unknown locale: {normalized:?}")))
+    Locale::try_from_str(&tag).map_err(|_| Error::option_field("locale", format!("Unknown locale: {normalized:?}")))
 }
 
 /// Format a date with the locale's medium style.
@@ -418,9 +418,10 @@ pub fn format_date(date: NaiveDate, locale: &str) -> Result<String> {
     }
     let icu_locale = gregorian_locale(&normalized)?;
     let field_set = fieldsets::YMD::medium();
-    let formatter =
-        DateTimeFormatter::try_new(icu_locale.into(), field_set).map_err(|_| Error::option(format!("Unknown locale: {locale:?}")))?;
-    let date = IcuDate::try_new_iso(date.year(), date.month() as u8, date.day() as u8).map_err(|_| Error::option("Invalid date"))?;
+    let formatter = DateTimeFormatter::try_new(icu_locale.into(), field_set)
+        .map_err(|_| Error::option_field("locale", format!("Unknown locale: {locale:?}")))?;
+    let date = IcuDate::try_new_iso(date.year(), date.month() as u8, date.day() as u8)
+        .map_err(|_| Error::option_field("locale", "Invalid date"))?;
     let rendered = formatter.format(&date).write_to_string().to_string();
     if normalized == "en-IN" {
         // Babel prints the day without a leading zero.
@@ -548,14 +549,14 @@ pub fn assign_footnote_marks(fields: &mut [Value], state: &mut FootnoteState) ->
         let explicit = note.get("mark").and_then(Value::as_str).map(str::to_string);
         let mark = if let Some(mark) = state.by_text.get(&text) {
             if explicit.as_ref().is_some_and(|explicit| explicit != mark) {
-                return Err(Error::option("Conflicting footnote marks for the same note"));
+                return Err(Error::option_field("footnote", "Conflicting footnote marks for the same note"));
             }
             mark.clone()
         } else {
             let mark = match explicit {
                 Some(mark) => {
                     if state.used.contains(&mark) {
-                        return Err(Error::option("Duplicate footnote mark for different notes"));
+                        return Err(Error::option_field("footnote", "Duplicate footnote mark for different notes"));
                     }
                     mark
                 }
@@ -611,10 +612,16 @@ impl ColorScale {
 
 fn parse_hex_color(spec: &Value, where_: &str) -> Result<(u8, u8, u8)> {
     let Some(text) = spec.as_str() else {
-        return Err(Error::option(format!("Invalid color for {where_} (need #rrggbb): {spec:?}")));
+        return Err(Error::option_field(
+            where_,
+            format!("Invalid color for {where_} (need #rrggbb): {spec:?}"),
+        ));
     };
     let Some(hex) = text.strip_prefix('#') else {
-        return Err(Error::option(format!("Invalid color for {where_} (need #rrggbb): {spec:?}")));
+        return Err(Error::option_field(
+            where_,
+            format!("Invalid color for {where_} (need #rrggbb): {spec:?}"),
+        ));
     };
     let hex = if hex.len() == 3 {
         hex.chars().flat_map(|ch| [ch, ch]).collect::<String>()
@@ -622,7 +629,10 @@ fn parse_hex_color(spec: &Value, where_: &str) -> Result<(u8, u8, u8)> {
         hex.to_string()
     };
     if hex.len() != 6 {
-        return Err(Error::option(format!("Invalid color for {where_} (need #rrggbb): {spec:?}")));
+        return Err(Error::option_field(
+            where_,
+            format!("Invalid color for {where_} (need #rrggbb): {spec:?}"),
+        ));
     }
     let parse = |value: &str| u8::from_str_radix(value, 16).ok();
     let red = parse(&hex[0..2]);
@@ -630,7 +640,10 @@ fn parse_hex_color(spec: &Value, where_: &str) -> Result<(u8, u8, u8)> {
     let blue = parse(&hex[4..6]);
     match (red, green, blue) {
         (Some(red), Some(green), Some(blue)) => Ok((red, green, blue)),
-        _ => Err(Error::option(format!("Invalid color for {where_} (need #rrggbb): {spec:?}"))),
+        _ => Err(Error::option_field(
+            where_,
+            format!("Invalid color for {where_} (need #rrggbb): {spec:?}"),
+        )),
     }
 }
 
@@ -714,10 +727,16 @@ pub fn match_rule(value: &Value, rule: &IndexMap<String, Value>) -> Result<bool>
             "not_null" => !value.is_null(),
             "between" => {
                 let Some(pair) = expected.as_array() else {
-                    return Err(Error::option(format!("'between' needs a [lo, hi] pair: {}", rule_repr(rule))));
+                    return Err(Error::option_field(
+                        "cell_rules",
+                        format!("'between' needs a [lo, hi] pair: {}", rule_repr(rule)),
+                    ));
                 };
                 if pair.len() != 2 {
-                    return Err(Error::option(format!("'between' needs a [lo, hi] pair: {}", rule_repr(rule))));
+                    return Err(Error::option_field(
+                        "cell_rules",
+                        format!("'between' needs a [lo, hi] pair: {}", rule_repr(rule)),
+                    ));
                 }
                 match (pyops::py_cmp(&pair[0], value), pyops::py_cmp(value, &pair[1])) {
                     (Some(low), Some(high)) => low != std::cmp::Ordering::Greater && high != std::cmp::Ordering::Greater,
@@ -726,7 +745,10 @@ pub fn match_rule(value: &Value, rule: &IndexMap<String, Value>) -> Result<bool>
             }
             "contains" => {
                 let Some(needle) = expected.as_str() else {
-                    return Err(Error::option(format!("'contains' needs a string needle: {}", rule_repr(rule))));
+                    return Err(Error::option_field(
+                        "cell_rules",
+                        format!("'contains' needs a string needle: {}", rule_repr(rule)),
+                    ));
                 };
                 !value.is_null() && pyops::py_str(value).contains(needle)
             }
@@ -746,7 +768,10 @@ pub fn match_rule(value: &Value, rule: &IndexMap<String, Value>) -> Result<bool>
         }
     }
     if !matched {
-        return Err(Error::option(format!("Rule has no known operator: {}", rule_repr(rule))));
+        return Err(Error::option_field(
+            "cell_rules",
+            format!("Rule has no known operator: {}", rule_repr(rule)),
+        ));
     }
     Ok(true)
 }
@@ -775,14 +800,20 @@ pub fn cell_style_dict(value: &Value, field_def: &Value) -> Result<CellStyle> {
     };
     for rule in rules {
         let Some(rule) = rule.as_object() else {
-            return Err(Error::option(format!("Invalid cell rule (must be an object): {rule:?}")));
+            return Err(Error::option_field(
+                "cell_rules",
+                format!("Invalid cell rule (must be an object): {rule:?}"),
+            ));
         };
         let unknown: Vec<&String> = rule
             .keys()
             .filter(|key| !CONDITION_OPS.contains(&key.as_str()) && !STYLE_KEYS.contains(&key.as_str()))
             .collect();
         if !unknown.is_empty() {
-            return Err(Error::option(format!("Invalid cell rule keys {unknown:?}: {}", rule_repr(rule))));
+            return Err(Error::option_field(
+                "cell_rules",
+                format!("Invalid cell rule keys {unknown:?}: {}", rule_repr(rule)),
+            ));
         }
         let has_condition = CONDITION_OPS.iter().any(|op| rule.contains_key(*op));
         if !has_condition || match_rule(value, rule)? {
@@ -845,20 +876,23 @@ pub fn field_visible(field_def: &Value, rows: &[Value]) -> Result<bool> {
     };
     let condition_value = condition.clone();
     let Some(condition) = condition.as_object() else {
-        return Err(Error::option(format!(
-            "Invalid visible_when condition: {}",
-            pyops::py_str(condition)
-        )));
+        return Err(Error::option_field(
+            "visible_when",
+            format!("Invalid visible_when condition: {}", pyops::py_str(condition)),
+        ));
     };
     let Some(field_name) = condition.get("field").and_then(Value::as_str) else {
-        return Err(Error::option(format!(
-            "Invalid visible_when condition: {}",
-            pyops::py_str(&condition_value)
-        )));
+        return Err(Error::option_field(
+            "visible_when",
+            format!("Invalid visible_when condition: {}", pyops::py_str(&condition_value)),
+        ));
     };
     let scope = condition.get("scope").and_then(Value::as_str).unwrap_or("any");
     if !matches!(scope, "any" | "all") {
-        return Err(Error::option(format!("Invalid visible_when scope: {scope:?}")));
+        return Err(Error::option_field(
+            "visible_when",
+            format!("Invalid visible_when scope: {scope:?}"),
+        ));
     }
     let mut matches = Vec::new();
     for row in rows {
@@ -880,9 +914,10 @@ pub fn field_text(value: &Value, field: Option<&Value>) -> Result<Option<String>
     };
     if let Some(substitutions) = field.get("substitutions") {
         let Some(substitutions) = substitutions.as_object() else {
-            return Err(Error::option(format!(
-                "Invalid substitutions (must be an object): {substitutions:?}"
-            )));
+            return Err(Error::option_field(
+                "substitutions",
+                format!("Invalid substitutions (must be an object): {substitutions:?}"),
+            ));
         };
         if let Value::String(key) = value {
             if let Some(mapped) = substitutions.get(key) {
