@@ -20,6 +20,7 @@
 - [Upgrading to 1.0](https://thepaneb.github.io/rust-isis-report-lib/book/upgrade-1.0.html)
 - [Upgrading to 2.0](https://thepaneb.github.io/rust-isis-report-lib/book/upgrade-2.0.html)
 - [Performance and scale](https://thepaneb.github.io/rust-isis-report-lib/book/performance.html)
+- [MCP server](https://thepaneb.github.io/rust-isis-report-lib/book/mcp.html)
 - [How it compares](https://thepaneb.github.io/rust-isis-report-lib/book/comparison.html)
 - [Security model (ASVS)](https://thepaneb.github.io/rust-isis-report-lib/book/security-model.html)
 - [Python parity audit](https://thepaneb.github.io/rust-isis-report-lib/book/parity.html)
