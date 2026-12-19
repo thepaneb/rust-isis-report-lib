@@ -122,6 +122,8 @@ pub use inputs::{
 };
 #[cfg(feature = "excel")]
 pub use inputs::{from_excel, from_excel_reader};
+#[cfg(feature = "xml")]
+pub use inputs::{from_xml, from_xml_str};
 pub use layout::{
     aggregate_values, assign_report_footnotes, build_report, collect_footnotes, color_domain, convert_data, convert_layout, infer_layout,
     is_template_format, split_layout_node, template_header_layout, AGGREGATIONS,

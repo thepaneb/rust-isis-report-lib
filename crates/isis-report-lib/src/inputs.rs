@@ -1127,6 +1127,77 @@ fn validate_sql(query: &str, backend: &str) -> Result<()> {
     Ok(())
 }
 
+/// Build a payload from an XML file (feature `xml`).
+///
+/// Each direct child of the root element becomes a record (or only the ones
+/// named `record_tag`): child elements become fields (their full text) and
+/// attributes become `@name` fields. Documents with a DOCTYPE or entity
+/// declarations are rejected, and the input is capped at the default payload
+/// size.
+#[cfg(feature = "xml")]
+pub fn from_xml(source: impl AsRef<Path>, meta: Option<&Value>, layout: Option<&Value>, record_tag: Option<&str>) -> Result<Value> {
+    let path = source.as_ref();
+    let data = std::fs::read(path).map_err(|error| Error::option_field("xml", format!("Cannot read {}: {error}", path.display())))?;
+    from_xml_bytes(&data, meta, layout, record_tag)
+}
+
+/// Build a payload from XML text (feature `xml`).
+#[cfg(feature = "xml")]
+pub fn from_xml_str(text: &str, meta: Option<&Value>, layout: Option<&Value>, record_tag: Option<&str>) -> Result<Value> {
+    from_xml_bytes(text.as_bytes(), meta, layout, record_tag)
+}
+
+#[cfg(feature = "xml")]
+fn from_xml_bytes(data: &[u8], meta: Option<&Value>, layout: Option<&Value>, record_tag: Option<&str>) -> Result<Value> {
+    let max_bytes = crate::payload::DEFAULT_MAX_BYTES;
+    if data.len() > max_bytes {
+        return Err(Error::option_field(
+            "xml",
+            format!("XML input is {} bytes, exceeding the {max_bytes} byte limit", data.len()),
+        ));
+    }
+    let contains = |needle: &[u8]| data.windows(needle.len()).any(|window| window == needle);
+    if contains(b"<!DOCTYPE") || contains(b"<!ENTITY") {
+        return Err(Error::option_field(
+            "xml",
+            "XML input with a DOCTYPE or entity declarations is not accepted",
+        ));
+    }
+    let text = std::str::from_utf8(data).map_err(|error| Error::option_field("xml", format!("XML input is not valid UTF-8: {error}")))?;
+    let document = roxmltree::Document::parse(text).map_err(|error| Error::option_field("xml", format!("Invalid XML: {error}")))?;
+    let mut records = Vec::new();
+    for element in document.root_element().children().filter(|node| node.is_element()) {
+        if record_tag.is_some_and(|tag| element.tag_name().name() != tag) {
+            continue;
+        }
+        let mut record = IndexMap::new();
+        for attribute in element.attributes() {
+            record.insert(format!("@{}", attribute.name()), convert_value(attribute.value()));
+        }
+        for child in element.children().filter(|node| node.is_element()) {
+            let text = element_text(&child).trim().to_string();
+            let value = if text.is_empty() { Value::Null } else { convert_value(&text) };
+            record.insert(child.tag_name().name().to_string(), value);
+        }
+        records.push(Value::Object(record));
+    }
+    Ok(payload_from_records(records, meta, layout))
+}
+
+/// Concatenated text of an element and its descendants.
+#[cfg(feature = "xml")]
+fn element_text(node: &roxmltree::Node<'_, '_>) -> String {
+    let mut text = String::new();
+    for descendant in node.descendants() {
+        if descendant.is_text() {
+            if let Some(part) = descendant.text() {
+                text.push_str(part);
+            }
+        }
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1697,5 +1768,19 @@ mod tests {
             ]})
         );
         assert!(from_sqlite_connection(&connection, "  ", None, None).is_err());
+    }
+    #[cfg(feature = "xml")]
+    #[test]
+    fn xml_records_keep_fields_and_attributes() {
+        let xml = "<rows><row id=\"1\"><name>Pen</name><total>12.5</total></row><row id=\"2\"><name>Pencil</name></row></rows>";
+        let payload = from_xml_str(xml, None, None, Some("row")).unwrap();
+        let rows = payload.get("data").and_then(Value::as_array).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].get("@id"), Some(&Value::Int(1)));
+        assert_eq!(rows[0].get("name").and_then(Value::as_str), Some("Pen"));
+        assert_eq!(rows[0].get("total").and_then(Value::as_f64), Some(12.5));
+        assert!(rows[1].get("total").is_none());
+        assert!(from_xml_str("<!DOCTYPE x><x/>", None, None, None).is_err());
+        assert!(from_xml_str("<x><y></x>", None, None, None).is_err());
     }
 }

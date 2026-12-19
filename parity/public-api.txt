@@ -151,6 +151,8 @@ inputs: fn from_sqlite
 inputs: fn from_sqlite_connection
 inputs: fn from_toon_reader
 inputs: fn from_toon_reader_with_options
+inputs: fn from_xml
+inputs: fn from_xml_str
 inputs: fn new
 inputs: fn payload_schema
 inputs: fn with_delimiter
@@ -191,6 +193,7 @@ lib: use inputs::from_duckdb_connection
 lib: use inputs::from_parquet
 lib: use inputs::from_sqlite_connection
 lib: use inputs::{from_excel, from_excel_reader}
+lib: use inputs::{from_xml, from_xml_str}
 lib: use logging::{log_value, log_value_with_limit, MAX_LOG_FIELD}
 lib: use media::{normalize_image_src, normalize_watermark, Watermark}
 lib: use options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions}
