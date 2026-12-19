@@ -61,6 +61,8 @@ pub(crate) mod formatting;
 pub mod inputs;
 pub(crate) mod layout;
 pub(crate) mod logging;
+#[cfg(feature = "mcp")]
+mod mcp;
 pub(crate) mod media;
 pub(crate) mod options;
 #[cfg(feature = "pades")]
@@ -130,6 +132,8 @@ pub use layout::{
     is_template_format, split_layout_node, template_header_layout, AGGREGATIONS,
 };
 pub use logging::{log_value, log_value_with_limit, MAX_LOG_FIELD};
+#[cfg(feature = "mcp")]
+pub use mcp::{handle, parse_payload, serve, PROTOCOL_VERSION};
 pub use media::{normalize_image_src, normalize_watermark, Watermark};
 pub use options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions};
 #[cfg(feature = "pades-timestamp")]

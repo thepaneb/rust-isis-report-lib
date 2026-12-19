@@ -26,6 +26,11 @@ name = "isis-report"
 path = "src/bin/isis-report.rs"
 required-features = ["cli"]
 
+[[bin]]
+name = "isis-report-mcp"
+path = "src/bin/isis-report-mcp.rs"
+required-features = ["mcp"]
+
 [[example]]
 name = "pdf_throughput"
 path = "examples/pdf_throughput.rs"
@@ -101,6 +106,7 @@ polars = ["dep:polars"]
 duckdb = ["dep:duckdb"]
 sqlite = ["dep:rusqlite"]
 schema = []
+mcp = []
 tracing = ["dep:tracing"]
 wasm = ["dep:wasm-bindgen", "schema"]
 python = ["dep:pyo3", "schema"]

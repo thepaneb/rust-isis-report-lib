@@ -200,6 +200,7 @@ lib: use inputs::from_sqlite_connection
 lib: use inputs::{from_excel, from_excel_reader}
 lib: use inputs::{from_xml, from_xml_str}
 lib: use logging::{log_value, log_value_with_limit, MAX_LOG_FIELD}
+lib: use mcp::{handle, parse_payload, serve, PROTOCOL_VERSION}
 lib: use media::{normalize_image_src, normalize_watermark, Watermark}
 lib: use options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions}
 lib: use pades::sign_pdf_pades_with_timestamp
@@ -217,6 +218,10 @@ lib: use value::Value
 logging: const MAX_LOG_FIELD
 logging: fn log_value
 logging: fn log_value_with_limit
+mcp: const PROTOCOL_VERSION
+mcp: fn handle
+mcp: fn parse_payload
+mcp: fn serve
 media: const MAX_IMAGE_BYTES
 media: const MAX_WATERMARK_LENGTH
 media: fn normalize_image_src
