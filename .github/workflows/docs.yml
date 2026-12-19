@@ -3,7 +3,7 @@ name: Docs
 on:
   push:
     branches: [main]
-    paths: ["docs/**", "book.toml", ".github/workflows/docs.yml"]
+    paths: ["docs/**", "scripts/**", "book.toml", ".github/workflows/docs.yml"]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +24,8 @@ jobs:
       - uses: peaceiris/actions-mdbook@v2
         with:
           mdbook-version: "latest"
+      - name: llms.txt is current
+        run: python3 scripts/gen_llms_txt.py --check
       - run: mdbook build
       - run: |
           mkdir -p _site/book

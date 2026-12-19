@@ -117,9 +117,6 @@ Gaps found in the December 2026 reference audit (Python 1.6):
 
 - Publish the wasm JS package (npm): the metadata and build script are ready in
   `playground/` (`package.json`, `build.sh`, `smoke.js`).
-- Ship an `isis-report` agent skill (`skills/isis-report/SKILL.md` plus
-  `references/` for the cookbook, PDF conformance and the migration guides).
-- Generate `llms.txt` from the book in CI and publish it with the docs site.
 - Optionally publish a thin `isis-report-mcp` MCP server wrapping the CLI in the
   official registry.
 
