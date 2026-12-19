@@ -308,3 +308,27 @@ fn summary_headers_are_localized() {
     assert!(shared.contains("<t>Item</t>"), "{shared}");
     assert!(shared.contains("<t>Valor</t>"), "{shared}");
 }
+
+#[cfg(feature = "xlsx")]
+#[test]
+fn row_rules_style_the_xlsx_cells() {
+    let payload = Value::from_json(json!({
+        "meta": {"title": "T", "locale": "en-US"},
+        "layout": {
+            "company": {"label": "Company"},
+            "orders": {
+                "$row_rules": [{"field": "total", "gte": 10, "background": "#ABCDEF"}],
+                "total": {"label": "Total"}
+            }
+        },
+        "data": [{"company": "ACME", "orders": [{"total": 20}, {"total": 5}]}]
+    }));
+    let bytes = isis_report_lib::generate_xlsx(&payload, None).unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut styles = String::new();
+    {
+        use std::io::Read;
+        archive.by_name("xl/styles.xml").unwrap().read_to_string(&mut styles).unwrap();
+    }
+    assert!(styles.contains("FFABCDEF"), "{styles}");
+}

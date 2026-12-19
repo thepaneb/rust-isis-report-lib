@@ -62,6 +62,8 @@ pub struct Table {
     pub notes: Vec<(String, String)>,
     /// Optional chart definition.
     pub chart: Option<Value>,
+    /// Row-level style rules ([{field, operator, style}]).
+    pub row_rules: Vec<Value>,
 }
 
 impl Table {
@@ -75,6 +77,7 @@ impl Table {
             note: String::new(),
             notes: Vec::new(),
             chart: None,
+            row_rules: Vec::new(),
         }
     }
 }
@@ -323,6 +326,7 @@ fn collect_inner(dataset: &Value, layout: &Value, meta: Option<&Value>, default_
             }
             let details = item.get("details").and_then(Value::as_object).cloned().unwrap_or_default();
             let layouts = fragment.get("details").and_then(Value::as_object).cloned().unwrap_or_default();
+            let row_rules = fragment.get("row_rules").and_then(Value::as_object).cloned().unwrap_or_default();
             for (table_key, table_layout) in &layouts {
                 let table_data = details.get(table_key).and_then(Value::as_object).cloned().unwrap_or_default();
                 let rows: Vec<Value> = table_data
@@ -341,6 +345,11 @@ fn collect_inner(dataset: &Value, layout: &Value, meta: Option<&Value>, default_
                 let table_fields = table_layout.as_array().cloned().unwrap_or_default();
                 let columns = merge_columns(&ctx.iter().map(|(column, _)| column.clone()).collect::<Vec<_>>(), &table_fields);
                 let sheet = table_for(by_key, table_key, &columns);
+                if let Some(rules) = row_rules.get(table_key).and_then(Value::as_array) {
+                    if sheet.row_rules.is_empty() {
+                        sheet.row_rules = rules.clone();
+                    }
+                }
                 if let Some(empty_text) = empty_text {
                     sheet.note = empty_text.to_string();
                 }
@@ -1134,10 +1143,23 @@ mod xlsx_impl {
         })
     }
 
-    fn base_format(raw: &Value, column: &Column, total: bool) -> Format {
+    fn base_format(raw: &Value, column: &Column, total: bool, row_style: &IndexMap<String, Value>) -> Format {
         let mut format = Format::new();
         if total {
             format = format.set_bold().set_border_top(FormatBorder::Thin);
+        }
+        // The row-level style is the base; explicit cell formatting wins over it.
+        if let Some(background) = row_style.get("background").and_then(Value::as_str) {
+            format = format.set_background_color(rgb(background));
+        }
+        if let Some(color) = row_style.get("color").and_then(Value::as_str) {
+            format = format.set_font_color(rgb(color));
+        }
+        if row_style.get("bold").is_some_and(Value::truthy) {
+            format = format.set_bold();
+        }
+        if row_style.get("italic").is_some_and(Value::truthy) {
+            format = format.set_italic();
         }
         if let Ok(style) = crate::formatting::cell_style_dict(raw, &column.field) {
             if let Some(color) = style.color {
@@ -1363,11 +1385,16 @@ mod xlsx_impl {
                 }
             }
             for (position, record) in table.rows.iter().enumerate() {
+                let row_style = if table.row_rules.is_empty() {
+                    IndexMap::new()
+                } else {
+                    crate::formatting::match_row_rule(&Value::Object(record.clone()), &table.row_rules)
+                };
                 row_index += 1;
                 let is_total = table.total_rows.contains(&position);
                 for (column_index, column) in table.columns.iter().enumerate() {
                     let raw = record.get(&column.key).cloned().unwrap_or(Value::Null);
-                    let format = base_format(&raw, column, is_total);
+                    let format = base_format(&raw, column, is_total, &row_style);
                     let format = match number_format(&column.mask, &symbol) {
                         Some(number_format) => format.set_num_format(number_format),
                         None => format,
