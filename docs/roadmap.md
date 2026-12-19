@@ -24,7 +24,7 @@ Updated after the `2.0.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **481 Rust test entries**, including **11 doctests**; the Python suite has
+- **484 Rust test entries**, including **11 doctests**; the Python suite has
   **31 files / 549 tests** mapped in the [parity audit](parity.md).
 - Line coverage: **96.20%** with `--include-ignored` and the optional veraPDF
   tests (`pdf_backend` 95.11%); the CI gate is 90%.
@@ -108,8 +108,6 @@ Gaps found in the December 2026 reference audit (Python 1.6):
 - Row-level style rules.
 - Cell tooltips in the XLSX.
 - Native Excel sparklines.
-- A `serve` preview with `--watch`.
-- An `init` scaffold command.
 
 ### Product and strategy
 

@@ -65,6 +65,9 @@ All notable changes to this project are documented here. The format follows
 - Themes: `meta.theme` accepts a built-in name (`default`, `mono`, `forest`,
   `sunset`) or a token object (brand color, strips, header contrast, font),
   applied through `normalize_theme`; `meta.accent_color` still wins.
+- `isis-report serve <input>`: a localhost HTML preview (re-rendered per request,
+  with `--open` and a `--watch` auto-reload) and `isis-report init [directory]`,
+  which scaffolds `payload.json`, `templates/report.jinja` and a README.
 - QR codes: the `barcode` feature adds `qr_code` (inline SVG with scale, quiet
   zone, colors and error-correction level), matching the reference helper.
 - Interactive HTML mode: `RenderOptions::with_interactive` (and the CLI
