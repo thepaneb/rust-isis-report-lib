@@ -112,14 +112,17 @@ formatting: fn format_number
 formatting: fn format_percent
 formatting: fn format_value
 formatting: fn localized_label
+formatting: fn match_row_rule
 formatting: fn match_rule
 formatting: fn new
 formatting: fn normalize_color_scale
 formatting: fn normalize_column_width
 formatting: fn normalize_footnote
 formatting: fn normalize_locale
+formatting: fn normalize_row_rules
 formatting: fn normalize_validation
 formatting: fn part_style
+formatting: fn row_style
 formatting: fn scale_fill
 formatting: fn sparkline_text
 formatting: fn to_value

@@ -148,6 +148,13 @@ fn build_env(template_dir: Option<&Path>, meta: &Value) -> Result<Environment<'s
     env.add_function("partstyle", move |location: String| -> String {
         part_style(styles.as_ref(), &location)
     });
+    env.add_function("rowstyle", |row: MjValue, rules: MjValue| -> String {
+        let row = from_mj(&row);
+        match from_mj(&rules) {
+            Value::Array(rules) => crate::formatting::row_style(&row, &rules),
+            _ => String::new(),
+        }
+    });
     env.add_function(
         "zip",
         |values: Rest<MjValue>| -> std::result::Result<Vec<Vec<MjValue>>, minijinja::Error> {
@@ -635,5 +642,21 @@ mod tests {
 
         let payload = value(json!({"meta": {"title": "T", "theme": "unknown"}, "data": []}));
         assert!(crate::api::render_html(&payload, None, "tabular.jinja", false, None).is_err());
+    }
+    #[test]
+    fn row_rules_style_the_detail_rows() {
+        let payload = value(json!({
+            "meta": {"title": "T", "locale": "en-US"},
+            "layout": {
+                "company": {"label": "Company"},
+                "orders": {
+                    "$row_rules": [{"field": "total", "gte": 10, "background": "#ABCDEF"}],
+                    "total": {"label": "Total"}
+                }
+            },
+            "data": [{"company": "ACME", "orders": [{"total": 20}, {"total": 5}]}]
+        }));
+        let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
+        assert_eq!(html.matches("background:#abcdef").count(), 1, "{html}");
     }
 }

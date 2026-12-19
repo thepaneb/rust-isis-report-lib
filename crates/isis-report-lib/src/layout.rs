@@ -819,6 +819,7 @@ fn build_layout(node: &IndexMap<String, Value>, rows: &[Value]) -> Result<Value>
 
     let mut details = IndexMap::new();
     let mut detail_titles = IndexMap::new();
+    let mut row_rules = IndexMap::new();
     for (group_key, sub) in &group_nodes {
         let sub = sub.as_object().expect("group object");
         if has_nested_groups(sub) {
@@ -833,6 +834,12 @@ fn build_layout(node: &IndexMap<String, Value>, rows: &[Value]) -> Result<Value>
                 )));
             };
             detail_titles.insert(group_key.clone(), Value::String(title.to_string()));
+        }
+        if let Some(rules) = sub_options.get("row_rules") {
+            let normalized = crate::formatting::normalize_row_rules(Some(rules), &format!("{group_key} row_rules"))?;
+            if !normalized.is_empty() {
+                row_rules.insert(group_key.clone(), Value::Array(normalized));
+            }
         }
         let kids = child_rows.get(group_key).cloned().unwrap_or_default();
         let mut columns = Vec::new();
@@ -869,6 +876,9 @@ fn build_layout(node: &IndexMap<String, Value>, rows: &[Value]) -> Result<Value>
     }
     if !detail_titles.is_empty() {
         fragment.insert("detail_titles".to_string(), Value::Object(detail_titles));
+    }
+    if !row_rules.is_empty() {
+        fragment.insert("row_rules".to_string(), Value::Object(row_rules));
     }
     if !footer.is_empty() {
         fragment.insert("footer".to_string(), Value::Array(footer));

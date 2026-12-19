@@ -1220,6 +1220,119 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
     Ok(Value::Object(out))
 }
 
+/// Validate row-level style rules (`[{field, operator(s), style}]`).
+pub fn normalize_row_rules(spec: Option<&Value>, context: &str) -> Result<Vec<Value>> {
+    let Some(spec) = spec.filter(|value| !value.is_null()) else {
+        return Ok(Vec::new());
+    };
+    let Some(rules) = spec.as_array() else {
+        return Err(Error::option_field(
+            context,
+            format!("Invalid {context} (must be a list): {spec:?}"),
+        ));
+    };
+    let mut out = Vec::with_capacity(rules.len());
+    for rule in rules {
+        let Some(object) = rule.as_object() else {
+            return Err(Error::option_field(
+                context,
+                format!("Invalid {context} entry (must be an object): {rule:?}"),
+            ));
+        };
+        if let Some(unknown) = object
+            .keys()
+            .find(|key| !CONDITION_OPS.contains(&key.as_str()) && !STYLE_KEYS.contains(&key.as_str()) && key.as_str() != "field")
+        {
+            return Err(Error::option_field(context, format!("Invalid {context} key {unknown:?}: {rule:?}")));
+        }
+        let Some(field) = object
+            .get("field")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|field| !field.is_empty())
+        else {
+            return Err(Error::option_field(context, format!("Invalid {context} field: {rule:?}")));
+        };
+        if !CONDITION_OPS.iter().any(|op| object.contains_key(*op)) {
+            return Err(Error::option_field(
+                context,
+                format!("Invalid {context} entry (needs a comparison operator): {rule:?}"),
+            ));
+        }
+        let mut normalized = IndexMap::new();
+        normalized.insert("field".to_string(), Value::String(field.to_string()));
+        for op in CONDITION_OPS {
+            if let Some(value) = object.get(op) {
+                normalized.insert(op.to_string(), value.clone());
+            }
+        }
+        for key in STYLE_KEYS {
+            let Some(value) = object.get(key) else {
+                continue;
+            };
+            if key == "color" || key == "background" {
+                let (red, green, blue) = parse_hex_color(value, &format!("{context}.{key}"))?;
+                normalized.insert(key.to_string(), Value::String(format!("#{red:02x}{green:02x}{blue:02x}")));
+            } else {
+                normalized.insert(key.to_string(), value.clone());
+            }
+        }
+        if !STYLE_KEYS.iter().any(|key| normalized.contains_key(*key)) {
+            return Err(Error::option_field(
+                context,
+                format!("Invalid {context} entry (needs a style key): {rule:?}"),
+            ));
+        }
+        out.push(Value::Object(normalized));
+    }
+    Ok(out)
+}
+
+/// Style of the first matching row rule (`{}` when none match).
+pub fn match_row_rule(row: &Value, rules: &[Value]) -> IndexMap<String, Value> {
+    for rule in rules {
+        let Some(object) = rule.as_object() else {
+            continue;
+        };
+        let Some(field) = object.get("field").and_then(Value::as_str) else {
+            continue;
+        };
+        let mut condition = IndexMap::new();
+        for op in CONDITION_OPS {
+            if let Some(value) = object.get(op) {
+                condition.insert(op.to_string(), value.clone());
+            }
+        }
+        let value = row.get(field).cloned().unwrap_or(Value::Null);
+        if match_rule(&value, &condition).unwrap_or(false) {
+            return STYLE_KEYS
+                .iter()
+                .filter_map(|key| object.get(*key).map(|value| (key.to_string(), value.clone())))
+                .collect();
+        }
+    }
+    IndexMap::new()
+}
+
+/// Inline CSS for the first matching row rule (`""` when none match).
+pub fn row_style(row: &Value, rules: &[Value]) -> String {
+    let style = match_row_rule(row, rules);
+    let mut parts = Vec::new();
+    if let Some(color) = style.get("color").and_then(Value::as_str) {
+        parts.push(format!("color:{color}"));
+    }
+    if let Some(background) = style.get("background").and_then(Value::as_str) {
+        parts.push(format!("background:{background}"));
+    }
+    if style.get("bold").is_some_and(Value::truthy) {
+        parts.push("font-weight:bold".to_string());
+    }
+    if style.get("italic").is_some_and(Value::truthy) {
+        parts.push("font-style:italic".to_string());
+    }
+    parts.join(";")
+}
+
 /// Validate a field `validation` spec (list of values or numeric range).
 ///
 /// Returns the normalized object used by the XLSX exporter:
@@ -2158,5 +2271,21 @@ mod extra_tests {
         assert_eq!(render(value(json!(true)), "bool", "pt-BR"), "Sim");
         assert_eq!(render(value(json!(false)), "bool", "en-US"), "No");
         assert_eq!(render(value(json!("oui")), "bool", "fr-FR"), "Oui");
+    }
+    #[test]
+    fn row_rules_normalize_and_match() {
+        let spec = value(json!([{"field": "total", "gte": 100, "background": "#ABCDEF", "bold": true}]));
+        let rules = normalize_row_rules(Some(&spec), "row_rules").unwrap();
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].get("background").and_then(Value::as_str), Some("#abcdef"));
+        assert_eq!(
+            row_style(&value(json!({"total": 150})), &rules),
+            "background:#abcdef;font-weight:bold"
+        );
+        assert_eq!(row_style(&value(json!({"total": 5})), &rules), "");
+        assert!(normalize_row_rules(None, "row_rules").unwrap().is_empty());
+        assert!(normalize_row_rules(Some(&value(json!({"field": "x"}))), "row_rules").is_err());
+        assert!(normalize_row_rules(Some(&value(json!([{"field": "x", "gte": 1}]))), "row_rules").is_err());
+        assert!(normalize_row_rules(Some(&value(json!([{"field": "x", "gte": 1, "background": "red"}]))), "row_rules").is_err());
     }
 }
