@@ -69,6 +69,7 @@
 - [Estabilidade da API](pt-br/stability.md)
 - [Suporte e releases](pt-br/support.md)
 - [Desempenho e escala](pt-br/performance.md)
+- [Servidor MCP](pt-br/mcp.md)
 - [Atualizando para 1.0](pt-br/upgrade-1.0.md)
 - [Atualizando para 2.0](pt-br/upgrade-2.0.md)
 - [Spike: alvo wasm](pt-br/spike-wasm.md)

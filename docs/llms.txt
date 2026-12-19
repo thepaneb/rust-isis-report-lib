@@ -69,6 +69,7 @@
 - [Estabilidade da API](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/stability.html)
 - [Suporte e releases](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/support.html)
 - [Desempenho e escala](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/performance.html)
+- [Servidor MCP](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/mcp.html)
 - [Atualizando para 1.0](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/upgrade-1.0.html)
 - [Atualizando para 2.0](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/upgrade-2.0.html)
 - [Spike: alvo wasm](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/spike-wasm.html)
