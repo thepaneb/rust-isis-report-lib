@@ -1228,6 +1228,14 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
             out.insert(key.to_string(), Value::String(tooltip.to_string()));
         }
     }
+    if let Some(value) = field_def.get("spark_native") {
+        let Some(flag) = value.as_bool() else {
+            return Err(Error::option(format!(
+                "Invalid spark_native for field {name:?} (must be true/false): {value:?}"
+            )));
+        };
+        out.insert("spark_native".to_string(), Value::Bool(flag));
+    }
     Ok(Value::Object(out))
 }
 

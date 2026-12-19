@@ -1190,6 +1190,17 @@ mod xlsx_impl {
         crate::formatting::format_value(raw, &column.mask, locale, currency, Some(&column.field))
     }
 
+    fn sheet_ref(name: &str) -> String {
+        let plain = !name.is_empty()
+            && !name.chars().next().is_some_and(|ch| ch.is_ascii_digit())
+            && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '.');
+        if plain {
+            name.to_string()
+        } else {
+            format!("'{}'", name.replace('\'', "''"))
+        }
+    }
+
     /// Apply each field's `validation` spec to its data cells.
     fn add_validations(sheet: &mut Worksheet, header_row: u32, table: &Table) -> Result<()> {
         if table.rows.is_empty() {
@@ -1355,7 +1366,8 @@ mod xlsx_impl {
 
         for table in tables {
             let sheet = workbook.add_worksheet();
-            sheet.set_name(sheet_name(&table.key, &mut used))?;
+            let sheet_title = sheet_name(&table.key, &mut used);
+            sheet.set_name(&sheet_title)?;
             let mut row_index: u32 = 0;
             if let Some(title) = title {
                 sheet.write_string_with_format(row_index, 0, title, &title_format)?;
@@ -1384,6 +1396,31 @@ mod xlsx_impl {
                     *width = (*width).max(table.note.chars().count());
                 }
             }
+            let mut spark_bases: Vec<Option<u16>> = vec![None; table.columns.len()];
+            {
+                let mut next = table.columns.len() as u16;
+                for (index, column) in table.columns.iter().enumerate() {
+                    if column.mask != "sparkline" || !column.field.get("spark_native").is_some_and(Value::truthy) {
+                        continue;
+                    }
+                    let max_len = table
+                        .rows
+                        .iter()
+                        .filter_map(|record| record.get(&column.key))
+                        .filter_map(Value::as_array)
+                        .map(Vec::len)
+                        .max()
+                        .unwrap_or(0);
+                    if max_len == 0 {
+                        continue;
+                    }
+                    spark_bases[index] = Some(next);
+                    for offset in 0..max_len as u16 {
+                        sheet.set_column_hidden(next + offset)?;
+                    }
+                    next += max_len as u16;
+                }
+            }
             for (position, record) in table.rows.iter().enumerate() {
                 let row_style = if table.row_rules.is_empty() {
                     IndexMap::new()
@@ -1393,6 +1430,32 @@ mod xlsx_impl {
                 row_index += 1;
                 let is_total = table.total_rows.contains(&position);
                 for (column_index, column) in table.columns.iter().enumerate() {
+                    if let Some(base) = spark_bases[column_index] {
+                        let raw = record.get(&column.key).cloned().unwrap_or(Value::Null);
+                        if let Some(values) = raw.as_array() {
+                            for (offset, value) in values.iter().enumerate() {
+                                if let Ok(number) = pyops::py_float(value) {
+                                    sheet.write_number(row_index, base + offset as u16, number)?;
+                                }
+                            }
+                            if !values.is_empty() {
+                                let last = base + (values.len() - 1) as u16;
+                                let range = format!(
+                                    "{}!{}{row_index}:{}{row_index}",
+                                    sheet_ref(&sheet_title),
+                                    rust_xlsxwriter::utility::column_number_to_name(base),
+                                    rust_xlsxwriter::utility::column_number_to_name(last)
+                                );
+                                let color = rgb(column.field.get("spark_color").and_then(Value::as_str).unwrap_or("#0A2F46"));
+                                let sparkline = rust_xlsxwriter::Sparkline::new()
+                                    .set_range(range.as_str())
+                                    .set_type(rust_xlsxwriter::SparklineType::Line)
+                                    .set_sparkline_color(color);
+                                sheet.add_sparkline(row_index, column_index as u16, &sparkline)?;
+                            }
+                        }
+                        continue;
+                    }
                     let raw = record.get(&column.key).cloned().unwrap_or(Value::Null);
                     let format = base_format(&raw, column, is_total, &row_style);
                     let format = match number_format(&column.mask, &symbol) {

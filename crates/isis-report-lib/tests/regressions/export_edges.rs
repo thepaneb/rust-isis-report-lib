@@ -332,3 +332,31 @@ fn row_rules_style_the_xlsx_cells() {
     }
     assert!(styles.contains("FFABCDEF"), "{styles}");
 }
+
+#[cfg(feature = "xlsx")]
+#[test]
+fn native_sparklines_are_written_to_the_xlsx() {
+    let payload = Value::from_json(json!({
+        "meta": {"title": "T", "locale": "en-US"},
+        "layout": {
+            "company": {"label": "Company"},
+            "trend": {"label": "Trend", "format_mask": "sparkline", "spark_native": true}
+        },
+        "data": [
+            {"company": "ACME", "trend": [1, 2, 3]},
+            {"company": "Beta", "trend": [3, 2, 1]}
+        ]
+    }));
+    let bytes = isis_report_lib::generate_xlsx(&payload, None).unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut sheet = String::new();
+    {
+        use std::io::Read;
+        archive
+            .by_name("xl/worksheets/sheet1.xml")
+            .unwrap()
+            .read_to_string(&mut sheet)
+            .unwrap();
+    }
+    assert!(sheet.contains("sparkline"), "{sheet}");
+}
