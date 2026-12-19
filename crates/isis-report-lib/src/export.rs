@@ -693,9 +693,10 @@ fn cell_text(row: &IndexMap<String, Value>, column: &Column, meta: Option<&Value
 /// ```
 pub fn write_csv<W: Write>(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>, delimiter: char, writer: W) -> Result<()> {
     if !delimiter.is_ascii() {
-        return Err(Error::option(format!(
-            "Invalid CSV delimiter (must be a single ASCII character): {delimiter:?}"
-        )));
+        return Err(Error::option_field(
+            "delimiter",
+            format!("Invalid CSV delimiter (must be a single ASCII character): {delimiter:?}"),
+        ));
     }
     let mut writer = csv::WriterBuilder::new()
         .delimiter(delimiter as u8)

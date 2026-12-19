@@ -683,18 +683,19 @@ pub fn check_quotas(payload: &Value, limits: Limits) -> Result<()> {
         serde_json::to_writer(&mut counter, payload)
             .map_err(|error| Error::payload(format!("Payload is nested too deeply to measure its size: {error}")))?;
         if counter.0 > max_bytes {
-            return Err(Error::option(format!(
-                "Payload is {} bytes, exceeding the max_bytes limit ({max_bytes})",
-                counter.0
-            )));
+            return Err(Error::option_field(
+                "max_bytes",
+                format!("Payload is {} bytes, exceeding the max_bytes limit ({max_bytes})", counter.0),
+            ));
         }
     }
     if let Some(max_rows) = limits.max_rows {
         let total = count_payload_records(payload);
         if total > max_rows {
-            return Err(Error::option(format!(
-                "Payload has {total} data records, exceeding the max_rows limit ({max_rows})"
-            )));
+            return Err(Error::option_field(
+                "max_rows",
+                format!("Payload has {total} data records, exceeding the max_rows limit ({max_rows})"),
+            ));
         }
     }
     Ok(())

@@ -133,12 +133,18 @@ pub fn normalize_watermark(value: &Value) -> Result<Option<Watermark>> {
             object
         }
         Value::Object(object) => object.clone(),
-        _ => return Err(Error::option("Invalid meta.watermark (must be a string or object)")),
+        _ => {
+            return Err(Error::option_field(
+                "meta.watermark",
+                "Invalid meta.watermark (must be a string or object)",
+            ))
+        }
     };
     let mut unknown: Vec<&String> = object.keys().filter(|key| !WATERMARK_KEYS.contains(&key.as_str())).collect();
     if !unknown.is_empty() {
         unknown.sort();
-        return Err(Error::option(
+        return Err(Error::option_field(
+            "meta.watermark",
             "Unknown meta.watermark key (expected text|opacity|color|angle|size)".to_string(),
         ));
     }
@@ -146,16 +152,22 @@ pub fn normalize_watermark(value: &Value) -> Result<Option<Watermark>> {
         .get("text")
         .and_then(Value::as_str)
         .filter(|text| !text.trim().is_empty())
-        .ok_or_else(|| Error::option("Invalid meta.watermark.text (must be a non-empty string)"))?;
+        .ok_or_else(|| Error::option_field("meta.watermark.text", "Invalid meta.watermark.text (must be a non-empty string)"))?;
     if text.chars().count() > MAX_WATERMARK_LENGTH {
-        return Err(Error::option(format!(
-            "Invalid meta.watermark.text (max {MAX_WATERMARK_LENGTH} characters): {}",
-            text.chars().count()
-        )));
+        return Err(Error::option_field(
+            "meta.watermark.text",
+            format!(
+                "Invalid meta.watermark.text (max {MAX_WATERMARK_LENGTH} characters): {}",
+                text.chars().count()
+            ),
+        ));
     }
     let color = object.get("color").and_then(Value::as_str).unwrap_or("#000000");
     if !HEX_COLOR_RE.is_match(color) {
-        return Err(Error::option("Invalid meta.watermark.color (expected #rgb or #rrggbb)"));
+        return Err(Error::option_field(
+            "meta.watermark.color",
+            "Invalid meta.watermark.color (expected #rgb or #rrggbb)",
+        ));
     }
     let opacity = object
         .get("opacity")

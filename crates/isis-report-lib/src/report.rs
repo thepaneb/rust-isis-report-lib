@@ -68,9 +68,10 @@ fn extend_array(value: Option<Value>, extra: Vec<Value>, method: &str, key: &str
             array.extend(extra);
             Ok(Some(Value::Array(array)))
         }
-        Some(_) => Err(Error::option(format!(
-            "{method}() requires the existing {key} value to be an array"
-        ))),
+        Some(_) => Err(Error::option_field(
+            key,
+            format!("{method}() requires the existing {key} value to be an array"),
+        )),
     }
 }
 
