@@ -206,6 +206,7 @@ lib: use rendering::{inline_css_document, lint_template, render_report_html, res
 lib: use report::{Report, ReportBuilder}
 lib: use service::{prepare_report, PreparedReport, ReportService, TabularReportService}
 lib: use text::{sanitize_html, sanitize_text, wrap_report_text, FOOTER, PREAMBLE}
+lib: use themes::normalize_theme
 lib: use toon::{parse_toon, ToonParser}
 lib: use value::Value
 logging: const MAX_LOG_FIELD
@@ -509,6 +510,9 @@ text: const PREAMBLE
 text: fn sanitize_html
 text: fn sanitize_text
 text: fn wrap_report_text
+themes: const THEME_KEYS
+themes: const THEME_NAMES
+themes: fn normalize_theme
 toon: fn new
 toon: fn parse
 toon: fn parse_toon

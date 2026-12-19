@@ -21,7 +21,7 @@ pub const DEFAULT_MAX_ROWS: usize = 1_000_000;
 pub const DEFAULT_MAX_BYTES: usize = 64 * 1024 * 1024;
 
 const LIMIT_KEYS: [&str; 2] = ["max_rows", "max_bytes"];
-const META_KEYS: [&str; 19] = [
+const META_KEYS: [&str; 20] = [
     "title",
     "sub_title",
     "company",
@@ -34,6 +34,7 @@ const META_KEYS: [&str; 19] = [
     "direction",
     "currency",
     "accent_color",
+    "theme",
     "logo",
     "watermark",
     "printed_at",
@@ -421,6 +422,8 @@ fn validate_meta(meta: &Value, problems: &mut Problems) {
         );
         if key == "mode" && value.is_null() {
             problems.push("meta.mode", "Input should be a valid string");
+        } else if key == "theme" && !(value.is_null() || value.is_string() || value.is_object()) {
+            problems.push("meta.theme", "Input should be a valid string or dictionary");
         } else if string_field && !is_string_or_null(value) {
             problems.push(&format!("meta.{key}"), "Input should be a valid string");
         }
@@ -505,6 +508,12 @@ pub fn with_meta_defaults(meta: Option<&Value>) -> Result<Meta> {
     let direction_missing = object.get("direction").map(|value| !value.truthy()).unwrap_or(true);
     if direction_missing {
         object.insert("direction".to_string(), Value::String("ltr".to_string()));
+    }
+
+    if let Some(theme) = object.get("theme").cloned() {
+        if let Some(tokens) = crate::themes::normalize_theme(Some(&theme))? {
+            object.insert("theme_tokens".to_string(), tokens);
+        }
     }
 
     if let Some(source_note) = object.get("source_note") {

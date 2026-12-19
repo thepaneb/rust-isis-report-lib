@@ -80,6 +80,7 @@ pub(crate) mod report;
 pub(crate) mod service;
 pub mod signing;
 pub(crate) mod text;
+mod themes;
 pub(crate) mod toon;
 pub(crate) mod value;
 #[cfg(all(feature = "wasm", target_arch = "wasm32"))]
@@ -164,5 +165,6 @@ pub use signing::{
     HMAC_MIN_KEY_BYTES,
 };
 pub use text::{sanitize_html, sanitize_text, wrap_report_text, FOOTER, PREAMBLE};
+pub use themes::normalize_theme;
 pub use toon::{parse_toon, ToonParser};
 pub use value::Value;

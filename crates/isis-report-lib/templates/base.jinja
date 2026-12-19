@@ -6,11 +6,11 @@
     <title>{{ meta.title or 'Isis Report' }}</title>
     <style>
         :root {
-            --brand-color: #0A2F46;
-            --light-strips: #f2f2f2;
+            {{ '--brand-color: ' ~ meta.theme_tokens.brand_color ~ ';' if meta.theme_tokens else '--brand-color: #0A2F46;' }}
+            {{ '--light-strips: ' ~ meta.theme_tokens.strips ~ ';' if meta.theme_tokens else '--light-strips: #f2f2f2;' }}
             --light-white: #f1f1f1;
-            --header-contrast: #f1f1f1;
-            --custom-font: sans-serif, Arial, Helvetica;
+            {{ '--header-contrast: ' ~ meta.theme_tokens.header_contrast ~ ';' if meta.theme_tokens else '--header-contrast: #f1f1f1;' }}
+            {{ '--custom-font: ' ~ meta.theme_tokens.font ~ ';' if meta.theme_tokens else '--custom-font: sans-serif, Arial, Helvetica;' }}
             /* Print orientation: auto || portrait || landscape */
             --orientation: portrait;
             --print-margin: .25in .2in;

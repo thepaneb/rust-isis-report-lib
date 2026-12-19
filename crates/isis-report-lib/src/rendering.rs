@@ -618,4 +618,22 @@ mod tests {
             other => panic!("unexpected {other:?}"),
         }
     }
+    #[test]
+    fn themes_override_the_brand_tokens() {
+        let payload = value(json!({
+            "meta": {"title": "T", "locale": "en-US", "theme": "forest"},
+            "layout": {"a": {"label": "A"}},
+            "data": [{"a": 1}]
+        }));
+        let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
+        assert!(html.contains("--brand-color: #1b7a3d;"), "{html}");
+        assert!(html.contains("--light-strips: #eef5ef;"), "{html}");
+
+        let payload = value(json!({"meta": {"title": "T", "theme": {"brand_color": "#ABCDEF"}}, "data": []}));
+        let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
+        assert!(html.contains("--brand-color: #abcdef;"), "{html}");
+
+        let payload = value(json!({"meta": {"title": "T", "theme": "unknown"}, "data": []}));
+        assert!(crate::api::render_html(&payload, None, "tabular.jinja", false, None).is_err());
+    }
 }
