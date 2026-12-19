@@ -1,0 +1,42 @@
+# MCP server
+
+The `mcp` feature builds `isis-report-mcp`, a small
+[Model Context Protocol](https://modelcontextprotocol.io) server over stdio. It
+wraps the library so an agent can render reports without spawning the CLI:
+
+| Tool | Arguments | Result |
+| --- | --- | --- |
+| `render_html` | `payload` (JSON string) | the report HTML |
+| `render_text` | `payload` | the visible-only plain-text export |
+| `generate_csv` | `payload` | CSV text |
+| `payload_schema` | - | the payload JSON Schema |
+
+The transport is newline-delimited JSON-RPC on stdin/stdout: one message per
+line. The server implements `initialize`, `ping`, `tools/list` and `tools/call`;
+unknown methods return a `-32601` error.
+
+## Install and configure
+
+```console
+cargo install isis-report-lib --features mcp
+```
+
+Point an MCP client at the binary:
+
+```json
+{
+  "mcpServers": {
+    "isis-report": {
+      "command": "isis-report-mcp"
+    }
+  }
+}
+```
+
+## Notes
+
+- No network access is needed or performed by the server.
+- Payloads are untrusted: they go through the same validation as the library,
+  and a bad payload comes back as a tool error (`isError: true`) with a clear
+  message.
+- The PDF backend is not exposed by the MCP tools.

@@ -20,6 +20,7 @@
 - [Upgrading to 1.0](upgrade-1.0.md)
 - [Upgrading to 2.0](upgrade-2.0.md)
 - [Performance and scale](performance.md)
+- [MCP server](mcp.md)
 - [How it compares](comparison.md)
 - [Security model (ASVS)](security-model.md)
 - [Python parity audit](parity.md)
