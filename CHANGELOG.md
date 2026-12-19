@@ -67,6 +67,7 @@ All notable changes to this project are documented here. The format follows
   applied through `normalize_theme`; `meta.accent_color` still wins.
 - Row-level style rules: `$row_rules` on a layout level match a row and apply `color`/`background`/`bold`/`italic` to the HTML table rows and the XLSX cells (`normalize_row_rules`, `match_row_rule`, `row_style`).
 - Field `tooltip` (static text) and `tooltip_field` (another field's value) render as `title` attributes on the HTML detail cells.
+- Field `spark_native`: sparkline columns are written as real Excel sparklines (with hidden helper columns) instead of block art.
 - `isis-report serve <input>`: a localhost HTML preview (re-rendered per request,
   with `--open` and a `--watch` auto-reload) and `isis-report init [directory]`,
   which scaffolds `payload.json`, `templates/report.jinja` and a README.
