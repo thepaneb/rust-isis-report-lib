@@ -59,9 +59,10 @@ impl ReadOptions {
 fn check_read_rows(count: usize, limits: Option<Limits>) -> Result<()> {
     if let Some(max_rows) = limits.and_then(|limits| limits.max_rows) {
         if count > max_rows {
-            return Err(Error::option(format!(
-                "Input has {count} data records, exceeding the max_rows limit ({max_rows})"
-            )));
+            return Err(Error::option_field(
+                "json",
+                format!("Input has {count} data records, exceeding the max_rows limit ({max_rows})"),
+            ));
         }
     }
     Ok(())
@@ -70,9 +71,10 @@ fn check_read_rows(count: usize, limits: Option<Limits>) -> Result<()> {
 fn check_read_bytes(count: usize, limits: Option<Limits>) -> Result<()> {
     if let Some(max_bytes) = limits.and_then(|limits| limits.max_bytes) {
         if count > max_bytes {
-            return Err(Error::option(format!(
-                "Input is {count} bytes, exceeding the max_bytes limit ({max_bytes})"
-            )));
+            return Err(Error::option_field(
+                "jsonl",
+                format!("Input is {count} bytes, exceeding the max_bytes limit ({max_bytes})"),
+            ));
         }
     }
     Ok(())
@@ -215,9 +217,10 @@ fn csv_records<R: Read>(reader: R, delimiter: u8, limits: Option<Limits>) -> Res
 /// Build a payload from a CSV file.
 pub fn from_csv(source: impl AsRef<Path>, meta: Option<&Value>, layout: Option<&Value>, delimiter: char) -> Result<Value> {
     if !delimiter.is_ascii() {
-        return Err(Error::option(format!(
-            "Invalid CSV delimiter (must be a single ASCII character): {delimiter:?}"
-        )));
+        return Err(Error::option_field(
+            "max_bytes",
+            format!("Invalid CSV delimiter (must be a single ASCII character): {delimiter:?}"),
+        ));
     }
     let file = std::fs::File::open(source.as_ref())
         .map_err(|error| Error::option_field("path", format!("Input file not found: {:?} ({error})", source.as_ref())))?;
@@ -260,10 +263,10 @@ pub fn from_csv_reader_with_options<R: Read>(
     options: ReadOptions,
 ) -> Result<Value> {
     if !options.delimiter.is_ascii() {
-        return Err(Error::option(format!(
-            "Invalid CSV delimiter (must be a single ASCII character): {:?}",
-            options.delimiter
-        )));
+        return Err(Error::option_field(
+            "input",
+            format!("Invalid CSV delimiter (must be a single ASCII character): {:?}", options.delimiter),
+        ));
     }
     let records = csv_records(reader, options.delimiter as u8, options.limits)?;
     finish_payload(payload_from_records(records, meta, layout), options.limits)
@@ -280,7 +283,7 @@ pub fn from_json_value(loaded: Value, meta: Option<&Value>, layout: Option<&Valu
                         merged.insert(key.clone(), value.clone());
                     }
                 } else {
-                    return Err(Error::option("Invalid meta (must be an object)"));
+                    return Err(Error::option_field("meta", "Invalid meta (must be an object)"));
                 }
                 object.insert("meta".to_string(), Value::Object(merged));
             }
@@ -290,10 +293,10 @@ pub fn from_json_value(loaded: Value, meta: Option<&Value>, layout: Option<&Valu
             Ok(Value::Object(object))
         }
         Value::Array(values) => Ok(payload_from_records(values, meta, layout)),
-        other => Err(Error::option(format!(
-            "JSON input must be a list or a payload object, got {}",
-            type_name(&other)
-        ))),
+        other => Err(Error::option_field(
+            "meta",
+            format!("JSON input must be a list or a payload object, got {}", type_name(&other)),
+        )),
     }
 }
 
@@ -394,7 +397,7 @@ pub fn from_jsonl_str(text: &str, meta: Option<&Value>, layout: Option<&Value>) 
 /// Build a payload from a JSON Lines file.
 pub fn from_jsonl(source: impl AsRef<Path>, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
     let file = std::fs::File::open(source.as_ref())
-        .map_err(|error| Error::option(format!("Cannot read JSONL file {:?}: {error}", source.as_ref())))?;
+        .map_err(|error| Error::option_field("jsonl", format!("Cannot read JSONL file {:?}: {error}", source.as_ref())))?;
     let records = read_jsonl(std::io::BufReader::new(file), None)?;
     Ok(payload_from_records(records, meta, layout))
 }
@@ -743,15 +746,16 @@ pub fn from_parquet(path: impl AsRef<std::path::Path>, meta: Option<&Value>, lay
     use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 
     let path = path.as_ref();
-    let file = std::fs::File::open(path).map_err(|error| Error::option(format!("Cannot open {}: {error}", path.display())))?;
-    let builder =
-        ParquetRecordBatchReaderBuilder::try_new(file).map_err(|error| Error::option(format!("Invalid Parquet input: {error}")))?;
+    let file =
+        std::fs::File::open(path).map_err(|error| Error::option_field("path", format!("Cannot open {}: {error}", path.display())))?;
+    let builder = ParquetRecordBatchReaderBuilder::try_new(file)
+        .map_err(|error| Error::option_field("parquet", format!("Invalid Parquet input: {error}")))?;
     let batches = builder
         .build()
-        .map_err(|error| Error::option(format!("Cannot read the Parquet input: {error}")))?;
+        .map_err(|error| Error::option_field("parquet", format!("Cannot read the Parquet input: {error}")))?;
     let mut records = Vec::new();
     for batch in batches {
-        let batch = batch.map_err(|error| Error::option(format!("Cannot read the Parquet input: {error}")))?;
+        let batch = batch.map_err(|error| Error::option_field("parquet", format!("Cannot read the Parquet input: {error}")))?;
         records.extend(arrow_batch_records(&batch)?);
     }
     Ok(payload_from_records(records, meta, layout))
@@ -762,7 +766,8 @@ pub fn from_parquet(path: impl AsRef<std::path::Path>, meta: Option<&Value>, lay
 #[cfg(feature = "excel")]
 pub fn from_excel(path: impl AsRef<std::path::Path>, sheet: Option<&str>, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
     let path = path.as_ref();
-    let workbook = calamine::open_workbook_auto(path).map_err(|error| Error::option(format!("Cannot open {}: {error}", path.display())))?;
+    let workbook = calamine::open_workbook_auto(path)
+        .map_err(|error| Error::option_field("path", format!("Cannot open {}: {error}", path.display())))?;
     excel_payload(workbook, sheet, meta, layout)
 }
 
@@ -774,8 +779,8 @@ pub fn from_excel_reader<R: std::io::Read + std::io::Seek + Clone>(
     meta: Option<&Value>,
     layout: Option<&Value>,
 ) -> Result<Value> {
-    let workbook =
-        calamine::open_workbook_auto_from_rs(reader).map_err(|error| Error::option(format!("Cannot read the Excel input: {error}")))?;
+    let workbook = calamine::open_workbook_auto_from_rs(reader)
+        .map_err(|error| Error::option_field("excel", format!("Cannot read the Excel input: {error}")))?;
     excel_payload(workbook, sheet, meta, layout)
 }
 
@@ -793,11 +798,11 @@ fn excel_payload<RS: std::io::Read + std::io::Seek>(
             .sheet_names()
             .first()
             .cloned()
-            .ok_or_else(|| Error::option("The Excel workbook has no sheets"))?,
+            .ok_or_else(|| Error::option_field("excel", "The Excel workbook has no sheets"))?,
     };
     let range = workbook
         .worksheet_range(&name)
-        .map_err(|error| Error::option(format!("Cannot read sheet {name:?}: {error}")))?;
+        .map_err(|error| Error::option_field("excel", format!("Cannot read sheet {name:?}: {error}")))?;
     Ok(payload_from_records(excel_records(&range), meta, layout))
 }
 
@@ -953,7 +958,7 @@ pub fn from_polars<T: ?Sized>(_df: &T, _meta: Option<&Value>, _layout: Option<&V
 pub fn from_sqlite(source: impl AsRef<Path>, query: &str, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
     validate_sql(query, "SQLite")?;
     let connection = rusqlite::Connection::open(source.as_ref())
-        .map_err(|error| Error::option(format!("Cannot open SQLite database {:?}: {error}", source.as_ref())))?;
+        .map_err(|error| Error::option_field("path", format!("Cannot open SQLite database {:?}: {error}", source.as_ref())))?;
     from_sqlite_connection(&connection, query, meta, layout)
 }
 
@@ -1004,7 +1009,7 @@ pub fn from_sqlite(_source: impl AsRef<Path>, _query: &str, _meta: Option<&Value
 #[cfg(feature = "duckdb")]
 pub fn from_duckdb(source: impl AsRef<Path>, query: Option<&str>, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
     let connection = duckdb::Connection::open(source.as_ref())
-        .map_err(|error| Error::option(format!("Cannot open DuckDB database {:?}: {error}", source.as_ref())))?;
+        .map_err(|error| Error::option_field("path", format!("Cannot open DuckDB database {:?}: {error}", source.as_ref())))?;
     from_duckdb_connection(&connection, query, meta, layout)
 }
 
@@ -1016,16 +1021,16 @@ pub fn from_duckdb_connection(
     meta: Option<&Value>,
     layout: Option<&Value>,
 ) -> Result<Value> {
-    let query = query.ok_or_else(|| Error::option("DuckDB input requires a query when a connection is passed"))?;
+    let query = query.ok_or_else(|| Error::option_field("duckdb.query", "DuckDB input requires a query when a connection is passed"))?;
     validate_sql(query, "DuckDB")?;
     let mut statement = connection.prepare(query)?;
     let mut rows = statement.query([])?;
     let columns: Vec<String> = rows
         .as_ref()
-        .ok_or_else(|| Error::option("DuckDB result has no column metadata"))?
+        .ok_or_else(|| Error::option_field("duckdb", "DuckDB result has no column metadata"))?
         .column_names();
     if columns.is_empty() {
-        return Err(Error::option("DuckDB result has no column metadata"));
+        return Err(Error::option_field("duckdb", "DuckDB result has no column metadata"));
     }
     let mut records = Vec::new();
     while let Some(row) = rows.next()? {
@@ -1122,7 +1127,10 @@ pub fn from_duckdb(_source: impl AsRef<Path>, _query: Option<&str>, _meta: Optio
 #[cfg(any(feature = "sqlite", feature = "duckdb"))]
 fn validate_sql(query: &str, backend: &str) -> Result<()> {
     if query.trim().is_empty() {
-        return Err(Error::option(format!("Invalid {backend} query (expected a non-empty SQL string)")));
+        return Err(Error::option_field(
+            "query",
+            format!("Invalid {backend} query (expected a non-empty SQL string)"),
+        ));
     }
     Ok(())
 }
