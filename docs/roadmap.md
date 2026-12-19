@@ -112,8 +112,6 @@ Gaps found in the December 2026 reference audit (Python 1.6):
 
 - Publish the wasm JS package (npm): the metadata and build script are ready in
   `playground/` (`package.json`, `build.sh`, `smoke.js`).
-- Optionally publish a thin `isis-report-mcp` MCP server wrapping the CLI in the
-  official registry.
 
 ### Performance and determinism
 
