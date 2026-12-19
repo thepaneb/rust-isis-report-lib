@@ -82,7 +82,7 @@ Updated after the `2.0.0` release.
 
 ## Next
 
-- Collect feedback on `1.3` and plan the next minor.
+- Collect feedback on `2.0` and plan the next minor.
 - Keep hardening PDF/UA-2 against real customer documents.
 - Keep total coverage above 95% and the gate at 90%.
 - Refresh the parity matrix statuses when a Python test changes; the counts are
@@ -93,8 +93,8 @@ Updated after the `2.0.0` release.
 
 - Move the Chromium backend into `isis-report-pdf` once that crate is
   published: the `PdfRenderer` port already isolates it from the service.
-- Execute the [2.0 plan](plan-2.0.md): hide the non-curated module surface and
-  give the `Error` variants typed payloads.
+- Continue the [2.0 plan](plan-2.0.md): migrate the remaining error call sites
+  to the `*_field` constructors and finish the curated-surface review.
 
 ### Python parity
 
@@ -102,11 +102,6 @@ Updated after the `2.0.0` release.
   upstream to fulgur instead of writing an own engine (the
   [spike](spike-pure-rust-html-pdf.md) compares the options); the WeasyPrint
   shim stays as the external fallback.
-
-Gaps found in the December 2026 reference audit (Python 1.6):
-
-- Row-level style rules in the XLSX (the HTML/PDF path is done).
-- Native Excel sparklines.
 
 ### Product and strategy
 
@@ -120,7 +115,7 @@ Gaps found in the December 2026 reference audit (Python 1.6):
 
 ### Documentation and community
 
-- A PT-BR translation of the book.
+- Keep the PT-BR translation current for new pages.
 
 ## Later or deferred
 
