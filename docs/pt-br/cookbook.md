@@ -189,6 +189,7 @@ assinatura PAdES. A verificação nunca entra em panic: confira `info.valid` e
 isis-report generate report.json -o report.pdf
 isis-report generate report.json --format xlsx -o report.xlsx
 isis-report generate report.json --format xlsx --reproducible -o report.xlsx
+isis-report generate report.json --format xlsx --excel-table --totals-formula --merge-title --native-sparklines -o report.xlsx
 isis-report generate report.json --format csv --bom -o report.csv
 isis-report generate report.json --format markdown -o report.md
 isis-report generate report.json --format json -o report.out.json
