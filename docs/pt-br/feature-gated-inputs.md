@@ -72,7 +72,10 @@ fn payload() -> isis_report_lib::Result<Value> {
 ```
 
 `from_parquet` lê cada record batch via Arrow (a feature `parquet` implica
-`arrow`) e mantém nomes e ordem das colunas.
+`arrow`) e mantém nomes e ordem das colunas. A mesma feature grava uma tabela
+coletada de volta com `write_parquet(tables, table, writer)` (ou
+`write_parquet(payload, table, writer, limits)` / `generate_parquet` /
+CLI `--format parquet`).
 
 ## Excel
 
