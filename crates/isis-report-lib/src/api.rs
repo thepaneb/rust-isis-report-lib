@@ -139,6 +139,19 @@ pub fn generate_xlsx_from_toon(text: &str, limits: Option<Limits>) -> Result<Vec
     generate_xlsx(&parse_toon(text)?, limits)
 }
 
+/// Generate an `.xlsx` workbook with explicit options (no browser).
+pub fn generate_xlsx_with_options(payload: &Value, limits: Option<Limits>, options: &crate::options::XlsxOptions) -> Result<Vec<u8>> {
+    let prepared = prepare_report(payload, limits)?;
+    let meta = prepared.meta.to_value();
+    let (tables, summaries) = collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
+    crate::export::build_workbook_with_options(&tables, &summaries, Some(&meta), options)
+}
+
+/// Generate `.xlsx` from `.toon` text with explicit options.
+pub fn generate_xlsx_from_toon_with_options(text: &str, limits: Option<Limits>, options: &crate::options::XlsxOptions) -> Result<Vec<u8>> {
+    generate_xlsx_with_options(&parse_toon(text)?, limits, options)
+}
+
 /// Generate a PDF (sync). Requires the `pdf` feature and Chromium.
 #[cfg(not(feature = "pdf"))]
 pub fn generate_pdf(_payload: &Value, _limits: Option<Limits>) -> Result<Vec<u8>> {

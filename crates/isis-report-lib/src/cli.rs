@@ -7,13 +7,13 @@ use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgAction, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
-use crate::api::{generate_csv, generate_json, generate_jsonl, generate_markdown, generate_xlsx, render_html, render_text};
+use crate::api::{generate_csv, generate_json, generate_jsonl, generate_markdown, generate_xlsx_with_options, render_html, render_text};
 use crate::error::{Error, Result};
 use crate::inputs::{
     from_csv_reader_with_options, from_json_reader_with_options, from_jsonl_reader_with_options, from_toon_reader_with_options,
     payload_schema, ReadOptions,
 };
-use crate::options::{CsvOptions, RenderOptions, TextOptions};
+use crate::options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions};
 use crate::payload::{Limits, DEFAULT_MAX_BYTES, DEFAULT_MAX_ROWS};
 use crate::report::Report;
 use crate::service::ReportService;
@@ -275,6 +275,9 @@ pub struct GenerateArgs {
     /// Prefix CSV output with a UTF-8 BOM.
     #[arg(long)]
     pub bom: bool,
+    /// Make XLSX output byte-stable (fixed document timestamps).
+    #[arg(long)]
+    pub reproducible: bool,
     /// Inline CSS into HTML (requires the `email` feature).
     #[arg(long)]
     pub inline_css: bool,
@@ -1073,6 +1076,9 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
     if pdf.factur_x.is_none() && pdf.factur_x_level.is_some() {
         return Err(Error::option("--factur-x-level requires --factur-x"));
     }
+    if args.reproducible && output_format != "xlsx" {
+        return Err(Error::option("--reproducible only applies to XLSX output"));
+    }
     if output_format != "pdf"
         && (pdf.pdf_ua
             || pdf.pdf_ua2
@@ -1183,7 +1189,8 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
             write_output(&output, &bytes, "pdf")?;
         }
         "xlsx" => {
-            let bytes = generate_xlsx(&payload, limits)?;
+            let options = XlsxOptions::new().with_reproducible(args.reproducible);
+            let bytes = generate_xlsx_with_options(&payload, limits, &options)?;
             write_output(&output, &bytes, "xlsx")?;
         }
         "csv" => {
@@ -2998,6 +3005,33 @@ mod extra_tests {
             0
         );
         assert_eq!(&std::fs::read(&output).unwrap()[..2], b"PK");
+
+        let reproducible = directory.path().join("reproducible.xlsx");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input.to_str().unwrap(),
+                "--format",
+                "xlsx",
+                "--reproducible",
+                "--output",
+                reproducible.to_str().unwrap()
+            ]),
+            0
+        );
+        assert_eq!(&std::fs::read(&reproducible).unwrap()[..2], b"PK");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input.to_str().unwrap(),
+                "--format",
+                "csv",
+                "--reproducible"
+            ]),
+            2
+        );
     }
 
     #[test]

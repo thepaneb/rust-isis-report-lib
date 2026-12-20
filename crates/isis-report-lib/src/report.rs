@@ -32,9 +32,7 @@ use std::io::Write;
 use indexmap::IndexMap;
 
 use crate::error::{Error, Result};
-#[cfg(feature = "xlsx")]
-use crate::export::write_workbook;
-use crate::export::{build_workbook, collect_tables, render_csv, write_csv as write_csv_tables};
+use crate::export::{build_workbook_with_options, collect_tables, render_csv, write_csv as write_csv_tables, write_workbook_with_options};
 use crate::options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions};
 use crate::payload::{Limits, Meta};
 use crate::service::{prepare_report, PreparedReport, ReportService};
@@ -367,7 +365,7 @@ impl Report {
         let prepared = self.prepared_with(options.limits)?;
         let meta = prepared.meta.to_value();
         let (tables, summaries) = collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
-        write_workbook(&tables, &summaries, Some(&meta), writer)
+        write_workbook_with_options(&tables, &summaries, Some(&meta), &options, writer)
     }
 
     /// Export an `.xlsx` workbook with explicit options.
@@ -375,7 +373,7 @@ impl Report {
         let prepared = self.prepared_with(options.limits)?;
         let meta = prepared.meta.to_value();
         let (tables, summaries) = collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
-        build_workbook(&tables, &summaries, Some(&meta))
+        build_workbook_with_options(&tables, &summaries, Some(&meta), &options)
     }
 
     /// Generate a PDF with default HTML render options. Requires the `pdf`

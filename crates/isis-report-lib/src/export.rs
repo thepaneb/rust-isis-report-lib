@@ -925,13 +925,36 @@ pub fn render_jsonl(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Va
 /// Build an .xlsx workbook (feature `xlsx`).
 #[cfg(feature = "xlsx")]
 pub fn build_workbook(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>) -> Result<Vec<u8>> {
-    xlsx_impl::build_workbook(tables, summaries, meta)
+    build_workbook_with_options(tables, summaries, meta, &crate::options::XlsxOptions::default())
+}
+
+/// Build an .xlsx workbook with explicit options (feature `xlsx`).
+#[cfg(feature = "xlsx")]
+pub fn build_workbook_with_options(
+    tables: &[Table],
+    summaries: &[SummaryRow],
+    meta: Option<&Value>,
+    options: &crate::options::XlsxOptions,
+) -> Result<Vec<u8>> {
+    xlsx_impl::build_workbook(tables, summaries, meta, options.reproducible)
 }
 
 /// Write an .xlsx workbook to a writer (feature `xlsx`).
 #[cfg(feature = "xlsx")]
 pub fn write_workbook<W: Write + Send>(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>, writer: W) -> Result<()> {
-    xlsx_impl::write_workbook(tables, summaries, meta, writer)
+    write_workbook_with_options(tables, summaries, meta, &crate::options::XlsxOptions::default(), writer)
+}
+
+/// Write an .xlsx workbook to a writer with explicit options (feature `xlsx`).
+#[cfg(feature = "xlsx")]
+pub fn write_workbook_with_options<W: Write + Send>(
+    tables: &[Table],
+    summaries: &[SummaryRow],
+    meta: Option<&Value>,
+    options: &crate::options::XlsxOptions,
+    writer: W,
+) -> Result<()> {
+    xlsx_impl::write_workbook(tables, summaries, meta, options.reproducible, writer)
 }
 
 /// Build an .xlsx workbook (feature disabled).
@@ -940,9 +963,32 @@ pub fn build_workbook(_tables: &[Table], _summaries: &[SummaryRow], _meta: Optio
     Err(Error::FeatureDisabled("XLSX export requires the 'xlsx' feature (rust_xlsxwriter)"))
 }
 
+/// Build an .xlsx workbook with explicit options (feature disabled).
+#[cfg(not(feature = "xlsx"))]
+pub fn build_workbook_with_options(
+    _tables: &[Table],
+    _summaries: &[SummaryRow],
+    _meta: Option<&Value>,
+    _options: &crate::options::XlsxOptions,
+) -> Result<Vec<u8>> {
+    Err(Error::FeatureDisabled("XLSX export requires the 'xlsx' feature (rust_xlsxwriter)"))
+}
+
 /// Write an .xlsx workbook (feature disabled).
 #[cfg(not(feature = "xlsx"))]
 pub fn write_workbook<W: Write + Send>(_tables: &[Table], _summaries: &[SummaryRow], _meta: Option<&Value>, _writer: W) -> Result<()> {
+    Err(Error::FeatureDisabled("XLSX export requires the 'xlsx' feature (rust_xlsxwriter)"))
+}
+
+/// Write an .xlsx workbook with explicit options (feature disabled).
+#[cfg(not(feature = "xlsx"))]
+pub fn write_workbook_with_options<W: Write + Send>(
+    _tables: &[Table],
+    _summaries: &[SummaryRow],
+    _meta: Option<&Value>,
+    _options: &crate::options::XlsxOptions,
+    _writer: W,
+) -> Result<()> {
     Err(Error::FeatureDisabled("XLSX export requires the 'xlsx' feature (rust_xlsxwriter)"))
 }
 
@@ -1513,8 +1559,12 @@ mod xlsx_impl {
         Ok(())
     }
 
-    pub fn build_workbook(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>) -> Result<Vec<u8>> {
+    pub fn build_workbook(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>, reproducible: bool) -> Result<Vec<u8>> {
         let mut workbook = Workbook::new();
+        if reproducible {
+            let epoch = rust_xlsxwriter::ExcelDateTime::from_ymd(1970, 1, 1)?;
+            workbook.set_properties(&rust_xlsxwriter::DocProperties::new().set_creation_datetime(&epoch));
+        }
         let mut used = HashSet::new();
         let title = meta.and_then(|meta| meta.get("title")).and_then(Value::as_str);
         let sub_title = meta.and_then(|meta| meta.get("sub_title")).and_then(Value::as_str);
@@ -1751,8 +1801,14 @@ mod xlsx_impl {
             .map_err(|error| Error::message(format!("XLSX error: {error}")))
     }
 
-    pub fn write_workbook<W: Write + Send>(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>, mut writer: W) -> Result<()> {
-        let bytes = build_workbook(tables, summaries, meta)?;
+    pub fn write_workbook<W: Write + Send>(
+        tables: &[Table],
+        summaries: &[SummaryRow],
+        meta: Option<&Value>,
+        reproducible: bool,
+        mut writer: W,
+    ) -> Result<()> {
+        let bytes = build_workbook(tables, summaries, meta, reproducible)?;
         writer
             .write_all(&bytes)
             .map_err(|error| Error::message(format!("XLSX write error: {error}")))
@@ -2094,5 +2150,34 @@ mod tests {
         assert_eq!(summary_lines.len(), summaries.len());
         assert_eq!(render_jsonl(&[], &[], None).unwrap(), "");
         assert_eq!(render_jsonl(&[], &[], Some(&Value::Null)).unwrap(), "");
+    }
+
+    #[cfg(feature = "xlsx")]
+    #[test]
+    fn reproducible_xlsx_has_fixed_document_dates() {
+        use std::io::Read;
+
+        let (dataset, layout, meta) = prepared(json!({
+            "meta": {"title": "Repro"},
+            "data": [{"a": 1}]
+        }));
+        let (tables, summaries) = collect_tables(&dataset, &layout, Some(&meta));
+        let options = crate::options::XlsxOptions::new().with_reproducible(true);
+        let first = build_workbook_with_options(&tables, &summaries, Some(&meta), &options).unwrap();
+        let second = build_workbook_with_options(&tables, &summaries, Some(&meta), &options).unwrap();
+        assert_eq!(first, second);
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(first)).unwrap();
+        let mut core = String::new();
+        archive.by_name("docProps/core.xml").unwrap().read_to_string(&mut core).unwrap();
+        assert!(
+            core.contains(r#"<dcterms:created xsi:type="dcterms:W3CDTF">1970-01-01T00:00:00Z</dcterms:created>"#),
+            "{core}"
+        );
+        assert!(
+            core.contains(r#"<dcterms:modified xsi:type="dcterms:W3CDTF">1970-01-01T00:00:00Z</dcterms:modified>"#),
+            "{core}"
+        );
+        let default = build_workbook(&tables, &summaries, Some(&meta)).unwrap();
+        assert_eq!(&default[..2], b"PK");
     }
 }

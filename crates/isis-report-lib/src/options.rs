@@ -123,6 +123,8 @@ impl CsvOptions {
 pub struct XlsxOptions {
     /// Optional operator quotas.
     pub limits: Option<Limits>,
+    /// Write byte-stable output with fixed document timestamps.
+    pub reproducible: bool,
 }
 
 impl XlsxOptions {
@@ -134,6 +136,12 @@ impl XlsxOptions {
     /// Tighten operator quotas for this export.
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = Some(limits);
+        self
+    }
+
+    /// Fix the document timestamps for reproducible output.
+    pub fn with_reproducible(mut self, reproducible: bool) -> Self {
+        self.reproducible = reproducible;
         self
     }
 }
@@ -212,6 +220,7 @@ mod tests {
         assert!(csv.bom);
         assert_eq!(csv.limits.and_then(|limits| limits.max_rows), Some(2));
 
+        assert!(XlsxOptions::new().with_reproducible(true).reproducible);
         let xlsx = XlsxOptions::new().with_limits(Limits {
             max_rows: Some(3),
             max_bytes: None,

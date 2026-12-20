@@ -93,7 +93,8 @@ pub use api::{
     agenerate_xlsx_from_toon, arender_html, arender_html_from_toon, arender_text, arender_text_from_toon, generate_csv, generate_csv_async,
     generate_csv_from_toon, generate_json, generate_json_from_toon, generate_jsonl, generate_jsonl_from_toon, generate_many,
     generate_markdown, generate_markdown_from_toon, generate_pdf, generate_pdf_from_toon, generate_xlsx, generate_xlsx_async,
-    generate_xlsx_from_toon, render_html, render_html_async, render_html_from_toon, render_text, render_text_async, render_text_from_toon,
+    generate_xlsx_from_toon, generate_xlsx_from_toon_with_options, generate_xlsx_with_options, render_html, render_html_async,
+    render_html_from_toon, render_text, render_text_async, render_text_from_toon,
 };
 
 #[cfg(feature = "pdf")]
@@ -106,8 +107,8 @@ pub use codes::qr_code;
 pub use crosstab::{build_crosstab, Crosstab};
 pub use error::{Error, Result};
 pub use export::{
-    build_workbook, collect_tables, render_csv, render_json, render_jsonl, render_markdown, write_csv, write_workbook, Column, SummaryRow,
-    Table,
+    build_workbook, build_workbook_with_options, collect_tables, render_csv, render_json, render_jsonl, render_markdown, write_csv,
+    write_workbook, write_workbook_with_options, Column, SummaryRow, Table,
 };
 pub use formatting::{
     cell_style, cell_style_dict, color_scale_fill, field_text, format_value, localized_label, normalize_color_scale,

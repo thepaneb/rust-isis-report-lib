@@ -22,6 +22,8 @@ api: fn generate_pdf_with
 api: fn generate_pdf_with_profile
 api: fn generate_xlsx
 api: fn generate_xlsx_from_toon
+api: fn generate_xlsx_from_toon_with_options
+api: fn generate_xlsx_with_options
 api: fn render_html
 api: fn render_html_from_toon
 api: fn render_text
@@ -94,6 +96,7 @@ error: fn template_field
 error: struct Detail
 error: type Result
 export: fn build_workbook
+export: fn build_workbook_with_options
 export: fn collect_tables
 export: fn new
 export: fn render_csv
@@ -102,6 +105,7 @@ export: fn render_jsonl
 export: fn render_markdown
 export: fn write_csv
 export: fn write_workbook
+export: fn write_workbook_with_options
 export: struct Column
 export: struct SummaryRow
 export: struct Table
@@ -247,6 +251,7 @@ options: fn with_delimiter
 options: fn with_inline_css
 options: fn with_interactive
 options: fn with_limits
+options: fn with_reproducible
 options: fn with_sanitize
 options: fn with_template_dir
 options: fn with_template_name
