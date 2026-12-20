@@ -641,6 +641,210 @@ pub fn bullet_chart(
     Ok(parts.concat())
 }
 
+fn quantile(sorted: &[f64], fraction: f64) -> f64 {
+    if sorted.len() == 1 {
+        return sorted[0];
+    }
+    let position = (sorted.len() - 1) as f64 * fraction;
+    let lower = position.floor() as usize;
+    let upper = position.ceil() as usize;
+    if lower == upper {
+        sorted[lower]
+    } else {
+        sorted[lower] + (sorted[upper] - sorted[lower]) * (position - lower as f64)
+    }
+}
+
+struct BoxStats {
+    name: String,
+    values: Vec<f64>,
+    q1: f64,
+    median: f64,
+    q3: f64,
+    low: f64,
+    high: f64,
+    outliers: Vec<f64>,
+}
+
+fn box_stats(name: String, values: Vec<f64>) -> Result<BoxStats> {
+    if values.is_empty() {
+        return Err(Error::option_field("values", "Box plot groups need at least one value."));
+    }
+    let mut sorted = values.clone();
+    sorted.sort_by(f64::total_cmp);
+    let q1 = quantile(&sorted, 0.25);
+    let median = quantile(&sorted, 0.5);
+    let q3 = quantile(&sorted, 0.75);
+    let iqr = q3 - q1;
+    let lower_fence = q1 - 1.5 * iqr;
+    let upper_fence = q3 + 1.5 * iqr;
+    let mut low = f64::INFINITY;
+    let mut high = f64::NEG_INFINITY;
+    let mut outliers = Vec::new();
+    for value in &sorted {
+        if *value < lower_fence || *value > upper_fence {
+            outliers.push(*value);
+        } else {
+            low = low.min(*value);
+            high = high.max(*value);
+        }
+    }
+    if !low.is_finite() {
+        low = sorted[0];
+    }
+    if !high.is_finite() {
+        high = sorted[sorted.len() - 1];
+    }
+    Ok(BoxStats {
+        name,
+        values,
+        q1,
+        median,
+        q3,
+        low,
+        high,
+        outliers,
+    })
+}
+
+/// Box plot (median, quartiles, whiskers and outliers) as an inline SVG string.
+///
+/// `values` may be a flat numeric series (one box) or a list of numeric lists
+/// (one box per group, named by `labels`).
+pub fn box_plot_chart(labels: &[Value], values: &[Value], width: u32, height: u32, color: &str, outlier_color: &str) -> Result<String> {
+    let color = escape_attr(color);
+    let outlier_color = escape_attr(outlier_color);
+    let has_groups = values.iter().any(Value::is_array);
+    if has_groups && values.iter().any(|value| !value.is_array()) {
+        return Err(Error::option_field("values", "Box plot values must be all numbers or all groups."));
+    }
+    let mut groups: Vec<BoxStats> = Vec::new();
+    if has_groups {
+        if !labels.is_empty() && labels.len() != values.len() {
+            return Err(Error::option_field(
+                "labels",
+                format!(
+                    "Box plot labels ({}) and groups ({}) must match in length.",
+                    labels.len(),
+                    values.len()
+                ),
+            ));
+        }
+        for (index, value) in values.iter().enumerate() {
+            let items = value.as_array().map(Vec::as_slice).unwrap_or_default();
+            let mut numbers = Vec::with_capacity(items.len());
+            for item in items {
+                let number = pyops::py_float(item).map_err(|_| Error::option_field("values", "Box plot values must be numeric"))?;
+                if !number.is_finite() {
+                    return Err(Error::option_field("values", "Box plot values must be finite."));
+                }
+                numbers.push(number);
+            }
+            let name = labels
+                .get(index)
+                .map(pyops::py_str)
+                .unwrap_or_else(|| format!("Group {}", index + 1));
+            groups.push(box_stats(name, numbers)?);
+        }
+    } else {
+        let mut numbers = Vec::with_capacity(values.len());
+        for item in values {
+            let number = pyops::py_float(item).map_err(|_| Error::option_field("values", "Box plot values must be numeric"))?;
+            if !number.is_finite() {
+                return Err(Error::option_field("values", "Box plot values must be finite."));
+            }
+            numbers.push(number);
+        }
+        let name = labels.first().map(pyops::py_str).unwrap_or_else(|| "All".to_string());
+        groups.push(box_stats(name, numbers)?);
+    }
+    let raw_min = groups
+        .iter()
+        .flat_map(|group| group.values.iter())
+        .copied()
+        .fold(f64::INFINITY, f64::min);
+    let raw_max = groups
+        .iter()
+        .flat_map(|group| group.values.iter())
+        .copied()
+        .fold(f64::NEG_INFINITY, f64::max);
+    let pad = if (raw_max - raw_min).abs() < 1e-12 {
+        1.0
+    } else {
+        (raw_max - raw_min) * 0.05
+    };
+    let lo = raw_min - pad;
+    let hi = raw_max + pad;
+    let label_text: Vec<String> = labels.iter().map(pyops::py_str).collect();
+    let label = chart_label("Box plot", &label_text);
+    let mut parts = vec![format!(
+        r##"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"##
+    )];
+    let top = 22.0;
+    let bottom = (height as f64 - 32.0).max(top + 1.0);
+    let left = 44.0;
+    let right = (width as f64 - 12.0).max(left + 1.0);
+    let y = |value: f64| bottom - (value - lo) / (hi - lo) * (bottom - top);
+    let step = (right - left) / groups.len() as f64;
+    let box_width = (step * 0.5).clamp(8.0, 46.0);
+    parts.push(format!(
+        r##"<line x1="{left}" y1="{top}" x2="{left}" y2="{bottom}" stroke="#999"/>"##
+    ));
+    for (index, group) in groups.iter().enumerate() {
+        let cx = left + step * (index as f64 + 0.5);
+        let half = box_width / 2.0;
+        let y_high = y(group.high);
+        let y_q3 = y(group.q3);
+        let y_median = y(group.median);
+        let y_q1 = y(group.q1);
+        let y_low = y(group.low);
+        parts.push(format!(
+            r##"<line x1="{cx:.1}" y1="{y_high:.1}" x2="{cx:.1}" y2="{y_q3:.1}" stroke="{color}" stroke-width="2"/>"##
+        ));
+        parts.push(format!(
+            r##"<line x1="{cx:.1}" y1="{y_q1:.1}" x2="{cx:.1}" y2="{y_low:.1}" stroke="{color}" stroke-width="2"/>"##
+        ));
+        parts.push(format!(
+            r##"<line x1="{:.1}" y1="{y_high:.1}" x2="{:.1}" y2="{y_high:.1}" stroke="{color}" stroke-width="2"/>"##,
+            cx - half * 0.6,
+            cx + half * 0.6
+        ));
+        parts.push(format!(
+            r##"<line x1="{:.1}" y1="{y_low:.1}" x2="{:.1}" y2="{y_low:.1}" stroke="{color}" stroke-width="2"/>"##,
+            cx - half * 0.6,
+            cx + half * 0.6
+        ));
+        parts.push(format!(
+            r##"<rect x="{:.1}" y="{y_q3:.1}" width="{box_width:.1}" height="{:.1}" fill="{color}"><title>{}: median {}, Q1 {}, Q3 {}</title></rect>"##,
+            cx - half,
+            (y_q1 - y_q3).max(1.0),
+            escape_text(&group.name),
+            format_g(group.median),
+            format_g(group.q1),
+            format_g(group.q3)
+        ));
+        parts.push(format!(
+            r##"<line x1="{:.1}" y1="{y_median:.1}" x2="{:.1}" y2="{y_median:.1}" stroke="#ffffff" stroke-width="2"/>"##,
+            cx - half,
+            cx + half
+        ));
+        for outlier in &group.outliers {
+            parts.push(format!(
+                r##"<circle cx="{cx:.1}" cy="{:.1}" r="3.5" fill="{outlier_color}"><title>{}</title></circle>"##,
+                y(*outlier),
+                format_g(*outlier)
+            ));
+        }
+        parts.push(format!(
+            r##"<text x="{cx:.1}" y="{}" text-anchor="middle" font-size="11">{}</text>"##,
+            height.saturating_sub(10),
+            escape_text(&group.name)
+        ));
+    }
+    parts.push("</svg>".to_string());
+    Ok(parts.concat())
+}
+
 fn values_array(spec: &IndexMap<String, Value>, key: &str) -> Vec<Value> {
     spec.get(key).and_then(Value::as_array).cloned().unwrap_or_default()
 }
@@ -1267,8 +1471,16 @@ pub fn build_chart(spec: &IndexMap<String, Value>) -> Result<String> {
                 spec.get("target_color").and_then(Value::as_str).unwrap_or("#B03A3A"),
             )
         }
+        "boxplot" | "box" => box_plot_chart(
+            &labels,
+            &values,
+            width,
+            height,
+            color,
+            spec.get("outlier_color").and_then(Value::as_str).unwrap_or("#B03A3A"),
+        ),
         other => Err(Error::option(format!(
-            "Unknown chart kind: {other:?} (expected one of bar|line|area|scatter|gauge|stacked|heatmap|radar|waterfall|pie|donut|treemap|funnel|bullet)"
+            "Unknown chart kind: {other:?} (expected one of bar|line|area|scatter|gauge|stacked|heatmap|radar|waterfall|pie|donut|treemap|funnel|bullet|boxplot)"
         ))),
     }
 }
@@ -1608,5 +1820,59 @@ mod extra_tests {
         .is_err());
         assert!(bullet_chart(&labels(&["A"]), &numbers(&[1.0]), &numbers(&[-2.0]), 300, 100, "#000", "#f00").is_err());
         assert!(bullet_chart(&labels(&["A"]), &numbers(&[-1.0]), &numbers(&[2.0]), 300, 100, "#000", "#f00").is_err());
+    }
+
+    #[test]
+    fn box_plot_chart_summarizes_groups() {
+        use serde_json::json;
+
+        let svg = box_plot_chart(
+            &labels(&["<A>", "B"]),
+            &[Value::from_json(json!([1, 2, 3, 4, 100])), Value::from_json(json!([10, 12, 14]))],
+            600,
+            300,
+            "#0A2F46",
+            "#B03A3A",
+        )
+        .unwrap();
+        assert!(svg.starts_with("<svg"));
+        assert_eq!(svg.matches("<rect").count(), 2);
+        assert_eq!(svg.matches("<circle").count(), 1);
+        assert_eq!(svg.matches("<line").count(), 11);
+        assert!(svg.contains("&lt;A&gt;") && !svg.contains("<A>"));
+        assert!(svg.contains("<title>&lt;A&gt;: median 3, Q1 2, Q3 4</title>"), "{svg}");
+        assert!(svg.contains("<title>100</title>"), "{svg}");
+        assert!(svg.contains(r##"fill="#B03A3A""##), "{svg}");
+        assert!(svg.contains("Box plot chart: &lt;A&gt;, B"), "{svg}");
+
+        let flat = box_plot_chart(&[], &numbers(&[1.0, 2.0, 3.0]), 300, 200, "#000", "#f00").unwrap();
+        assert_eq!(flat.matches("<rect").count(), 1);
+        assert_eq!(flat.matches("<circle").count(), 0);
+
+        let spec = Value::from_json(json!({
+            "kind": "boxplot",
+            "labels": ["G"],
+            "values": [[1, 2, 3, 4, 100]],
+            "outlier_color": "#ff0000"
+        }));
+        let built = build_chart(spec.as_object().unwrap()).unwrap();
+        assert!(built.contains("#ff0000") && built.contains("<circle"), "{built}");
+        let alias = Value::from_json(json!({"kind": "box", "values": [1, 2, 3, 4, 100]}));
+        assert!(build_chart(alias.as_object().unwrap()).unwrap().contains("<circle"));
+
+        let groups = [Value::from_json(json!([1])), Value::from_json(json!([2, 3, 4]))];
+        assert!(box_plot_chart(&labels(&["A"]), &groups, 300, 200, "#000", "#f00").is_err());
+        let strings = [Value::Array(vec![Value::String("x".into())])];
+        assert!(box_plot_chart(&labels(&["A"]), &strings, 300, 200, "#000", "#f00").is_err());
+        let empty_group = [Value::Array(Vec::new())];
+        assert!(box_plot_chart(&labels(&["A"]), &empty_group, 300, 200, "#000", "#f00").is_err());
+        let numbers_only_empty: Vec<Value> = Vec::new();
+        assert!(box_plot_chart(&[], &numbers_only_empty, 300, 200, "#000", "#f00").is_err());
+        let mixed = [Value::Int(1), Value::from_json(json!([2]))];
+        assert!(box_plot_chart(&[], &mixed, 300, 200, "#000", "#f00").is_err());
+        let error = build_chart(&IndexMap::from([("kind".to_string(), Value::String("nope".to_string()))]))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("boxplot"), "{error}");
     }
 }

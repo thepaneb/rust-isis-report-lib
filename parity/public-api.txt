@@ -31,6 +31,7 @@ api: fn render_text_from_toon
 charts: const DEFAULT_COLORS
 charts: fn area_chart
 charts: fn bar_chart
+charts: fn box_plot_chart
 charts: fn build_chart
 charts: fn bullet_chart
 charts: fn funnel_chart
@@ -205,7 +206,7 @@ lib: mod pdf_backend
 lib: mod python
 lib: mod signing
 lib: mod wasm
-lib: use charts::{bar_chart, build_chart, bullet_chart, funnel_chart, line_chart, pie_chart, sparkline, treemap_chart}
+lib: use charts::{bar_chart, box_plot_chart, build_chart, bullet_chart, funnel_chart, line_chart, pie_chart, sparkline, treemap_chart}
 lib: use codes::qr_code
 lib: use crosstab::{build_crosstab, Crosstab}
 lib: use error::{Error, Result}
