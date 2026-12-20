@@ -33,6 +33,7 @@ charts: fn radar_chart
 charts: fn scatter_chart
 charts: fn sparkline
 charts: fn stacked_bar_chart
+charts: fn treemap_chart
 charts: fn waterfall_chart
 cli: enum AlgArg
 cli: enum AttachmentsCommand
@@ -189,7 +190,7 @@ lib: mod pdf_backend
 lib: mod python
 lib: mod signing
 lib: mod wasm
-lib: use charts::{bar_chart, build_chart, line_chart, pie_chart, sparkline}
+lib: use charts::{bar_chart, build_chart, line_chart, pie_chart, sparkline, treemap_chart}
 lib: use codes::qr_code
 lib: use crosstab::{build_crosstab, Crosstab}
 lib: use error::{Error, Result}

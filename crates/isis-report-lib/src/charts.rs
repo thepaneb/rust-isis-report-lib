@@ -363,6 +363,129 @@ pub fn pie_chart(labels: &[Value], values: &[Value], width: u32, height: u32, co
     Ok(parts.concat())
 }
 
+/// Treemap chart as an inline SVG string.
+///
+/// Positive values fill nested rectangles laid out with the squarified
+/// algorithm; each tile is coloured from `colors` (or the default palette)
+/// and labelled with its category and value.
+pub fn treemap_chart(labels: &[Value], values: &[Value], width: u32, height: u32, colors: Option<&[String]>) -> Result<String> {
+    let (labels, numbers) = check_series(labels, values)?;
+    let default_colors: Vec<String> = DEFAULT_COLORS.iter().map(|value| value.to_string()).collect();
+    let colors: Vec<String> = colors
+        .map(|colors| colors.iter().map(|color| escape_attr(color)).collect())
+        .unwrap_or_else(|| default_colors.iter().map(|color| escape_attr(color)).collect());
+    let mut tiles: Vec<(&str, f64)> = labels
+        .iter()
+        .zip(&numbers)
+        .filter(|(_, value)| value.is_finite() && **value > 0.0)
+        .map(|(label, value)| (label.as_str(), *value))
+        .collect();
+    let total: f64 = tiles.iter().map(|(_, value)| value).sum();
+    if total <= 0.0 {
+        return Err(Error::option_field("values", "Treemap chart needs a positive total."));
+    }
+    tiles.sort_by(|left, right| right.1.total_cmp(&left.1));
+    let area = (width as f64 - 2.0).max(1.0) * (height as f64 - 2.0).max(1.0);
+    let scale = area / total;
+    let areas: Vec<f64> = tiles.iter().map(|(_, value)| value * scale).collect();
+    let mut rects = Vec::with_capacity(tiles.len());
+    squarify(&areas, 0, 1.0, 1.0, width as f64 - 2.0, height as f64 - 2.0, &mut rects);
+    let label = chart_label("Treemap", &labels);
+    let mut parts = vec![format!(
+        r##"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"##
+    )];
+    for (index, ((name, value), rect)) in tiles.iter().zip(&rects).enumerate() {
+        let (x, y, w, h) = rect;
+        let color = &colors[index % colors.len()];
+        let gap = 1.0;
+        let rect_x = x + gap;
+        let rect_y = y + gap;
+        let rect_w = (w - 2.0 * gap).max(0.0);
+        let rect_h = (h - 2.0 * gap).max(0.0);
+        parts.push(format!(
+            r##"<rect x="{rect_x:.1}" y="{rect_y:.1}" width="{rect_w:.1}" height="{rect_h:.1}" fill="{color}"><title>{}: {}</title></rect>"##,
+            escape_text(name),
+            format_g(*value)
+        ));
+        if rect_w >= 28.0 && rect_h >= 16.0 {
+            let cx = x + w / 2.0;
+            let cy = y + h / 2.0;
+            parts.push(format!(
+                r##"<text x="{cx:.1}" y="{:.1}" text-anchor="middle" font-size="11" fill="#fff">{}</text>"##,
+                cy - 2.0,
+                escape_text(name)
+            ));
+        }
+        if rect_w >= 28.0 && rect_h >= 30.0 {
+            let cx = x + w / 2.0;
+            let cy = y + h / 2.0;
+            parts.push(format!(
+                r##"<text x="{cx:.1}" y="{:.1}" text-anchor="middle" font-size="10" fill="#fff">{}</text>"##,
+                cy + 11.0,
+                format_g(*value)
+            ));
+        }
+    }
+    parts.push("</svg>".to_string());
+    Ok(parts.concat())
+}
+
+fn worst_aspect(areas: &[f64], total: f64, side: f64) -> f64 {
+    let max = areas.iter().copied().fold(0.0f64, f64::max);
+    let min = areas.iter().copied().fold(f64::INFINITY, f64::min);
+    let side2 = side * side;
+    (side2 * max / (total * total)).max(total * total / (side2 * min))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn squarify(areas: &[f64], start: usize, x: f64, y: f64, w: f64, h: f64, out: &mut Vec<(f64, f64, f64, f64)>) {
+    if start >= areas.len() || w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let short = w.min(h);
+    let mut row = start..start;
+    let mut row_index = start;
+    let mut row_total = 0.0;
+    while row_index < areas.len() {
+        if row.is_empty() {
+            row = row_index..row_index + 1;
+            row_total = areas[row_index];
+            row_index += 1;
+            continue;
+        }
+        let current = worst_aspect(&areas[row.clone()], row_total, short);
+        let next_total = row_total + areas[row_index];
+        let mut candidate = areas[row.clone()].to_vec();
+        candidate.push(areas[row_index]);
+        if worst_aspect(&candidate, next_total, short) <= current {
+            row.end = row_index + 1;
+            row_total = next_total;
+            row_index += 1;
+        } else {
+            break;
+        }
+    }
+    if w >= h {
+        let strip = row_total / h;
+        let mut cursor = y;
+        for area in &areas[row.clone()] {
+            let tile_h = area / strip;
+            out.push((x, cursor, strip, tile_h));
+            cursor += tile_h;
+        }
+        squarify(areas, row.end, x + strip, y, w - strip, h, out);
+    } else {
+        let strip = row_total / w;
+        let mut cursor = x;
+        for area in &areas[row.clone()] {
+            let tile_w = area / strip;
+            out.push((cursor, y, tile_w, strip));
+            cursor += tile_w;
+        }
+        squarify(areas, row.end, x, y + strip, w, h - strip, out);
+    }
+}
+
 fn values_array(spec: &IndexMap<String, Value>, key: &str) -> Vec<Value> {
     spec.get(key).and_then(Value::as_array).cloned().unwrap_or_default()
 }
@@ -959,8 +1082,17 @@ pub fn build_chart(spec: &IndexMap<String, Value>) -> Result<String> {
             });
             pie_chart(&labels, &values, width, height, colors.as_deref(), kind == "donut")
         }
+        "treemap" => {
+            let colors = spec.get("colors").and_then(Value::as_array).map(|colors| {
+                colors
+                    .iter()
+                    .filter_map(|color| color.as_str().map(str::to_string))
+                    .collect::<Vec<_>>()
+            });
+            treemap_chart(&labels, &values, width, height, colors.as_deref())
+        }
         other => Err(Error::option(format!(
-            "Unknown chart kind: {other:?} (expected one of bar|line|area|scatter|gauge|stacked|heatmap|radar|waterfall|pie|donut)"
+            "Unknown chart kind: {other:?} (expected one of bar|line|area|scatter|gauge|stacked|heatmap|radar|waterfall|pie|donut|treemap)"
         ))),
     }
 }
@@ -1184,5 +1316,39 @@ mod extra_tests {
 
         let spec = Value::from_json(json!({"kind": "area", "labels": ["A"], "values": [1]}));
         assert!(build_chart(spec.as_object().unwrap()).is_ok());
+    }
+
+    #[test]
+    fn treemap_chart_lays_out_tiles() {
+        use serde_json::json;
+
+        let svg = treemap_chart(
+            &labels(&["Alpha", "Beta", "Gamma", "<tiny>"]),
+            &numbers(&[50.0, 30.0, 20.0, 0.0]),
+            400,
+            200,
+            None,
+        )
+        .unwrap();
+        assert!(svg.starts_with("<svg"));
+        assert_eq!(svg.matches("<rect").count(), 3);
+        assert!(svg.contains("Alpha") && svg.contains("Beta") && svg.contains("Gamma"));
+        assert!(!svg.contains("<tiny>"));
+        assert!(svg.contains("&lt;tiny&gt;"));
+        assert!(svg.contains("font-size=\"11\""));
+
+        let colors = vec!["#ff0000".to_string(), "#00ff00".to_string()];
+        let svg = treemap_chart(&labels(&["A", "B"]), &numbers(&[1.0, 2.0]), 300, 200, Some(&colors)).unwrap();
+        assert!(svg.contains("#ff0000") && svg.contains("#00ff00"), "{svg}");
+
+        let spec = Value::from_json(json!({"kind": "treemap", "labels": ["A", "B"], "values": [1, 2]}));
+        let built = build_chart(spec.as_object().unwrap()).unwrap();
+        assert!(built.contains("Treemap chart: A, B"), "{built}");
+        assert!(treemap_chart(&labels(&["A"]), &numbers(&[0.0]), 100, 100, None).is_err());
+        assert!(treemap_chart(&labels(&["A"]), &numbers(&[-1.0]), 100, 100, None).is_err());
+        let error = build_chart(&IndexMap::from([("kind".to_string(), Value::String("nope".to_string()))]))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("treemap"), "{error}");
     }
 }
