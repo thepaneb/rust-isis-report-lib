@@ -1,2 +1,5 @@
+*.pdf binary
+*.png binary
+*.xlsx binary
 crates/isis-report-lib/assets/skills/** text eol=lf
 skills/** text eol=lf
