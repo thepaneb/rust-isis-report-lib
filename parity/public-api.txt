@@ -50,6 +50,7 @@ cli: struct AttachmentsCli
 cli: struct AttachmentsExtractArgs
 cli: struct AttachmentsListArgs
 cli: struct Cli
+cli: struct DiffArgs
 cli: struct GenerateArgs
 cli: struct InitArgs
 cli: struct LintArgs

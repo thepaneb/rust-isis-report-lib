@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgAction, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
-use crate::api::{generate_xlsx, render_html, render_text};
+use crate::api::{generate_csv, generate_xlsx, render_html, render_text};
 use crate::error::{Error, Result};
 use crate::inputs::{
     from_csv_reader_with_options, from_json_reader_with_options, from_jsonl_reader_with_options, from_toon_reader_with_options,
@@ -55,6 +55,8 @@ pub enum Command {
     Init(InitArgs),
     /// Lint a template against the rendering context.
     Lint(LintArgs),
+    /// Compare the rendered output of two payloads.
+    Diff(DiffArgs),
     /// Print the report payload JSON Schema.
     Schema {
         /// Write the schema here instead of stdout.
@@ -744,6 +746,28 @@ pub struct InitArgs {
     pub force: bool,
 }
 
+/// Arguments for `diff`.
+#[derive(Debug, clap::Args)]
+#[non_exhaustive]
+pub struct DiffArgs {
+    /// First input file.
+    pub left: PathBuf,
+    /// Second input file.
+    pub right: PathBuf,
+    /// Output to compare (`html`, `csv` or `text`).
+    #[arg(long, value_enum, default_value = "html")]
+    pub format: OutputFormat,
+    /// Lines of context around the change.
+    #[arg(long, default_value_t = 3)]
+    pub context: usize,
+    /// Override the payload locale.
+    #[arg(long)]
+    pub locale: Option<String>,
+    /// CSV delimiter (one ASCII character).
+    #[arg(long, default_value = ",")]
+    pub delimiter: String,
+}
+
 fn detect_input_format(path: &Path, explicit: &InputFormat) -> Result<&'static str> {
     if path == Path::new("-") && matches!(explicit, InputFormat::Auto) {
         return Err(Error::option(
@@ -1209,6 +1233,207 @@ fn run_lint(args: LintArgs) -> Result<bool> {
     }
 }
 
+fn run_diff(args: DiffArgs) -> Result<bool> {
+    let delimiter = first_delimiter(&args.delimiter)?;
+    let format = match args.format {
+        OutputFormat::Auto | OutputFormat::Html => "html",
+        OutputFormat::Csv => "csv",
+        OutputFormat::Text => "text",
+        other => {
+            return Err(Error::option(format!(
+                "--format {other:?} is not supported by diff (expected html, csv or text)"
+            )))
+        }
+    };
+    let mut left = load_payload_with_limits(&args.left, detect_input_format(&args.left, &InputFormat::Auto)?, delimiter, None)?;
+    let mut right = load_payload_with_limits(&args.right, detect_input_format(&args.right, &InputFormat::Auto)?, delimiter, None)?;
+    apply_locale(&mut left, args.locale.as_deref());
+    apply_locale(&mut right, args.locale.as_deref());
+    let left = render_diff_input(&left, format, delimiter)?;
+    let right = render_diff_input(&right, format, delimiter)?;
+    if left == right {
+        println!("identical");
+        return Ok(true);
+    }
+    print!(
+        "{}",
+        unified_diff(
+            &left,
+            &right,
+            args.context,
+            &args.left.display().to_string(),
+            &args.right.display().to_string()
+        )
+    );
+    Ok(false)
+}
+
+fn render_diff_input(payload: &Value, format: &str, delimiter: char) -> Result<String> {
+    match format {
+        "html" => render_html(payload, None, "tabular.jinja", false, None),
+        "csv" => generate_csv(payload, delimiter, false, None),
+        "text" => render_text(payload, true, None),
+        other => Err(Error::option(format!("Unknown diff format: {other} (expected html, csv or text)"))),
+    }
+}
+
+/// One line-level edit operation.
+enum LineOp {
+    Equal(usize),
+    Delete(usize),
+    Insert(usize),
+}
+
+/// Shortest-edit line operations via LCS (`None` for very large inputs).
+fn line_ops(left: &[&str], right: &[&str]) -> Option<Vec<LineOp>> {
+    let (n, m) = (left.len(), right.len());
+    if n.saturating_mul(m) > 2_000_000 {
+        return None;
+    }
+    let width = m + 1;
+    let mut dp = vec![0u32; (n + 1) * width];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            dp[i * width + j] = if left[i] == right[j] {
+                dp[(i + 1) * width + j + 1] + 1
+            } else {
+                dp[(i + 1) * width + j].max(dp[i * width + j + 1])
+            };
+        }
+    }
+    let mut ops = Vec::with_capacity(n + m);
+    let (mut i, mut j) = (0, 0);
+    while i < n && j < m {
+        if left[i] == right[j] {
+            ops.push(LineOp::Equal(i));
+            i += 1;
+            j += 1;
+        } else if dp[(i + 1) * width + j] >= dp[i * width + j + 1] {
+            ops.push(LineOp::Delete(i));
+            i += 1;
+        } else {
+            ops.push(LineOp::Insert(j));
+            j += 1;
+        }
+    }
+    while i < n {
+        ops.push(LineOp::Delete(i));
+        i += 1;
+    }
+    while j < m {
+        ops.push(LineOp::Insert(j));
+        j += 1;
+    }
+    Some(ops)
+}
+
+/// Unified diff of two texts (one hunk per changed region).
+fn unified_diff(left: &str, right: &str, context: usize, left_name: &str, right_name: &str) -> String {
+    let left_lines: Vec<&str> = left.lines().collect();
+    let right_lines: Vec<&str> = right.lines().collect();
+    let Some(ops) = line_ops(&left_lines, &right_lines) else {
+        return block_diff(&left_lines, &right_lines, context, left_name, right_name);
+    };
+    let changes: Vec<usize> = ops
+        .iter()
+        .enumerate()
+        .filter(|(_, op)| !matches!(op, LineOp::Equal(_)))
+        .map(|(index, _)| index)
+        .collect();
+    if changes.is_empty() {
+        return String::new();
+    }
+    let mut groups: Vec<(usize, usize)> = Vec::new();
+    for &index in &changes {
+        match groups.last_mut() {
+            Some((_, end)) if index <= *end + 2 * context + 1 => *end = index,
+            _ => groups.push((index, index)),
+        }
+    }
+    let mut out = format!("--- {left_name}\n+++ {right_name}\n");
+    for (first, last) in groups {
+        let start = first.saturating_sub(context);
+        let end = (last + context).min(ops.len() - 1);
+        let mut left_line = 1;
+        let mut right_line = 1;
+        for op in &ops[..start] {
+            match op {
+                LineOp::Equal(_) => {
+                    left_line += 1;
+                    right_line += 1;
+                }
+                LineOp::Delete(_) => left_line += 1,
+                LineOp::Insert(_) => right_line += 1,
+            }
+        }
+        let (mut left_count, mut right_count) = (0, 0);
+        let mut body = String::new();
+        for op in &ops[start..=end] {
+            match op {
+                LineOp::Equal(i) => {
+                    body.push_str(&format!(" {}\n", left_lines[*i]));
+                    left_count += 1;
+                    right_count += 1;
+                }
+                LineOp::Delete(i) => {
+                    body.push_str(&format!("-{}\n", left_lines[*i]));
+                    left_count += 1;
+                }
+                LineOp::Insert(j) => {
+                    body.push_str(&format!("+{}\n", right_lines[*j]));
+                    right_count += 1;
+                }
+            }
+        }
+        out.push_str(&format!("@@ -{left_line},{left_count} +{right_line},{right_count} @@\n"));
+        out.push_str(&body);
+    }
+    out
+}
+
+/// Single-hunk fallback for very large inputs.
+fn block_diff(left_lines: &[&str], right_lines: &[&str], context: usize, left_name: &str, right_name: &str) -> String {
+    let mut prefix = 0;
+    while prefix < left_lines.len() && prefix < right_lines.len() && left_lines[prefix] == right_lines[prefix] {
+        prefix += 1;
+    }
+    let mut suffix = 0;
+    while suffix < left_lines.len() - prefix
+        && suffix < right_lines.len() - prefix
+        && left_lines[left_lines.len() - 1 - suffix] == right_lines[right_lines.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+    if prefix == left_lines.len() && prefix == right_lines.len() {
+        return String::new();
+    }
+    let left_change_end = left_lines.len() - suffix;
+    let right_change_end = right_lines.len() - suffix;
+    let start = prefix.saturating_sub(context);
+    let left_stop = (left_change_end + context).min(left_lines.len());
+    let right_stop = (right_change_end + context).min(right_lines.len());
+    let mut out = format!(
+        "--- {left_name}\n+++ {right_name}\n@@ -{},{} +{},{} @@\n",
+        start + 1,
+        left_stop - start,
+        start + 1,
+        right_stop - start
+    );
+    for line in &left_lines[start..prefix] {
+        out.push_str(&format!(" {line}\n"));
+    }
+    for line in &left_lines[prefix..left_change_end] {
+        out.push_str(&format!("-{line}\n"));
+    }
+    for line in &right_lines[prefix..right_change_end] {
+        out.push_str(&format!("+{line}\n"));
+    }
+    for line in &left_lines[left_change_end..left_stop] {
+        out.push_str(&format!(" {line}\n"));
+    }
+    out
+}
+
 /// Starter payload written by `init`.
 const INIT_PAYLOAD: &str = r#"{
   "meta": {"title": "Sales report", "locale": "pt-BR"},
@@ -1559,6 +1784,7 @@ pub fn main() -> std::process::ExitCode {
         Command::Render(args) => run_render(args).map(|_| true),
         Command::Serve(args) => run_serve(args).map(|_| true),
         Command::Init(args) => run_init(args).map(|_| true),
+        Command::Diff(args) => run_diff(args),
         Command::Lint(args) => run_lint(args),
         Command::Schema { output } => {
             let text = serde_json::to_string_pretty(&payload_schema()).unwrap_or_default();
@@ -1643,6 +1869,7 @@ pub fn run_with_args(args: &[&str]) -> i32 {
         Command::Render(args) => run_render(args).map(|_| true),
         Command::Serve(args) => run_serve(args).map(|_| true),
         Command::Init(args) => run_init(args).map(|_| true),
+        Command::Diff(args) => run_diff(args),
         Command::Lint(args) => run_lint(args),
         Command::Schema { output } => {
             let text = serde_json::to_string_pretty(&payload_schema()).unwrap_or_default();
@@ -2703,5 +2930,56 @@ mod extra_tests {
             template_name: "tabular.jinja".to_string(),
         };
         assert_eq!(watch_version(&args), 0);
+    }
+    #[test]
+    fn unified_diff_splits_hunks() {
+        assert_eq!(unified_diff("a\nb\n", "a\nb\n", 3, "l", "r"), "");
+        let left = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\n";
+        let right = "a\nB\nc\nd\ne\nf\ng\nh\ni\nj\nK\nl\n";
+        let diff = unified_diff(left, right, 1, "l", "r");
+        assert!(diff.contains("--- l"), "{diff}");
+        assert_eq!(diff.matches("@@").count(), 4, "{diff}");
+        assert!(diff.contains("-b") && diff.contains("+B"), "{diff}");
+        assert!(diff.contains("-k") && diff.contains("+K"), "{diff}");
+        assert!(!diff.contains("-c"), "{diff}");
+    }
+
+    #[test]
+    fn diff_command_compares_rendered_output() {
+        let directory = tempfile::tempdir().unwrap();
+        let left = directory.path().join("a.json");
+        let right = directory.path().join("b.json");
+        std::fs::write(
+            &left,
+            r#"{"meta": {"title": "A"}, "layout": {"x": {"label": "X"}}, "data": [{"x": 1}]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            &right,
+            r#"{"meta": {"title": "B"}, "layout": {"x": {"label": "X"}}, "data": [{"x": 1}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "diff",
+                left.to_str().unwrap(),
+                right.to_str().unwrap(),
+                "--format",
+                "csv"
+            ]),
+            1
+        );
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "diff",
+                left.to_str().unwrap(),
+                left.to_str().unwrap(),
+                "--format",
+                "csv"
+            ]),
+            0
+        );
     }
 }
