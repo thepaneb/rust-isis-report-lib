@@ -290,6 +290,18 @@ pub struct GenerateArgs {
     /// Make XLSX output byte-stable (fixed document timestamps).
     #[arg(long)]
     pub reproducible: bool,
+    /// Wrap each non-empty table in an Excel table (XLSX only).
+    #[arg(long)]
+    pub excel_table: bool,
+    /// Write live SUBTOTAL formulas in total rows (XLSX only).
+    #[arg(long)]
+    pub totals_formula: bool,
+    /// Merge the title and subtitle across columns (XLSX only).
+    #[arg(long)]
+    pub merge_title: bool,
+    /// Write real Excel sparklines for sparkline columns (XLSX only).
+    #[arg(long)]
+    pub native_sparklines: bool,
     /// Inline CSS into HTML (requires the `email` feature).
     #[arg(long)]
     pub inline_css: bool,
@@ -1096,6 +1108,11 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
     if args.reproducible && output_format != "xlsx" {
         return Err(Error::option("--reproducible only applies to XLSX output"));
     }
+    if (args.excel_table || args.totals_formula || args.merge_title || args.native_sparklines) && output_format != "xlsx" {
+        return Err(Error::option(
+            "--excel-table/--totals-formula/--merge-title/--native-sparklines only apply to XLSX output",
+        ));
+    }
     if output_format != "pdf"
         && (pdf.pdf_ua
             || pdf.pdf_ua2
@@ -1206,7 +1223,12 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
             write_output(&output, &bytes, "pdf")?;
         }
         "xlsx" => {
-            let options = XlsxOptions::new().with_reproducible(args.reproducible);
+            let options = XlsxOptions::new()
+                .with_reproducible(args.reproducible)
+                .with_excel_table(args.excel_table)
+                .with_totals_formula(args.totals_formula)
+                .with_merge_title(args.merge_title)
+                .with_native_sparklines(args.native_sparklines);
             let bytes = generate_xlsx_with_options(&payload, limits, &options)?;
             write_output(&output, &bytes, "xlsx")?;
         }
@@ -3311,6 +3333,62 @@ mod extra_tests {
         assert_eq!(rows[0].get("a"), Some(&Value::Int(1)));
         assert_eq!(rows[0].get("b").and_then(Value::as_str), Some("x"));
         assert_eq!(rows[1].get("b"), Some(&Value::Null));
+    }
+
+    #[cfg(feature = "xlsx")]
+    #[test]
+    fn generate_xlsx_cli_options() {
+        use std::io::Read;
+
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(
+            &input,
+            r#"{"meta":{"title":"T","sub_title":"S"},"layout":{"a":{"label":"A"},"trend":{"label":"Trend","format_mask":"sparkline"},"orders":{"order":{"label":"Order","format_mask":"int"},"total":{"label":"Total","format_mask":"float","aggregate":"sum"}}},"data":[{"a":1,"trend":[1,2,3],"orders":[{"order":1,"total":10},{"order":2,"total":20}]}]}"#,
+        )
+        .unwrap();
+        let output = directory.path().join("options.xlsx");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input.to_str().unwrap(),
+                "--format",
+                "xlsx",
+                "--excel-table",
+                "--totals-formula",
+                "--merge-title",
+                "--native-sparklines",
+                "--output",
+                output.to_str().unwrap()
+            ]),
+            0
+        );
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(std::fs::read(&output).unwrap())).unwrap();
+        let mut sheet = String::new();
+        archive
+            .by_name("xl/worksheets/sheet1.xml")
+            .unwrap()
+            .read_to_string(&mut sheet)
+            .unwrap();
+        assert!(sheet.contains(r#"ref="A1:D1""#), "{sheet}");
+        assert!(sheet.contains(r#"ref="A2:D2""#), "{sheet}");
+        assert!(sheet.contains("SUBTOTAL(109,D4:D5)"), "{sheet}");
+        assert!(sheet.contains("x14:sparklineGroups"), "{sheet}");
+        assert!(sheet.contains("tableParts"), "{sheet}");
+        assert!(archive.by_name("xl/tables/table1.xml").is_ok());
+
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input.to_str().unwrap(),
+                "--format",
+                "csv",
+                "--excel-table"
+            ]),
+            2
+        );
     }
 
     #[test]
