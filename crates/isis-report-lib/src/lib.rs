@@ -99,7 +99,7 @@ pub use api::{
 pub use api::{
     generate_many_async, generate_many_with, generate_pdf_async, generate_pdf_from_toon_with, generate_pdf_with, generate_pdf_with_async,
 };
-pub use charts::{bar_chart, build_chart, line_chart, pie_chart, sparkline, treemap_chart};
+pub use charts::{bar_chart, build_chart, funnel_chart, line_chart, pie_chart, sparkline, treemap_chart};
 #[cfg(feature = "barcode")]
 pub use codes::qr_code;
 pub use crosstab::{build_crosstab, Crosstab};

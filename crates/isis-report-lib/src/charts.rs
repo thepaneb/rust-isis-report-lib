@@ -486,6 +486,75 @@ fn squarify(areas: &[f64], start: usize, x: f64, y: f64, w: f64, h: f64, out: &m
     }
 }
 
+/// Funnel chart as an inline SVG string.
+///
+/// Stages are stacked top to bottom as centred trapezoids whose width is
+/// proportional to the stage value, with each stage's label, value and share
+/// of the total shown on the right.
+pub fn funnel_chart(labels: &[Value], values: &[Value], width: u32, height: u32, colors: Option<&[String]>) -> Result<String> {
+    let default_colors: Vec<String> = DEFAULT_COLORS.iter().map(|value| value.to_string()).collect();
+    let colors: Vec<String> = colors
+        .map(|colors| colors.iter().map(|color| escape_attr(color)).collect())
+        .unwrap_or_else(|| default_colors.iter().map(|color| escape_attr(color)).collect());
+    let (labels, numbers) = check_series(labels, values)?;
+    if numbers.iter().any(|value| !value.is_finite() || *value < 0.0) {
+        return Err(Error::option_field("values", "Funnel chart values must be non-negative."));
+    }
+    let total: f64 = numbers.iter().sum();
+    let max = numbers.iter().copied().fold(0.0f64, f64::max);
+    if total <= 0.0 || max <= 0.0 {
+        return Err(Error::option_field("values", "Funnel chart needs a positive value."));
+    }
+    let label = chart_label("Funnel", &labels);
+    let mut parts = vec![format!(
+        r##"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"##
+    )];
+    let top = 10.0;
+    let bottom = (height as f64 - 10.0).max(top + 1.0);
+    let funnel_h = bottom - top;
+    let label_space = (width as f64 * 0.34).clamp(90.0, 220.0);
+    let funnel_left = 10.0;
+    let funnel_width = (width as f64 - label_space - 20.0).max(40.0);
+    let center = funnel_left + funnel_width / 2.0;
+    let n = numbers.len();
+    let gap = 4.0f64.min(funnel_h / n as f64 / 4.0);
+    let stage_h = funnel_h / n as f64;
+    let max_width = funnel_width * 0.9;
+    let width_for = |value: f64| (value / max) * max_width;
+    let text_x = funnel_left + funnel_width + 12.0;
+    for index in 0..n {
+        let y0 = top + index as f64 * stage_h;
+        let y1 = y0 + stage_h - gap;
+        let w_top = width_for(numbers[index]);
+        let w_bottom = if index + 1 < n {
+            width_for(numbers[index + 1])
+        } else {
+            w_top * 0.6
+        };
+        let color = &colors[index % colors.len()];
+        parts.push(format!(
+            r##"<polygon points="{:.1},{y0:.1} {:.1},{y0:.1} {:.1},{y1:.1} {:.1},{y1:.1}" fill="{color}"/>"##,
+            center - w_top / 2.0,
+            center + w_top / 2.0,
+            center + w_bottom / 2.0,
+            center - w_bottom / 2.0,
+        ));
+        let text_y = (y0 + y1) / 2.0 + 4.0;
+        parts.push(format!(
+            r##"<text x="{text_x:.1}" y="{text_y:.1}" font-size="12">{}</text>"##,
+            escape_text(&labels[index])
+        ));
+        parts.push(format!(
+            r##"<text x="{}" y="{text_y:.1}" text-anchor="end" font-size="12">{} ({:.0}%)</text>"##,
+            (width as f64 - 8.0).max(text_x + 40.0),
+            format_g(numbers[index]),
+            numbers[index] / total * 100.0
+        ));
+    }
+    parts.push("</svg>".to_string());
+    Ok(parts.concat())
+}
+
 fn values_array(spec: &IndexMap<String, Value>, key: &str) -> Vec<Value> {
     spec.get(key).and_then(Value::as_array).cloned().unwrap_or_default()
 }
@@ -1091,8 +1160,17 @@ pub fn build_chart(spec: &IndexMap<String, Value>) -> Result<String> {
             });
             treemap_chart(&labels, &values, width, height, colors.as_deref())
         }
+        "funnel" => {
+            let colors = spec.get("colors").and_then(Value::as_array).map(|colors| {
+                colors
+                    .iter()
+                    .filter_map(|color| color.as_str().map(str::to_string))
+                    .collect::<Vec<_>>()
+            });
+            funnel_chart(&labels, &values, width, height, colors.as_deref())
+        }
         other => Err(Error::option(format!(
-            "Unknown chart kind: {other:?} (expected one of bar|line|area|scatter|gauge|stacked|heatmap|radar|waterfall|pie|donut|treemap)"
+            "Unknown chart kind: {other:?} (expected one of bar|line|area|scatter|gauge|stacked|heatmap|radar|waterfall|pie|donut|treemap|funnel)"
         ))),
     }
 }
@@ -1350,5 +1428,40 @@ mod extra_tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("treemap"), "{error}");
+    }
+
+    #[test]
+    fn funnel_chart_stacks_stages() {
+        use serde_json::json;
+
+        let svg = funnel_chart(
+            &labels(&["Visits", "Signups", "Paid", "<raw>"]),
+            &numbers(&[100.0, 50.0, 25.0, 0.0]),
+            600,
+            300,
+            None,
+        )
+        .unwrap();
+        assert!(svg.starts_with("<svg"));
+        assert_eq!(svg.matches("<polygon").count(), 4);
+        assert!(svg.contains("Visits") && svg.contains("100 (57%)"), "{svg}");
+        assert!(svg.contains("Paid") && svg.contains("25 (14%)"), "{svg}");
+        assert!(svg.contains("0 (0%)"), "{svg}");
+        assert!(!svg.contains("<raw>"));
+        assert!(svg.contains("&lt;raw&gt;"));
+        assert!(svg.contains("Funnel chart: Visits, Signups, Paid"), "{svg}");
+
+        let colors = vec!["#ff0000".to_string(), "#00ff00".to_string()];
+        let svg = funnel_chart(&labels(&["A", "B"]), &numbers(&[2.0, 1.0]), 300, 200, Some(&colors)).unwrap();
+        assert!(svg.contains("#ff0000") && svg.contains("#00ff00"), "{svg}");
+
+        let spec = Value::from_json(json!({"kind": "funnel", "labels": ["A", "B"], "values": [2, 1]}));
+        assert!(build_chart(spec.as_object().unwrap()).unwrap().contains("<polygon"));
+        assert!(funnel_chart(&labels(&["A"]), &numbers(&[0.0]), 100, 100, None).is_err());
+        assert!(funnel_chart(&labels(&["A"]), &numbers(&[-1.0]), 100, 100, None).is_err());
+        let error = build_chart(&IndexMap::from([("kind".to_string(), Value::String("nope".to_string()))]))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("funnel"), "{error}");
     }
 }
