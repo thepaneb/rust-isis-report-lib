@@ -779,7 +779,7 @@ pub struct DiffArgs {
     pub left: PathBuf,
     /// Second input file.
     pub right: PathBuf,
-    /// Output to compare (`html`, `csv` or `text`).
+    /// Output to compare (`html`, `csv`, `text`, `markdown`, `json` or `jsonl`).
     #[arg(long, value_enum, default_value = "html")]
     pub format: OutputFormat,
     /// Lines of context around the change.
@@ -1323,9 +1323,12 @@ fn run_diff(args: DiffArgs) -> Result<bool> {
         OutputFormat::Auto | OutputFormat::Html => "html",
         OutputFormat::Csv => "csv",
         OutputFormat::Text => "text",
+        OutputFormat::Markdown => "markdown",
+        OutputFormat::Json => "json",
+        OutputFormat::Jsonl => "jsonl",
         other => {
             return Err(Error::option(format!(
-                "--format {other:?} is not supported by diff (expected html, csv or text)"
+                "--format {other:?} is not supported by diff (expected html, csv, text, markdown, json or jsonl)"
             )))
         }
     };
@@ -1357,7 +1360,12 @@ fn render_diff_input(payload: &Value, format: &str, delimiter: char) -> Result<S
         "html" => render_html(payload, None, "tabular.jinja", false, None),
         "csv" => generate_csv(payload, delimiter, false, None),
         "text" => render_text(payload, true, None),
-        other => Err(Error::option(format!("Unknown diff format: {other} (expected html, csv or text)"))),
+        "markdown" => generate_markdown(payload, None),
+        "json" => generate_json(payload, None),
+        "jsonl" => generate_jsonl(payload, None),
+        other => Err(Error::option(format!(
+            "Unknown diff format: {other} (expected html, csv, text, markdown, json or jsonl)"
+        ))),
     }
 }
 
@@ -3129,6 +3137,49 @@ mod extra_tests {
             ]),
             0
         );
+        for format in ["markdown", "json", "jsonl"] {
+            assert_eq!(
+                run_with_args(&[
+                    "isis-report",
+                    "diff",
+                    left.to_str().unwrap(),
+                    right.to_str().unwrap(),
+                    "--format",
+                    format
+                ]),
+                1,
+                "{format}"
+            );
+            assert_eq!(
+                run_with_args(&[
+                    "isis-report",
+                    "diff",
+                    left.to_str().unwrap(),
+                    left.to_str().unwrap(),
+                    "--format",
+                    format
+                ]),
+                0,
+                "{format}"
+            );
+        }
+    }
+
+    #[test]
+    fn diff_render_formats_cover_markdown_and_json() {
+        let payload = Value::from_json(serde_json::json!({"meta": {"title": "A"}, "data": [{"x": 1}]}));
+        let markdown = render_diff_input(&payload, "markdown", ',').unwrap();
+        assert!(markdown.starts_with("# A\n"), "{markdown}");
+        assert!(markdown.contains("| --- |") && markdown.contains("| 1 |"), "{markdown}");
+        let json_text = render_diff_input(&payload, "json", ',').unwrap();
+        let document: serde_json::Value = serde_json::from_str(&json_text).unwrap();
+        assert_eq!(document["meta"]["title"], "A");
+        assert_eq!(document["tables"][0]["rows"][0]["x"], 1);
+        let jsonl = render_diff_input(&payload, "jsonl", ',').unwrap();
+        let lines: Vec<serde_json::Value> = jsonl.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(lines[0]["meta"]["title"], "A");
+        assert!(lines.iter().any(|line| line.get("table").is_some()), "{jsonl}");
+        assert!(render_diff_input(&payload, "nope", ',').is_err());
     }
     #[test]
     fn structure_command_dumps_the_tree() {
