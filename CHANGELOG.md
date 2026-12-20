@@ -4,6 +4,31 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- XML input (`xml` feature: `from_xml`, `from_xml_str`): records from the root's children, `@attribute` fields, DOCTYPE/entity rejection and the default size cap.
+- Themes: `meta.theme` accepts a built-in name (`default`, `mono`, `forest`,
+  `sunset`) or a token object (brand color, strips, header contrast, font),
+  applied through `normalize_theme`; `meta.accent_color` still wins.
+- Row-level style rules: `$row_rules` on a layout level match a row and apply `color`/`background`/`bold`/`italic` to the HTML table rows and the XLSX cells (`normalize_row_rules`, `match_row_rule`, `row_style`).
+- Field `tooltip` (static text) and `tooltip_field` (another field's value) render as `title` attributes on the HTML detail cells.
+- Field `spark_native`: sparkline columns are written as real Excel sparklines (with hidden helper columns) instead of block art.
+- The `mcp` feature: `isis-report-mcp`, a stdio MCP server exposing `render_html`, `render_text`, `generate_csv`, `generate_markdown`, `generate_json`, `generate_jsonl`, `render_chart` and `payload_schema` (`handle`/`serve` are also usable in-process).
+- Treemap, funnel and bullet charts (`kind: "treemap"`/`"funnel"`/`"bullet"`, `treemap_chart`/`funnel_chart`/`bullet_chart`): squarified inline-SVG tiles, stage trapezoids and measure bars with qualitative ranges and targets, with labels, values, tooltips and accessible names, extending the `chart` section beyond the reference's eleven kinds.
+- Box plot charts (`kind: "boxplot"`/`"box"`, `box_plot_chart`): per-group medians, quartiles, whiskers and outliers as inline SVG, accepting flat series or lists of groups.
+- Reproducible XLSX output: `XlsxOptions::with_reproducible`, `build_workbook_with_options`/`write_workbook_with_options`, `generate_xlsx_with_options` (and `_from_toon`) and CLI `--reproducible` fix the document timestamps to 1970-01-01T00:00:00Z for byte-stable workbooks.
+- Markdown input (`from_markdown`, `from_markdown_str`, `from_markdown_reader`/`from_markdown_reader_with_options`, and CLI `--input-format markdown` or `.md`/`.markdown` files): reads the nth GitHub-flavored table with trimmed cells, escaped pipes, duplicate/empty header handling and light type coercion.
+- Markdown, JSON and JSON Lines dataset exports (`generate_markdown`, `generate_json`, `generate_jsonl` plus `render_markdown`/`render_json`/`render_jsonl`, and CLI `--format markdown|json|jsonl`), matching the reference outputs.
+- `isis-report chart <spec.json>` renders any chart spec (from a file or stdin) to SVG (with `--output`), and the MCP server exposes a `render_chart` tool.
+- `isis-report structure <pdf>` dumps the PDF structure tree (roles, alt text, MCIDs) as text or JSON (`inspect_pdf_structure`/`structure_text`).
+- `isis-report diff <left> <right>`: compares the rendered HTML, CSV, text, Markdown, JSON or JSONL of two payloads with a line-based unified diff (exit 0 when identical, 1 when different).
+- `isis-report serve <input>`: a localhost HTML preview (re-rendered per request,
+  with `--open` and a `--watch` auto-reload) and `isis-report init [directory]`,
+  which scaffolds `payload.json`, `templates/report.jinja` and a README.
+- `agent_skill()` and `isis-report skill [--output FILE]` print the bundled agent skill (`SKILL.md`), embedded in the crate under `assets/skills/isis-report/SKILL.md`.
+- Public `THEMES` (built-in theme names and token pairs) and `DEFAULT_LIMITS` constants, plus the `agenerate_many_with` Python-compatible alias.
+
 ## [2.0.0] - 2026-12-18
 
 ### Breaking changes
@@ -46,7 +71,6 @@ All notable changes to this project are documented here. The format follows
   implementation.
 - Parquet input (`parquet` feature: `from_parquet`) and Excel input (`excel`
   feature: `from_excel`, `from_excel_reader`) adapters.
-- XML input (`xml` feature: `from_xml`, `from_xml_str`): records from the root's children, `@attribute` fields, DOCTYPE/entity rejection and the default size cap.
 - PAdES B-B signatures: the `pades` feature adds `sign_pdf_pades` (PKCS#12
   identity) and `sign_pdf_pades_with_key` (RSA DER key + certificate chain)
   through the `underskrift` crate; `pades-timestamp` adds
@@ -62,24 +86,6 @@ All notable changes to this project are documented here. The format follows
   data validation.
 - Spanner column grouping: a field `spanner` label groups consecutive columns
   under a shared header (`scope="colgroup"`) in HTML.
-- Themes: `meta.theme` accepts a built-in name (`default`, `mono`, `forest`,
-  `sunset`) or a token object (brand color, strips, header contrast, font),
-  applied through `normalize_theme`; `meta.accent_color` still wins.
-- Row-level style rules: `$row_rules` on a layout level match a row and apply `color`/`background`/`bold`/`italic` to the HTML table rows and the XLSX cells (`normalize_row_rules`, `match_row_rule`, `row_style`).
-- Field `tooltip` (static text) and `tooltip_field` (another field's value) render as `title` attributes on the HTML detail cells.
-- Field `spark_native`: sparkline columns are written as real Excel sparklines (with hidden helper columns) instead of block art.
-- The `mcp` feature: `isis-report-mcp`, a stdio MCP server exposing `render_html`, `render_text`, `generate_csv`, `generate_markdown`, `generate_json`, `generate_jsonl`, `render_chart` and `payload_schema` (`handle`/`serve` are also usable in-process).
-- Treemap, funnel and bullet charts (`kind: "treemap"`/`"funnel"`/`"bullet"`, `treemap_chart`/`funnel_chart`/`bullet_chart`): squarified inline-SVG tiles, stage trapezoids and measure bars with qualitative ranges and targets, with labels, values, tooltips and accessible names, extending the `chart` section beyond the reference's eleven kinds.
-- Box plot charts (`kind: "boxplot"`/`"box"`, `box_plot_chart`): per-group medians, quartiles, whiskers and outliers as inline SVG, accepting flat series or lists of groups.
-- Reproducible XLSX output: `XlsxOptions::with_reproducible`, `build_workbook_with_options`/`write_workbook_with_options`, `generate_xlsx_with_options` (and `_from_toon`) and CLI `--reproducible` fix the document timestamps to 1970-01-01T00:00:00Z for byte-stable workbooks.
-- Markdown input (`from_markdown`, `from_markdown_str`, `from_markdown_reader`/`from_markdown_reader_with_options`, and CLI `--input-format markdown` or `.md`/`.markdown` files): reads the nth GitHub-flavored table with trimmed cells, escaped pipes, duplicate/empty header handling and light type coercion.
-- Markdown, JSON and JSON Lines dataset exports (`generate_markdown`, `generate_json`, `generate_jsonl` plus `render_markdown`/`render_json`/`render_jsonl`, and CLI `--format markdown|json|jsonl`), matching the reference outputs.
-- `isis-report chart <spec.json>` renders any chart spec (from a file or stdin) to SVG (with `--output`), and the MCP server exposes a `render_chart` tool.
-- `isis-report structure <pdf>` dumps the PDF structure tree (roles, alt text, MCIDs) as text or JSON (`inspect_pdf_structure`/`structure_text`).
-- `isis-report diff <left> <right>`: compares the rendered HTML, CSV, text, Markdown, JSON or JSONL of two payloads with a line-based unified diff (exit 0 when identical, 1 when different).
-- `isis-report serve <input>`: a localhost HTML preview (re-rendered per request,
-  with `--open` and a `--watch` auto-reload) and `isis-report init [directory]`,
-  which scaffolds `payload.json`, `templates/report.jinja` and a README.
 - QR codes: the `barcode` feature adds `qr_code` (inline SVG with scale, quiet
   zone, colors and error-correction level), matching the reference helper.
 - Interactive HTML mode: `RenderOptions::with_interactive` (and the CLI

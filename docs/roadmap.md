@@ -24,7 +24,7 @@ Updated after the `2.0.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **508 Rust test entries**, including **11 doctests**; the Python suite has
+- **512 Rust test entries**, including **11 doctests**; the Python suite has
   **31 files / 549 tests** mapped in the [parity audit](parity.md).
 - Line coverage: **96.20%** with `--include-ignored` and the optional veraPDF
   tests (`pdf_backend` 95.11%); the CI gate is 90%.
@@ -43,6 +43,9 @@ Updated after the `2.0.0` release.
 - `2.0.0` shipped the curated surface and typed errors (see the
   [2.0 plan](plan-2.0.md) and [upgrade guide](upgrade-2.0.md)), with the CLI
   binaries attached to the GitHub release.
+- Post-2.0 evolutions on `main`: `diff`, `structure`, `skill`, `chart` CLI/MCP,
+  Markdown/JSON/JSONL exports and Markdown input, treemap/funnel/bullet/box
+  plot charts, reproducible XLSX and the MCP export tools.
 - `1.2.0` shipped the PDF/UA-2 corpus hardening (`LBody` under `LI`, fallback `Figure` alt text), a counting-writer quota check that avoids a full JSON buffer, large HTML/text and concurrent PDF budgets, and `audit_pdf_fonts_with_password` for encrypted documents.
 - `1.1.0` shipped PDF/UA-2 behind `--pdf-ua-2` (PDF 2.0 namespace,
   structure-tree repairs, structure destinations), PDF/A-1b with CIDSet
@@ -93,8 +96,8 @@ Updated after the `2.0.0` release.
 
 - Move the Chromium backend into `isis-report-pdf` once that crate is
   published: the `PdfRenderer` port already isolates it from the service.
-- Continue the [2.0 plan](plan-2.0.md): migrate the remaining error call sites
-  to the `*_field` constructors and finish the curated-surface review.
+- The 2.0 `*_field` migration is complete in production paths; remaining
+  test-only call sites are optional hygiene.
 
 ### Python parity
 
