@@ -93,12 +93,10 @@ signing failures.
 `parity/differential.py --python-repo <checkout>` generates random payloads from
 a seed, renders them with the Python reference and the Rust binary, and compares
 HTML, CSV, plain text, Markdown, JSON and JSONL byte for byte (mismatches are
-written to `target/differential/`). Thirty cases across the three formats are
-identical after the December 2026 template alignment. The Markdown, JSON and
-JSONL outputs were also verified identical across 30 seeded cases; the
-generator seeds one float into each numeric aggregate column so both sides take
-the float path instead of diverging on the Rust port's intentional exact
-`Decimal` aggregation.
+written to `target/differential/`). Thirty seeded cases across all six formats
+are identical after the template alignment. The generator seeds one float into
+each numeric aggregate column so both sides take the float path instead of
+diverging on the Rust port's intentional exact `Decimal` aggregation.
 
 Two differences are normalized because they come from the template engines, not
 the templates: MiniJinja escapes `/` as `&#x2f;` and quotes as `&quot;`, while
