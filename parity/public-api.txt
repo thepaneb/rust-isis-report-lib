@@ -167,6 +167,10 @@ inputs: fn from_jsonl
 inputs: fn from_jsonl_reader
 inputs: fn from_jsonl_reader_with_options
 inputs: fn from_jsonl_str
+inputs: fn from_markdown
+inputs: fn from_markdown_reader
+inputs: fn from_markdown_reader_with_options
+inputs: fn from_markdown_str
 inputs: fn from_parquet
 inputs: fn from_polars
 inputs: fn from_rows

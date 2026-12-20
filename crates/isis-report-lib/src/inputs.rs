@@ -272,6 +272,153 @@ pub fn from_csv_reader_with_options<R: Read>(
     finish_payload(payload_from_records(records, meta, layout), options.limits)
 }
 
+fn markdown_cells(line: &str) -> Vec<String> {
+    let mut text = line.trim();
+    if let Some(rest) = text.strip_prefix('|') {
+        text = rest;
+    }
+    if text.ends_with('|') && !text.ends_with("\\|") {
+        text = &text[..text.len() - 1];
+    }
+    let mut cells = Vec::new();
+    let mut current = String::new();
+    let mut escaped = false;
+    for ch in text.chars() {
+        if escaped {
+            current.push(ch);
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else if ch == '|' {
+            cells.push(current.trim().to_string());
+            current.clear();
+        } else {
+            current.push(ch);
+        }
+    }
+    cells.push(current.trim().to_string());
+    cells
+}
+
+fn is_markdown_delimiter(line: &str) -> bool {
+    let cells = markdown_cells(line);
+    !cells.is_empty() && cells.iter().all(|cell| is_markdown_delimiter_cell(cell))
+}
+
+fn is_markdown_delimiter_cell(cell: &str) -> bool {
+    let trimmed = cell.strip_prefix(':').unwrap_or(cell);
+    let trimmed = trimmed.strip_suffix(':').unwrap_or(trimmed);
+    trimmed.len() >= 3 && trimmed.chars().all(|ch| ch == '-')
+}
+
+fn markdown_tables(text: &str) -> Vec<(Vec<String>, Vec<Vec<String>>)> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut tables = Vec::new();
+    let mut index = 0usize;
+    while index + 1 < lines.len() {
+        if lines[index].contains('|') && lines[index + 1].contains('|') && is_markdown_delimiter(lines[index + 1]) {
+            let header = markdown_cells(lines[index]);
+            let mut rows = Vec::new();
+            index += 2;
+            while index < lines.len() && !lines[index].trim().is_empty() && lines[index].contains('|') {
+                rows.push(markdown_cells(lines[index]));
+                index += 1;
+            }
+            tables.push((header, rows));
+        } else {
+            index += 1;
+        }
+    }
+    tables
+}
+
+fn markdown_payload(
+    text: &str,
+    meta: Option<&Value>,
+    layout: Option<&Value>,
+    table: usize,
+    coerce: bool,
+    limits: Option<Limits>,
+) -> Result<Value> {
+    let tables = markdown_tables(text);
+    if tables.is_empty() {
+        return Err(Error::option_field("markdown", "No Markdown table found"));
+    }
+    if table >= tables.len() {
+        return Err(Error::option_field(
+            "table",
+            format!("Markdown table index out of range: {table} (found {})", tables.len()),
+        ));
+    }
+    let (header, rows) = &tables[table];
+    let mut seen: IndexMap<String, usize> = IndexMap::new();
+    let mut names: Vec<String> = Vec::with_capacity(header.len());
+    for (position, name) in header.iter().enumerate() {
+        let base = if name.is_empty() {
+            format!("column_{}", position + 1)
+        } else {
+            name.clone()
+        };
+        let count = seen.entry(base.clone()).or_insert(0);
+        *count += 1;
+        names.push(if *count == 1 { base } else { format!("{base} ({count})") });
+    }
+    let mut records = Vec::with_capacity(rows.len());
+    for row in rows {
+        let mut record = IndexMap::new();
+        for (position, name) in names.iter().enumerate() {
+            let value = match row.get(position) {
+                Some(text) if !text.is_empty() => {
+                    if coerce {
+                        convert_value(text)
+                    } else {
+                        Value::String(text.clone())
+                    }
+                }
+                _ => Value::Null,
+            };
+            record.insert(name.clone(), value);
+        }
+        records.push(Value::Object(record));
+        check_read_rows(records.len(), limits)?;
+    }
+    Ok(payload_from_records(records, meta, layout))
+}
+
+/// Build a payload from the nth Markdown table of a file.
+///
+/// Cells are trimmed and, when `coerce` is true, lightly converted to
+/// int/float/bool like [`from_csv`]; duplicate column names are suffixed.
+pub fn from_markdown(source: impl AsRef<Path>, meta: Option<&Value>, layout: Option<&Value>, table: usize, coerce: bool) -> Result<Value> {
+    let file = std::fs::File::open(source.as_ref())
+        .map_err(|error| Error::option_field("markdown", format!("Cannot read Markdown file {:?}: {error}", source.as_ref())))?;
+    from_markdown_reader_with_options(file, meta, layout, table, coerce, ReadOptions::default())
+}
+
+/// Build a payload from Markdown text.
+pub fn from_markdown_str(text: &str, meta: Option<&Value>, layout: Option<&Value>, table: usize, coerce: bool) -> Result<Value> {
+    from_markdown_reader_with_options(text.as_bytes(), meta, layout, table, coerce, ReadOptions::default())
+}
+
+/// Build a payload from any Markdown reader.
+pub fn from_markdown_reader<R: Read>(reader: R, meta: Option<&Value>, layout: Option<&Value>, table: usize, coerce: bool) -> Result<Value> {
+    from_markdown_reader_with_options(reader, meta, layout, table, coerce, ReadOptions::default())
+}
+
+/// Build a payload from any Markdown reader with explicit limits.
+pub fn from_markdown_reader_with_options<R: Read>(
+    reader: R,
+    meta: Option<&Value>,
+    layout: Option<&Value>,
+    table: usize,
+    coerce: bool,
+    options: ReadOptions,
+) -> Result<Value> {
+    let text = read_all(reader, options.limits)?;
+    let payload = markdown_payload(&text, meta, layout, table, coerce, options.limits)?;
+    finish_payload(payload, options.limits)
+}
+
 /// Build a payload from an already-parsed JSON value.
 pub fn from_json_value(loaded: Value, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
     match loaded {
@@ -1790,5 +1937,54 @@ mod tests {
         assert!(rows[1].get("total").is_none());
         assert!(from_xml_str("<!DOCTYPE x><x/>", None, None, None).is_err());
         assert!(from_xml_str("<x><y></x>", None, None, None).is_err());
+    }
+
+    #[test]
+    fn markdown_tables_coerce_escaped_cells_and_errors() {
+        let text = "# Report\n\n| Name | Qty | Note |\n| --- | ---: | :---: |\n| Pen | 2 | ok |\n| Book | 3 | a \\| b |\n\nSecond table:\n\n| Code | Value |\n| --- | --- |\n| X | 1.5 |\n";
+        let payload = from_markdown_str(text, None, None, 0, true).unwrap();
+        assert_eq!(
+            payload.to_json(),
+            json!({"data": [
+                {"Name": "Pen", "Qty": 2, "Note": "ok"},
+                {"Name": "Book", "Qty": 3, "Note": "a | b"}
+            ]})
+        );
+        let second = from_markdown_str(text, None, None, 1, true).unwrap();
+        assert_eq!(second.to_json(), json!({"data": [{"Code": "X", "Value": 1.5}]}));
+        let plain = from_markdown_str(text, None, None, 0, false).unwrap();
+        let first = plain.get("data").and_then(Value::as_array).and_then(|rows| rows.first()).unwrap();
+        assert_eq!(first.get("Qty"), Some(&Value::String("2".to_string())));
+
+        let duplicate = from_markdown_str("| A | A | |\n| --- | --- | --- |\n| 1 |\n", None, None, 0, true).unwrap();
+        assert_eq!(duplicate.to_json(), json!({"data": [{"A": 1, "A (2)": null, "column_3": null}]}));
+
+        let meta = Value::from_json(json!({"title": "T"}));
+        let with_meta = from_markdown_str("| A |\n| --- |\n| x |\n", Some(&meta), None, 0, true).unwrap();
+        assert_eq!(
+            with_meta.get("meta").and_then(|meta| meta.get("title")).and_then(Value::as_str),
+            Some("T")
+        );
+
+        assert!(from_markdown_str("no tables here\n", None, None, 0, true)
+            .unwrap_err()
+            .to_string()
+            .contains("No Markdown table"));
+        assert!(from_markdown_str("| A |\n| --- |\n| x |\n", None, None, 3, true)
+            .unwrap_err()
+            .to_string()
+            .contains("out of range"));
+        let options = ReadOptions::new().with_limits(Limits {
+            max_rows: Some(1),
+            max_bytes: None,
+        });
+        assert!(from_markdown_reader_with_options(Cursor::new(text.as_bytes()), None, None, 0, true, options).is_err());
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("table.md");
+        std::fs::write(&path, text).unwrap();
+        let from_file = from_markdown(&path, None, None, 0, true).unwrap();
+        assert_eq!(from_file.get("data").and_then(Value::as_array).map(Vec::len), Some(2));
+        assert!(from_markdown(directory.path().join("missing.md"), None, None, 0, true).is_err());
     }
 }

@@ -10,8 +10,8 @@ use clap::{Arg, ArgAction, CommandFactory, FromArgMatches, Parser, Subcommand, V
 use crate::api::{generate_csv, generate_json, generate_jsonl, generate_markdown, generate_xlsx_with_options, render_html, render_text};
 use crate::error::{Error, Result};
 use crate::inputs::{
-    from_csv_reader_with_options, from_json_reader_with_options, from_jsonl_reader_with_options, from_toon_reader_with_options,
-    payload_schema, ReadOptions,
+    from_csv_reader_with_options, from_json_reader_with_options, from_jsonl_reader_with_options, from_markdown_reader_with_options,
+    from_toon_reader_with_options, payload_schema, ReadOptions,
 };
 use crate::options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions};
 use crate::payload::{Limits, DEFAULT_MAX_BYTES, DEFAULT_MAX_ROWS};
@@ -194,6 +194,8 @@ pub enum InputFormat {
     Toon,
     /// CSV rows.
     Csv,
+    /// Markdown table.
+    Markdown,
 }
 
 /// Report output format.
@@ -799,7 +801,7 @@ pub struct DiffArgs {
 fn detect_input_format(path: &Path, explicit: &InputFormat) -> Result<&'static str> {
     if path == Path::new("-") && matches!(explicit, InputFormat::Auto) {
         return Err(Error::option(
-            "stdin requires an explicit --input-format (json, jsonl, toon or csv)",
+            "stdin requires an explicit --input-format (json, jsonl, toon, csv or markdown)",
         ));
     }
     match explicit {
@@ -814,6 +816,7 @@ fn detect_input_format(path: &Path, explicit: &InputFormat) -> Result<&'static s
             "jsonl" => Ok("jsonl"),
             "toon" => Ok("toon"),
             "csv" => Ok("csv"),
+            "md" | "markdown" => Ok("markdown"),
             other => Err(Error::option(format!(
                 "Cannot guess input format from extension {other:?}; use --input-format."
             ))),
@@ -822,6 +825,7 @@ fn detect_input_format(path: &Path, explicit: &InputFormat) -> Result<&'static s
         InputFormat::Jsonl => Ok("jsonl"),
         InputFormat::Toon => Ok("toon"),
         InputFormat::Csv => Ok("csv"),
+        InputFormat::Markdown => Ok("markdown"),
     }
 }
 
@@ -941,6 +945,7 @@ fn load_payload_reader<R: Read>(reader: R, format: &str, delimiter: char, limits
         "csv" => from_csv_reader_with_options(reader, None, None, options),
         "json" => from_json_reader_with_options(reader, None, None, options),
         "toon" => from_toon_reader_with_options(reader, None, None, options),
+        "markdown" => from_markdown_reader_with_options(reader, None, None, 0, true, options),
         other => Err(Error::option(format!("Unknown input format: {other}"))),
     }
 }
@@ -2556,6 +2561,8 @@ mod extra_tests {
             ("x.jsonl", "jsonl"),
             ("x.toon", "toon"),
             ("x.csv", "csv"),
+            ("x.md", "markdown"),
+            ("x.markdown", "markdown"),
         ] {
             assert_eq!(detect_input_format(Path::new(path), &InputFormat::Auto).unwrap(), expected);
         }
@@ -2564,6 +2571,7 @@ mod extra_tests {
             (InputFormat::Jsonl, "jsonl"),
             (InputFormat::Toon, "toon"),
             (InputFormat::Csv, "csv"),
+            (InputFormat::Markdown, "markdown"),
         ] {
             assert_eq!(detect_input_format(Path::new("x.unknown"), &explicit).unwrap(), expected);
         }
@@ -2781,6 +2789,24 @@ mod extra_tests {
             ]),
             0
         );
+
+        let markdown = directory.path().join("in.md");
+        std::fs::write(&markdown, "# T\n\n| Name | Qty |\n| --- | ---: |\n| Pen | 2 |\n").unwrap();
+        let markdown_csv = directory.path().join("markdown.csv");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                markdown.to_str().unwrap(),
+                "--format",
+                "csv",
+                "--output",
+                markdown_csv.to_str().unwrap()
+            ]),
+            0
+        );
+        let text = std::fs::read_to_string(&markdown_csv).unwrap();
+        assert!(text.contains("Name,Qty") && text.contains("Pen,2"), "{text}");
     }
 
     #[test]
