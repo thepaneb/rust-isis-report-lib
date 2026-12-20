@@ -57,6 +57,14 @@ pub enum Command {
     Lint(LintArgs),
     /// Compare the rendered output of two payloads.
     Diff(DiffArgs),
+    /// Render a chart spec as an SVG file.
+    Chart {
+        /// Chart spec JSON file (`-` reads stdin).
+        input: PathBuf,
+        /// Write the SVG here instead of stdout.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
     /// Print the report payload JSON Schema.
     Schema {
         /// Write the schema here instead of stdout.
@@ -1240,6 +1248,26 @@ fn run_structure(input: &Path, password_env: Option<&str>, json: bool) -> Result
     Ok(())
 }
 
+fn run_chart(input: &Path, output: Option<&Path>) -> Result<()> {
+    let text = if input == Path::new("-") {
+        let mut text = String::new();
+        std::io::stdin().read_to_string(&mut text).map_err(Error::from)?;
+        text
+    } else {
+        read_text(input, "chart spec")?
+    };
+    let spec =
+        serde_json::from_str::<serde_json::Value>(&text).map_err(|error| Error::option(format!("Invalid chart spec JSON: {error}")))?;
+    let spec = Value::from_json(spec);
+    let object = spec.as_object().ok_or_else(|| Error::option("Chart spec must be a JSON object"))?;
+    let svg = crate::charts::build_chart(object)?;
+    match output {
+        Some(path) => std::fs::write(path, svg.as_bytes()).map_err(Error::from)?,
+        None => print!("{svg}"),
+    }
+    Ok(())
+}
+
 fn run_lint(args: LintArgs) -> Result<bool> {
     let meta = match &args.input {
         Some(path) => {
@@ -1813,6 +1841,7 @@ pub fn main() -> std::process::ExitCode {
         Command::Serve(args) => run_serve(args).map(|_| true),
         Command::Init(args) => run_init(args).map(|_| true),
         Command::Diff(args) => run_diff(args),
+        Command::Chart { input, output } => run_chart(&input, output.as_deref()).map(|_| true),
         Command::Lint(args) => run_lint(args),
         Command::Schema { output } => {
             let text = serde_json::to_string_pretty(&payload_schema()).unwrap_or_default();
@@ -1899,6 +1928,7 @@ pub fn run_with_args(args: &[&str]) -> i32 {
         Command::Serve(args) => run_serve(args).map(|_| true),
         Command::Init(args) => run_init(args).map(|_| true),
         Command::Diff(args) => run_diff(args),
+        Command::Chart { input, output } => run_chart(&input, output.as_deref()).map(|_| true),
         Command::Lint(args) => run_lint(args),
         Command::Schema { output } => {
             let text = serde_json::to_string_pretty(&payload_schema()).unwrap_or_default();
@@ -3016,5 +3046,30 @@ mod extra_tests {
     fn structure_command_dumps_the_tree() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/assets/gallery/board_pack-ua.pdf");
         assert_eq!(run_with_args(&["isis-report", "structure", path, "--json"]), 0);
+    }
+
+    #[test]
+    fn chart_command_renders_svg() {
+        let directory = tempfile::tempdir().unwrap();
+        let spec = directory.path().join("spec.json");
+        let output = directory.path().join("chart.svg");
+        std::fs::write(
+            &spec,
+            r#"{"kind": "bullet", "labels": ["Revenue"], "values": [80], "targets": [100]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            run_with_args(&["isis-report", "chart", spec.to_str().unwrap(), "--output", output.to_str().unwrap()]),
+            0
+        );
+        let svg = std::fs::read_to_string(&output).unwrap();
+        assert!(
+            svg.starts_with("<svg") && svg.contains("<line") && svg.contains("Bullet chart: Revenue"),
+            "{svg}"
+        );
+
+        let invalid = directory.path().join("invalid.json");
+        std::fs::write(&invalid, r#"[1, 2, 3]"#).unwrap();
+        assert_eq!(run_with_args(&["isis-report", "chart", invalid.to_str().unwrap()]), 2);
     }
 }

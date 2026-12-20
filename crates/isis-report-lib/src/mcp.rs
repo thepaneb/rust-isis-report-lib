@@ -138,6 +138,12 @@ fn tools() -> Vec<Value> {
         ),
         tool("render_text", "Render the visible-only plain-text export.", &payload, &["payload"]),
         tool("generate_csv", "Generate CSV text for a JSON payload.", &payload, &["payload"]),
+        tool(
+            "render_chart",
+            "Render an SVG chart from a chart spec object (kind, labels, values, ...).",
+            &[("spec", "object", true)],
+            &["spec"],
+        ),
         tool("payload_schema", "Return the JSON Schema of the report payload.", &[], &[]),
     ]
 }
@@ -148,6 +154,19 @@ fn call_tool(params: &Value) -> Result<String> {
     if name == "payload_schema" {
         return serde_json::to_string_pretty(&crate::inputs::payload_schema())
             .map_err(|error| Error::message(format!("Cannot serialize the schema: {error}")));
+    }
+    if name == "render_chart" {
+        let spec = match arguments.get("spec").cloned().unwrap_or(Value::Null) {
+            Value::String(text) => Value::from_json(
+                serde_json::from_str::<serde_json::Value>(&text)
+                    .map_err(|error| Error::option(format!("Invalid chart spec JSON: {error}")))?,
+            ),
+            other => other,
+        };
+        let object = spec
+            .as_object()
+            .ok_or_else(|| Error::option("Missing chart spec (a JSON object is required)"))?;
+        return crate::charts::build_chart(object);
     }
     let payload_text = arguments.get("payload").and_then(Value::as_str).unwrap_or_default();
     let payload = parse_payload(payload_text)?;
@@ -233,7 +252,7 @@ mod tests {
             .and_then(|result| result.get("tools"))
             .and_then(Value::as_array)
             .unwrap();
-        assert_eq!(tools.len(), 4);
+        assert_eq!(tools.len(), 5);
 
         let notification = value(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
         assert!(handle(&notification).is_none());
@@ -262,6 +281,41 @@ mod tests {
         let response = handle(&value(
             json!({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "render_html", "arguments": {"payload": "{"}}}),
         ))
+        .unwrap();
+        assert_eq!(
+            response
+                .get("result")
+                .and_then(|result| result.get("isError"))
+                .and_then(Value::as_bool),
+            Some(true)
+        );
+
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 6,
+            "method": "tools/call",
+            "params": {"name": "render_chart", "arguments": {"spec": {"kind": "funnel", "labels": ["A", "B"], "values": [2, 1]}}}
+        })))
+        .unwrap();
+        let result = response.get("result").unwrap();
+        assert_eq!(result.get("isError").and_then(Value::as_bool), Some(false));
+        let text = result
+            .get("content")
+            .and_then(Value::as_array)
+            .and_then(|items| items[0].get("text"))
+            .and_then(Value::as_str)
+            .unwrap();
+        assert!(
+            text.starts_with("<svg") && text.contains("<polygon") && text.contains("Funnel chart: A, B"),
+            "{text}"
+        );
+
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "tools/call",
+            "params": {"name": "render_chart", "arguments": {"spec": {"kind": "nope"}}}
+        })))
         .unwrap();
         assert_eq!(
             response
