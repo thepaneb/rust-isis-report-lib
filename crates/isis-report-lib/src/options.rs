@@ -125,6 +125,14 @@ pub struct XlsxOptions {
     pub limits: Option<Limits>,
     /// Write byte-stable output with fixed document timestamps.
     pub reproducible: bool,
+    /// Wrap each non-empty data table in an Excel table (ListObject).
+    pub excel_table: bool,
+    /// Write live `SUBTOTAL` formulas in total rows.
+    pub totals_formula: bool,
+    /// Merge the title and subtitle across each table's columns.
+    pub merge_title: bool,
+    /// Write real Excel sparklines for every `sparkline` column.
+    pub native_sparklines: bool,
 }
 
 impl XlsxOptions {
@@ -142,6 +150,30 @@ impl XlsxOptions {
     /// Fix the document timestamps for reproducible output.
     pub fn with_reproducible(mut self, reproducible: bool) -> Self {
         self.reproducible = reproducible;
+        self
+    }
+
+    /// Wrap each non-empty data table in an Excel table (ListObject).
+    pub fn with_excel_table(mut self, excel_table: bool) -> Self {
+        self.excel_table = excel_table;
+        self
+    }
+
+    /// Write live `SUBTOTAL` formulas in total rows.
+    pub fn with_totals_formula(mut self, totals_formula: bool) -> Self {
+        self.totals_formula = totals_formula;
+        self
+    }
+
+    /// Merge the title and subtitle across each table's columns.
+    pub fn with_merge_title(mut self, merge_title: bool) -> Self {
+        self.merge_title = merge_title;
+        self
+    }
+
+    /// Write real Excel sparklines for every `sparkline` column.
+    pub fn with_native_sparklines(mut self, native_sparklines: bool) -> Self {
+        self.native_sparklines = native_sparklines;
         self
     }
 }
@@ -220,7 +252,14 @@ mod tests {
         assert!(csv.bom);
         assert_eq!(csv.limits.and_then(|limits| limits.max_rows), Some(2));
 
-        assert!(XlsxOptions::new().with_reproducible(true).reproducible);
+        let xlsx_flags = XlsxOptions::new()
+            .with_reproducible(true)
+            .with_excel_table(true)
+            .with_totals_formula(true)
+            .with_merge_title(true)
+            .with_native_sparklines(true);
+        assert!(xlsx_flags.reproducible && xlsx_flags.excel_table && xlsx_flags.totals_formula);
+        assert!(xlsx_flags.merge_title && xlsx_flags.native_sparklines);
         let xlsx = XlsxOptions::new().with_limits(Limits {
             max_rows: Some(3),
             max_bytes: None,

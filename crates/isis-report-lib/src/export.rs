@@ -1106,7 +1106,7 @@ pub fn build_workbook_with_options(
     meta: Option<&Value>,
     options: &crate::options::XlsxOptions,
 ) -> Result<Vec<u8>> {
-    xlsx_impl::build_workbook(tables, summaries, meta, options.reproducible)
+    xlsx_impl::build_workbook(tables, summaries, meta, options)
 }
 
 /// Write an .xlsx workbook to a writer (feature `xlsx`).
@@ -1124,7 +1124,7 @@ pub fn write_workbook_with_options<W: Write + Send>(
     options: &crate::options::XlsxOptions,
     writer: W,
 ) -> Result<()> {
-    xlsx_impl::write_workbook(tables, summaries, meta, options.reproducible, writer)
+    xlsx_impl::write_workbook(tables, summaries, meta, options, writer)
 }
 
 /// Build an .xlsx workbook (feature disabled).
@@ -1729,13 +1729,19 @@ mod xlsx_impl {
         Ok(())
     }
 
-    pub fn build_workbook(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>, reproducible: bool) -> Result<Vec<u8>> {
+    pub fn build_workbook(
+        tables: &[Table],
+        summaries: &[SummaryRow],
+        meta: Option<&Value>,
+        options: &crate::options::XlsxOptions,
+    ) -> Result<Vec<u8>> {
         let mut workbook = Workbook::new();
-        if reproducible {
+        if options.reproducible {
             let epoch = rust_xlsxwriter::ExcelDateTime::from_ymd(1970, 1, 1)?;
             workbook.set_properties(&rust_xlsxwriter::DocProperties::new().set_creation_datetime(&epoch));
         }
         let mut used = HashSet::new();
+        let mut table_names = HashSet::new();
         let title = meta.and_then(|meta| meta.get("title")).and_then(Value::as_str);
         let sub_title = meta.and_then(|meta| meta.get("sub_title")).and_then(Value::as_str);
         let symbol = currency_symbol(meta);
@@ -1762,24 +1768,37 @@ mod xlsx_impl {
             let sheet_title = sheet_name(&table.key, &mut used);
             sheet.set_name(&sheet_title)?;
             let mut row_index: u32 = 0;
+            let merge_title = options.merge_title && table.columns.len() > 1;
+            let last_column = table.columns.len().saturating_sub(1) as u16;
             if let Some(title) = title {
-                sheet.write_string_with_format(row_index, 0, title, &title_format)?;
+                if merge_title {
+                    sheet.merge_range(row_index, 0, row_index, last_column, title, &title_format)?;
+                } else {
+                    sheet.write_string_with_format(row_index, 0, title, &title_format)?;
+                }
                 row_index += 1;
             }
             if let Some(sub_title) = sub_title {
-                sheet.write_string(row_index, 0, sub_title)?;
+                if merge_title {
+                    sheet.merge_range(row_index, 0, row_index, last_column, sub_title, &Format::new())?;
+                } else {
+                    sheet.write_string(row_index, 0, sub_title)?;
+                }
                 row_index += 1;
             }
             let header_row = row_index;
+            let headers = unique_headers(&table.columns.iter().map(column_label).collect::<Vec<_>>());
             let mut widths: Vec<usize> = vec![0; table.columns.len()];
-            for (column_index, column) in table.columns.iter().enumerate() {
-                let label = column_label(column);
-                sheet.write_string_with_format(row_index, column_index as u16, &label, &header_format)?;
-                widths[column_index] = widths[column_index].max(label.chars().count());
+            for (column_index, header) in headers.iter().enumerate() {
+                sheet.write_string_with_format(row_index, column_index as u16, header, &header_format)?;
+                widths[column_index] = widths[column_index].max(header.chars().count());
             }
+            let use_table = options.excel_table && !table.rows.is_empty() && !table.columns.is_empty();
             if !table.columns.is_empty() {
                 sheet.set_freeze_panes(header_row + 1, 0)?;
-                sheet.autofilter(header_row, 0, header_row, (table.columns.len() - 1) as u16)?;
+                if !use_table {
+                    sheet.autofilter(header_row, 0, header_row, (table.columns.len() - 1) as u16)?;
+                }
                 sheet.set_repeat_rows(header_row, header_row)?;
             }
             if table.rows.is_empty() && !table.note.is_empty() {
@@ -1793,7 +1812,8 @@ mod xlsx_impl {
             {
                 let mut next = table.columns.len() as u16;
                 for (index, column) in table.columns.iter().enumerate() {
-                    if column.mask != "sparkline" || !column.field.get("spark_native").is_some_and(Value::truthy) {
+                    let native = options.native_sparklines || column.field.get("spark_native").is_some_and(Value::truthy);
+                    if column.mask != "sparkline" || !native {
                         continue;
                     }
                     let max_len = table
@@ -1863,6 +1883,13 @@ mod xlsx_impl {
                         NativeCell::Text(text) => text.clone(),
                         NativeCell::Empty => String::new(),
                     };
+                    widths[column_index] = widths[column_index].max(width_text.chars().count());
+                    if is_total && options.totals_formula {
+                        if let Some(formula) = subtotal_formula(column, column_index, header_row, position) {
+                            sheet.write_formula_with_format(row_index, column_index as u16, formula.as_str(), &format)?;
+                            continue;
+                        }
+                    }
                     match cell {
                         NativeCell::Number(number) => {
                             sheet.write_number_with_format(row_index, column_index as u16, number, &format)?;
@@ -1881,7 +1908,6 @@ mod xlsx_impl {
                             sheet.write_blank(row_index, column_index as u16, &format)?;
                         }
                     }
-                    widths[column_index] = widths[column_index].max(width_text.chars().count());
                 }
             }
             for (column_index, width) in widths.iter().enumerate() {
@@ -1894,6 +1920,25 @@ mod xlsx_impl {
             add_data_bars(sheet, header_row, table)?;
             add_validations(sheet, header_row, table)?;
             add_native_chart(sheet, header_row, table)?;
+            if use_table {
+                let columns: Vec<rust_xlsxwriter::TableColumn> = headers
+                    .iter()
+                    .map(|header| {
+                        rust_xlsxwriter::TableColumn::new()
+                            .set_header(header.clone())
+                            .set_header_format(header_format.clone())
+                    })
+                    .collect();
+                let name = table_name(&table.key, &mut table_names);
+                let xlsx_table = rust_xlsxwriter::Table::new().set_name(name).set_columns(&columns);
+                sheet.add_table(
+                    header_row,
+                    0,
+                    header_row + table.rows.len() as u32,
+                    (table.columns.len() - 1) as u16,
+                    &xlsx_table,
+                )?;
+            }
         }
 
         if !summaries.is_empty() {
@@ -1975,10 +2020,10 @@ mod xlsx_impl {
         tables: &[Table],
         summaries: &[SummaryRow],
         meta: Option<&Value>,
-        reproducible: bool,
+        options: &crate::options::XlsxOptions,
         mut writer: W,
     ) -> Result<()> {
-        let bytes = build_workbook(tables, summaries, meta, reproducible)?;
+        let bytes = build_workbook(tables, summaries, meta, options)?;
         writer
             .write_all(&bytes)
             .map_err(|error| Error::message(format!("XLSX write error: {error}")))
@@ -2042,6 +2087,74 @@ mod xlsx_impl {
             ));
         }
     }
+}
+
+#[cfg(feature = "xlsx")]
+fn unique_headers(labels: &[String]) -> Vec<String> {
+    let mut seen: IndexMap<String, usize> = IndexMap::new();
+    let mut headers = Vec::with_capacity(labels.len());
+    for label in labels {
+        let trimmed = label.trim();
+        let base = if trimmed.is_empty() { "Column" } else { trimmed };
+        let count = seen.entry(base.to_string()).or_insert(0);
+        *count += 1;
+        headers.push(if *count == 1 {
+            base.to_string()
+        } else {
+            format!("{base} ({count})")
+        });
+    }
+    headers
+}
+
+#[cfg(feature = "xlsx")]
+fn table_name(base: &str, used: &mut HashSet<String>) -> String {
+    let cleaned: String = base
+        .chars()
+        .map(|ch| if ch.is_alphanumeric() || matches!(ch, '.' | '_') { ch } else { '_' })
+        .collect();
+    let cleaned = cleaned.trim_matches('_');
+    let mut clean = if cleaned.is_empty() {
+        "Table".to_string()
+    } else {
+        cleaned.to_string()
+    };
+    if !clean.chars().next().is_some_and(|ch| ch.is_alphabetic() || ch == '_') {
+        clean = format!("T_{clean}");
+    }
+    let clean: String = clean.chars().take(200).collect();
+    let mut name = clean.clone();
+    let mut index = 2usize;
+    while used.contains(&name.to_lowercase()) {
+        let prefix: String = clean.chars().take(195).collect();
+        name = format!("{prefix}_{index}");
+        index += 1;
+    }
+    used.insert(name.to_lowercase());
+    name
+}
+
+#[cfg(feature = "xlsx")]
+fn subtotal_formula(column: &Column, column_index: usize, header_row: u32, total_pos: usize) -> Option<String> {
+    let aggregate = column.field.get("aggregate").and_then(Value::as_str)?;
+    let code = match aggregate {
+        "sum" => 109,
+        "avg" => 101,
+        "count" => 103,
+        "min" => 105,
+        "max" => 104,
+        _ => return None,
+    };
+    if total_pos < 1 {
+        return None;
+    }
+    let letter = rust_xlsxwriter::utility::column_number_to_name(column_index as u16);
+    let first = header_row + 2;
+    let last = header_row + 1 + total_pos as u32;
+    if last < first {
+        return None;
+    }
+    Some(format!("=SUBTOTAL({code},{letter}{first}:{letter}{last})"))
 }
 
 #[cfg(feature = "xlsx")]
@@ -2369,6 +2482,113 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("Unknown table"));
+    }
+
+    #[cfg(feature = "xlsx")]
+    fn xlsx_part(bytes: &[u8], name: &str) -> String {
+        use std::io::Read;
+
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        let mut text = String::new();
+        archive.by_name(name).unwrap().read_to_string(&mut text).unwrap();
+        text
+    }
+
+    #[cfg(feature = "xlsx")]
+    #[test]
+    fn unique_headers_and_table_names_follow_rules() {
+        assert_eq!(
+            unique_headers(&["A".to_string(), "A".to_string(), "B".to_string(), String::new()]),
+            ["A", "A (2)", "B", "Column"]
+        );
+        let mut used = HashSet::new();
+        assert_eq!(table_name("items", &mut used), "items");
+        assert_eq!(table_name("items", &mut used), "items_2");
+        assert_eq!(table_name("1 bad name", &mut used), "T_1_bad_name");
+        assert_eq!(table_name("___", &mut used), "Table");
+    }
+
+    #[cfg(feature = "xlsx")]
+    #[test]
+    fn excel_table_option_wraps_the_table() {
+        let (dataset, layout, meta) = prepared(json!({
+            "meta": {"title": "T"},
+            "layout": {"a": {"label": "A"}, "b": {"label": "A"}},
+            "data": [{"a": 1, "b": 2}, {"a": 3, "b": 4}]
+        }));
+        let (tables, summaries) = collect_tables(&dataset, &layout, Some(&meta));
+        let options = crate::options::XlsxOptions::new().with_excel_table(true);
+        let bytes = build_workbook_with_options(&tables, &summaries, Some(&meta), &options).unwrap();
+        let sheet = xlsx_part(&bytes, "xl/worksheets/sheet1.xml");
+        assert!(sheet.contains("tableParts"), "{sheet}");
+        assert!(!sheet.contains("<autoFilter"), "{sheet}");
+        let table = xlsx_part(&bytes, "xl/tables/table1.xml");
+        assert!(table.contains(r#"displayName="data""#), "{table}");
+        assert!(table.contains(r#"name="A""#), "{table}");
+        assert!(table.contains(r#"name="A (2)""#), "{table}");
+        let shared = xlsx_part(&bytes, "xl/sharedStrings.xml");
+        assert!(shared.contains("A (2)"), "{shared}");
+    }
+
+    #[cfg(feature = "xlsx")]
+    #[test]
+    fn totals_formula_option_writes_subtotal_formulas() {
+        let (dataset, layout, meta) = prepared(json!({
+            "meta": {"title": "Order"},
+            "layout": {
+                "company": {"label": "Company", "format_mask": "str", "alignment": "left"},
+                "orders": {
+                    "order": {"label": "Code", "format_mask": "int", "alignment": "right"},
+                    "total": {"label": "Total", "format_mask": "float", "alignment": "right", "aggregate": "sum"}
+                }
+            },
+            "data": [{"company": "ACME", "orders": [{"order": 1, "total": 4000}, {"order": 2, "total": 2000}]}]
+        }));
+        let (tables, summaries) = collect_tables(&dataset, &layout, Some(&meta));
+        let options = crate::options::XlsxOptions::new().with_totals_formula(true);
+        let bytes = build_workbook_with_options(&tables, &summaries, Some(&meta), &options).unwrap();
+        let sheet = xlsx_part(&bytes, "xl/worksheets/sheet1.xml");
+        assert!(sheet.contains("SUBTOTAL(109,C3:C4)"), "{sheet}");
+    }
+
+    #[cfg(feature = "xlsx")]
+    #[test]
+    fn merge_title_option_merges_title_and_subtitle_rows() {
+        let (dataset, layout, meta) = prepared(json!({
+            "meta": {"title": "T", "sub_title": "S"},
+            "layout": {"a": {"label": "A"}, "b": {"label": "B"}},
+            "data": [{"a": 1, "b": 2}]
+        }));
+        let (tables, summaries) = collect_tables(&dataset, &layout, Some(&meta));
+        let plain = build_workbook(&tables, &summaries, Some(&meta)).unwrap();
+        assert!(!xlsx_part(&plain, "xl/worksheets/sheet1.xml").contains("mergeCells"));
+        let options = crate::options::XlsxOptions::new().with_merge_title(true);
+        let bytes = build_workbook_with_options(&tables, &summaries, Some(&meta), &options).unwrap();
+        let sheet = xlsx_part(&bytes, "xl/worksheets/sheet1.xml");
+        assert!(sheet.contains(r#"ref="A1:B1""#), "{sheet}");
+        assert!(sheet.contains(r#"ref="A2:B2""#), "{sheet}");
+    }
+
+    #[cfg(feature = "xlsx")]
+    #[test]
+    fn native_sparklines_option_writes_helpers_and_groups() {
+        let (dataset, layout, meta) = prepared(json!({
+            "meta": {"title": "T"},
+            "layout": {
+                "v": {"label": "V"},
+                "trend": {"label": "Trend", "format_mask": "sparkline"}
+            },
+            "data": [{"v": 1, "trend": [1, 3, 2]}, {"v": 2, "trend": [4, 2, 5]}]
+        }));
+        let (tables, summaries) = collect_tables(&dataset, &layout, Some(&meta));
+        let options = crate::options::XlsxOptions::new().with_native_sparklines(true);
+        let bytes = build_workbook_with_options(&tables, &summaries, Some(&meta), &options).unwrap();
+        let sheet = xlsx_part(&bytes, "xl/worksheets/sheet1.xml");
+        assert!(sheet.contains("x14:sparklineGroups"), "{sheet}");
+        assert!(sheet.contains("<xm:sqref>B3</xm:sqref>") || sheet.contains("B3"), "{sheet}");
+        assert!(sheet.contains("data!C3:E3"), "{sheet}");
+        let styles = xlsx_part(&bytes, "xl/worksheets/sheet1.xml");
+        assert!(styles.contains(r#"hidden="1""#) || styles.contains(r#"hidden="true""#), "{styles}");
     }
 
     #[cfg(feature = "xlsx")]

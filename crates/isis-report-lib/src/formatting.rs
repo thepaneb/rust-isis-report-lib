@@ -1202,6 +1202,16 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
         "alignment".to_string(),
         Value::String(field_def.get("alignment").map(pyops::py_str).unwrap_or_else(|| "left".to_string())),
     );
+    if let Some(value) = field_def.get("aggregate") {
+        let Some(aggregate) = value.as_str().filter(|aggregate| crate::layout::AGGREGATIONS.contains(aggregate)) else {
+            return Err(Error::option(format!(
+                "Invalid aggregate for field {name:?} (expected one of {:?}): {}",
+                crate::layout::AGGREGATIONS,
+                pyops::py_repr(value)
+            )));
+        };
+        out.insert("aggregate".to_string(), Value::String(aggregate.to_string()));
+    }
     if field_def.get("cell_rules").is_some_and(|value| value.truthy()) {
         out.insert(
             "cell_rules".to_string(),

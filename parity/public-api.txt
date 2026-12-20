@@ -257,13 +257,17 @@ media: struct Watermark
 options: fn new
 options: fn with_bom
 options: fn with_delimiter
+options: fn with_excel_table
 options: fn with_inline_css
 options: fn with_interactive
 options: fn with_limits
+options: fn with_merge_title
+options: fn with_native_sparklines
 options: fn with_reproducible
 options: fn with_sanitize
 options: fn with_template_dir
 options: fn with_template_name
+options: fn with_totals_formula
 options: struct CsvOptions
 options: struct RenderOptions
 options: struct TextOptions
