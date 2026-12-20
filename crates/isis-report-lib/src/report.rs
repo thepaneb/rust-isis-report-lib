@@ -32,7 +32,9 @@ use std::io::Write;
 use indexmap::IndexMap;
 
 use crate::error::{Error, Result};
-use crate::export::{build_workbook_with_options, collect_tables, render_csv, write_csv as write_csv_tables, write_workbook_with_options};
+#[cfg(feature = "xlsx")]
+use crate::export::write_workbook_with_options;
+use crate::export::{build_workbook_with_options, collect_tables, render_csv, write_csv as write_csv_tables};
 use crate::options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions};
 use crate::payload::{Limits, Meta};
 use crate::service::{prepare_report, PreparedReport, ReportService};

@@ -129,7 +129,7 @@ fn tool(name: &str, description: &str, properties: &[(&str, &str, bool)], requir
 
 fn tools() -> Vec<Value> {
     let payload = [("payload", "string", true)];
-    vec![
+    let mut items = vec![
         tool(
             "render_html",
             "Render the report HTML for a JSON payload (no browser needed).",
@@ -162,8 +162,23 @@ fn tools() -> Vec<Value> {
             &[("spec", "object", true)],
             &["spec"],
         ),
-        tool("payload_schema", "Return the JSON Schema of the report payload.", &[], &[]),
-    ]
+    ];
+    #[cfg(feature = "xlsx")]
+    items.push(tool(
+        "export_xlsx",
+        "Generate a base64-encoded .xlsx workbook for a JSON payload.",
+        &payload,
+        &["payload"],
+    ));
+    #[cfg(feature = "parquet")]
+    items.push(tool(
+        "write_parquet",
+        "Generate a base64-encoded Parquet file for one table of a JSON payload.",
+        &[("payload", "string", true), ("table", "string", false)],
+        &["payload"],
+    ));
+    items.push(tool("payload_schema", "Return the JSON Schema of the report payload.", &[], &[]));
+    items
 }
 
 fn call_tool(params: &Value) -> Result<String> {
@@ -195,6 +210,15 @@ fn call_tool(params: &Value) -> Result<String> {
         "generate_markdown" => crate::api::generate_markdown(&payload, None),
         "generate_json" => crate::api::generate_json(&payload, None),
         "generate_jsonl" => crate::api::generate_jsonl(&payload, None),
+        "export_xlsx" => {
+            let bytes = crate::api::generate_xlsx(&payload, None)?;
+            Ok(base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes))
+        }
+        "write_parquet" => {
+            let table = arguments.get("table").and_then(Value::as_str).filter(|table| !table.is_empty());
+            let bytes = crate::api::generate_parquet(&payload, table, None)?;
+            Ok(base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes))
+        }
         other => Err(Error::option(format!("Unknown tool: {other:?}"))),
     }
 }
@@ -273,7 +297,8 @@ mod tests {
             .and_then(|result| result.get("tools"))
             .and_then(Value::as_array)
             .unwrap();
-        assert_eq!(tools.len(), 8);
+        let expected_tools = 8 + usize::from(cfg!(feature = "xlsx")) + usize::from(cfg!(feature = "parquet"));
+        assert_eq!(tools.len(), expected_tools);
 
         let notification = value(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
         assert!(handle(&notification).is_none());
@@ -359,6 +384,71 @@ mod tests {
             "id": 7,
             "method": "tools/call",
             "params": {"name": "render_chart", "arguments": {"spec": {"kind": "nope"}}}
+        })))
+        .unwrap();
+        assert_eq!(
+            response
+                .get("result")
+                .and_then(|result| result.get("isError"))
+                .and_then(Value::as_bool),
+            Some(true)
+        );
+    }
+
+    #[cfg(feature = "xlsx")]
+    #[test]
+    fn export_xlsx_tool_returns_base64_workbook() {
+        use base64::Engine as _;
+
+        let payload = json!({"meta": {"title": "Hi"}, "data": [{"a": 1}]}).to_string();
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 9,
+            "method": "tools/call",
+            "params": {"name": "export_xlsx", "arguments": {"payload": payload}}
+        })))
+        .unwrap();
+        let result = response.get("result").unwrap();
+        assert_eq!(result.get("isError").and_then(Value::as_bool), Some(false));
+        let text = result
+            .get("content")
+            .and_then(Value::as_array)
+            .and_then(|items| items[0].get("text"))
+            .and_then(Value::as_str)
+            .unwrap();
+        let bytes = base64::engine::general_purpose::STANDARD.decode(text).unwrap();
+        assert!(bytes.starts_with(b"PK"), "{text}");
+    }
+
+    #[cfg(feature = "parquet")]
+    #[test]
+    fn write_parquet_tool_returns_base64_table() {
+        use base64::Engine as _;
+
+        let payload = json!({"meta": {"title": "Hi"}, "data": [{"a": 1}, {"a": 2}]}).to_string();
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 10,
+            "method": "tools/call",
+            "params": {"name": "write_parquet", "arguments": {"payload": payload}}
+        })))
+        .unwrap();
+        let result = response.get("result").unwrap();
+        assert_eq!(result.get("isError").and_then(Value::as_bool), Some(false));
+        let text = result
+            .get("content")
+            .and_then(Value::as_array)
+            .and_then(|items| items[0].get("text"))
+            .and_then(Value::as_str)
+            .unwrap();
+        let bytes = base64::engine::general_purpose::STANDARD.decode(text).unwrap();
+        assert!(bytes.starts_with(b"PAR1"), "{text}");
+
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 11,
+            "method": "tools/call",
+            "params": {"name": "write_parquet", "arguments": {"payload": payload, "table": "nope"}}
         })))
         .unwrap();
         assert_eq!(
