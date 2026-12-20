@@ -69,6 +69,7 @@ All notable changes to this project are documented here. The format follows
 - Field `tooltip` (static text) and `tooltip_field` (another field's value) render as `title` attributes on the HTML detail cells.
 - Field `spark_native`: sparkline columns are written as real Excel sparklines (with hidden helper columns) instead of block art.
 - The `mcp` feature: `isis-report-mcp`, a stdio MCP server exposing `render_html`, `render_text`, `generate_csv` and `payload_schema` (`handle`/`serve` are also usable in-process).
+- `isis-report diff <left> <right>`: compares the rendered HTML, CSV or text of two payloads with a line-based unified diff (exit 0 when identical, 1 when different).
 - `isis-report serve <input>`: a localhost HTML preview (re-rendered per request,
   with `--open` and a `--watch` auto-reload) and `isis-report init [directory]`,
   which scaffolds `payload.json`, `templates/report.jinja` and a README.
