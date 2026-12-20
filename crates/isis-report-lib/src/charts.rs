@@ -555,6 +555,92 @@ pub fn funnel_chart(labels: &[Value], values: &[Value], width: u32, height: u32,
     Ok(parts.concat())
 }
 
+/// Bullet chart as an inline SVG string.
+///
+/// Each category is a horizontal row with three qualitative background bands
+/// (60%, 85% and 100% of the scale), a measure bar proportional to its value
+/// and a vertical target marker.
+pub fn bullet_chart(
+    labels: &[Value],
+    values: &[Value],
+    targets: &[Value],
+    width: u32,
+    height: u32,
+    color: &str,
+    target_color: &str,
+) -> Result<String> {
+    let color = escape_attr(color);
+    let target_color = escape_attr(target_color);
+    let (labels, numbers) = check_series(labels, values)?;
+    if targets.len() != numbers.len() {
+        return Err(Error::option_field(
+            "targets",
+            format!(
+                "Bullet chart targets ({}) and values ({}) must match in length.",
+                targets.len(),
+                numbers.len()
+            ),
+        ));
+    }
+    let mut target_numbers = Vec::with_capacity(targets.len());
+    for target in targets {
+        let number = pyops::py_float(target).map_err(|_| Error::option_field("targets", "Bullet chart targets must be numeric"))?;
+        if !number.is_finite() || number < 0.0 {
+            return Err(Error::option_field("targets", "Bullet chart targets must be non-negative."));
+        }
+        target_numbers.push(number);
+    }
+    if numbers.iter().any(|value| !value.is_finite() || *value < 0.0) {
+        return Err(Error::option_field("values", "Bullet chart values must be non-negative."));
+    }
+    let scale = numbers.iter().chain(&target_numbers).copied().fold(0.0f64, f64::max).max(1.0);
+    let label = chart_label("Bullet", &labels);
+    let mut parts = vec![format!(
+        r##"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"##
+    )];
+    let n = numbers.len();
+    let label_width = (width as f64 * 0.26).clamp(80.0, 160.0);
+    let track_x = label_width;
+    let track_w = (width as f64 - label_width - 10.0).max(40.0);
+    let row_h = height as f64 / n as f64;
+    let bands = [("#e8ecf0", 0.60f64), ("#d3dbe2", 0.85f64), ("#becad4", 1.0f64)];
+    for index in 0..n {
+        let row_y = row_h * index as f64;
+        let bar_h = (row_h * 0.44).clamp(6.0, 26.0);
+        let band_y = row_y + (row_h - bar_h) / 2.0;
+        let mut band_start = 0.0f64;
+        for (fill, fraction) in bands {
+            let band_end = fraction * track_w;
+            let band_w = (band_end - band_start).max(0.0);
+            parts.push(format!(
+                r##"<rect x="{:.1}" y="{band_y:.1}" width="{band_w:.1}" height="{bar_h:.1}" fill="{fill}"/>"##,
+                track_x + band_start
+            ));
+            band_start = band_end;
+        }
+        let bar_w = (numbers[index] / scale * track_w).max(0.0);
+        parts.push(format!(
+            r##"<rect x="{track_x:.1}" y="{band_y:.1}" width="{bar_w:.1}" height="{bar_h:.1}" fill="{color}"><title>{}: {}</title></rect>"##,
+            escape_text(&labels[index]),
+            format_g(numbers[index])
+        ));
+        let target_x = track_x + (target_numbers[index] / scale) * track_w;
+        parts.push(format!(
+            r##"<line x1="{target_x:.1}" y1="{:.1}" x2="{target_x:.1}" y2="{:.1}" stroke="{target_color}" stroke-width="3"><title>Target: {}</title></line>"##,
+            band_y - bar_h * 0.2,
+            band_y + bar_h * 1.2,
+            format_g(target_numbers[index])
+        ));
+        let text_y = row_y + row_h / 2.0 + 4.0;
+        parts.push(format!(
+            r##"<text x="4" y="{text_y:.1}" font-size="12">{}</text>"##,
+            escape_text(&labels[index])
+        ));
+    }
+    parts.push("</svg>".to_string());
+    Ok(parts.concat())
+}
+
 fn values_array(spec: &IndexMap<String, Value>, key: &str) -> Vec<Value> {
     spec.get(key).and_then(Value::as_array).cloned().unwrap_or_default()
 }
@@ -1169,8 +1255,20 @@ pub fn build_chart(spec: &IndexMap<String, Value>) -> Result<String> {
             });
             funnel_chart(&labels, &values, width, height, colors.as_deref())
         }
+        "bullet" => {
+            let targets = values_array(spec, "targets");
+            bullet_chart(
+                &labels,
+                &values,
+                &targets,
+                width,
+                height,
+                color,
+                spec.get("target_color").and_then(Value::as_str).unwrap_or("#B03A3A"),
+            )
+        }
         other => Err(Error::option(format!(
-            "Unknown chart kind: {other:?} (expected one of bar|line|area|scatter|gauge|stacked|heatmap|radar|waterfall|pie|donut|treemap|funnel)"
+            "Unknown chart kind: {other:?} (expected one of bar|line|area|scatter|gauge|stacked|heatmap|radar|waterfall|pie|donut|treemap|funnel|bullet)"
         ))),
     }
 }
@@ -1463,5 +1561,52 @@ mod extra_tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("funnel"), "{error}");
+    }
+
+    #[test]
+    fn bullet_chart_draws_bands_bar_and_target() {
+        use serde_json::json;
+
+        let svg = bullet_chart(
+            &labels(&["Revenue", "<Profit>"]),
+            &numbers(&[80.0, 20.0]),
+            &numbers(&[100.0, 50.0]),
+            600,
+            120,
+            "#0A2F46",
+            "#B03A3A",
+        )
+        .unwrap();
+        assert!(svg.starts_with("<svg"));
+        assert_eq!(svg.matches("<rect").count(), 8);
+        assert_eq!(svg.matches("<line").count(), 2);
+        assert!(svg.contains(r##"fill="#0A2F46""##) && svg.contains(r##"stroke="#B03A3A""##));
+        assert!(svg.contains("Revenue") && svg.contains("&lt;Profit&gt;"));
+        assert!(!svg.contains("<Profit>"));
+        assert!(svg.contains("<title>Revenue: 80</title>") && svg.contains("<title>Target: 100</title>"));
+        assert!(svg.contains("Bullet chart: Revenue, &lt;Profit&gt;"), "{svg}");
+
+        let spec = Value::from_json(json!({
+            "kind": "bullet",
+            "labels": ["A"],
+            "values": [5],
+            "targets": [10],
+            "target_color": "#ff0000"
+        }));
+        let built = build_chart(spec.as_object().unwrap()).unwrap();
+        assert!(built.contains("#ff0000"), "{built}");
+        assert!(bullet_chart(&labels(&["A"]), &numbers(&[1.0]), &numbers(&[2.0, 3.0]), 300, 100, "#000", "#f00").is_err());
+        assert!(bullet_chart(
+            &labels(&["A"]),
+            &numbers(&[1.0]),
+            &[Value::String("x".into())],
+            300,
+            100,
+            "#000",
+            "#f00"
+        )
+        .is_err());
+        assert!(bullet_chart(&labels(&["A"]), &numbers(&[1.0]), &numbers(&[-2.0]), 300, 100, "#000", "#f00").is_err());
+        assert!(bullet_chart(&labels(&["A"]), &numbers(&[-1.0]), &numbers(&[2.0]), 300, 100, "#000", "#f00").is_err());
     }
 }
