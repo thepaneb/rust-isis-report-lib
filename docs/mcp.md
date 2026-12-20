@@ -9,6 +9,9 @@ wraps the library so an agent can render reports without spawning the CLI:
 | `render_html` | `payload` (JSON string) | the report HTML |
 | `render_text` | `payload` | the visible-only plain-text export |
 | `generate_csv` | `payload` | CSV text |
+| `generate_markdown` | `payload` | GitHub-flavored Markdown text |
+| `generate_json` | `payload` | JSON dataset document |
+| `generate_jsonl` | `payload` | JSON Lines rows |
 | `render_chart` | `spec` (chart spec object) | the chart SVG |
 | `payload_schema` | - | the payload JSON Schema |
 

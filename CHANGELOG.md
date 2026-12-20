@@ -68,7 +68,7 @@ All notable changes to this project are documented here. The format follows
 - Row-level style rules: `$row_rules` on a layout level match a row and apply `color`/`background`/`bold`/`italic` to the HTML table rows and the XLSX cells (`normalize_row_rules`, `match_row_rule`, `row_style`).
 - Field `tooltip` (static text) and `tooltip_field` (another field's value) render as `title` attributes on the HTML detail cells.
 - Field `spark_native`: sparkline columns are written as real Excel sparklines (with hidden helper columns) instead of block art.
-- The `mcp` feature: `isis-report-mcp`, a stdio MCP server exposing `render_html`, `render_text`, `generate_csv` and `payload_schema` (`handle`/`serve` are also usable in-process).
+- The `mcp` feature: `isis-report-mcp`, a stdio MCP server exposing `render_html`, `render_text`, `generate_csv`, `generate_markdown`, `generate_json`, `generate_jsonl`, `render_chart` and `payload_schema` (`handle`/`serve` are also usable in-process).
 - Treemap, funnel and bullet charts (`kind: "treemap"`/`"funnel"`/`"bullet"`, `treemap_chart`/`funnel_chart`/`bullet_chart`): squarified inline-SVG tiles, stage trapezoids and measure bars with qualitative ranges and targets, with labels, values, tooltips and accessible names, extending the `chart` section beyond the reference's eleven kinds.
 - Markdown, JSON and JSON Lines dataset exports (`generate_markdown`, `generate_json`, `generate_jsonl` plus `render_markdown`/`render_json`/`render_jsonl`, and CLI `--format markdown|json|jsonl`), matching the reference outputs.
 - `isis-report chart <spec.json>` renders any chart spec (from a file or stdin) to SVG (with `--output`), and the MCP server exposes a `render_chart` tool.
