@@ -122,7 +122,7 @@ isis-report verify relatorio.assinado.pdf --key-file chave.bin
 
 ## Entradas
 
-- JSON, JSONL, TOON e CSV por arquivo ou reader.
+- JSON, JSONL, TOON, CSV e tabelas Markdown por arquivo ou reader.
 - Linhas em memória com `from_rows`.
 - Arrow, Polars, DuckDB e SQLite com as features correspondentes.
 

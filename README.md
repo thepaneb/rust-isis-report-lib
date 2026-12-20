@@ -100,7 +100,7 @@ requires a file path.
 
 ## Inputs
 
-JSON, JSONL, TOON and CSV from files or readers; in-memory rows with
+JSON, JSONL, TOON, CSV and Markdown tables from files or readers; in-memory rows with
 `from_rows`; and Arrow, Polars, DuckDB and SQLite through their features.
 
 ## PDF

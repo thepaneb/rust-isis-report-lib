@@ -180,6 +180,7 @@ isis-report generate report.json --format markdown -o report.md
 isis-report generate report.json --format json -o report.out.json
 isis-report generate report.json --format jsonl -o rows.out.jsonl
 isis-report render report.toon --format html -o report.html
+isis-report generate table.md --format csv -o table.csv
 isis-report generate report.json -o report.pdf --pdf-a 3b --attach data.csv
 isis-report generate report.json -o invoice.pdf --factur-x factur-x.xml
 isis-report lint tabular.jinja --input report.json
