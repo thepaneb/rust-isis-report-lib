@@ -7,7 +7,9 @@
 {% macro render_section(section_class, rows, layout, zip, fmt, cellstyle) %}
     <section class="{{section_class}}">
         {% for field in layout %}
+            {% if not (field.hide_if_missing and field.name not in rows) %}
             {{render_section_content(field.label, fmt(rows[field.name], field.format_mask, field=field), cellstyle(rows[field.name], field), mark=field.footnote_mark|default(''))}}
+            {% endif %}
         {% endfor %}
     </section>
 {% endmacro %}
@@ -21,7 +23,8 @@
     {% if not rows and not footer and empty_text %}
     <p class="empty-table">{{empty_text}}</p>
     {% else %}
-    <table class="report">{% if title %}<caption>{{title}}</caption>{% elif accessible and caption %}<caption>{{caption}}</caption>{% endif %}
+    <table class="report">
+        {% if title %}<caption>{{title}}</caption>{% elif accessible and caption %}<caption>{{caption}}</caption>{% endif %}
         <thead>
             {% if layout | map(attribute='width', default='') | select | list %}
             <colgroup>
@@ -70,7 +73,8 @@
     {% endfor %}
 {% endmacro %}
 {% macro render_group(rows, layout, zip, fmt, level, cellstyle, caption="", accessible=false) %}
-    {% for row in rows %}{% if layout.page_break == "before" and not loop.first %}<div style="break-before: page"></div>{% endif %}
+    {% for row in rows %}
+        {% if layout.page_break == "before" and not loop.first %}<div style="break-before: page;"></div>{% endif %}
         {% if row.fields and layout.header %}
             {{render_group_header(row.fields, layout.header, zip, fmt, level, cellstyle)}}
         {% endif %}
@@ -83,9 +87,10 @@
         {% if row.footer and layout.footer %}
             {{render_group_footer(row.footer, layout.footer, zip, fmt, level, cellstyle)}}
         {% endif %}
+        {% if layout.page_break == "after" and not loop.last %}<div style="break-after: page;"></div>{% endif %}
         {% if not loop.last and level == 0 %}
             {{render_divider()}}
-        {% endif %}{% if layout.page_break == "after" and not loop.last %}<div style="break-after: page"></div>{% endif %}
+        {% endif %}
     {% endfor %}
 {% endmacro %}
 {% macro render_divider() %}
