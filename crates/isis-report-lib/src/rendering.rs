@@ -125,7 +125,9 @@ fn build_env(template_dir: Option<&Path>, meta: &Value) -> Result<Environment<'s
             let mask = mask.unwrap_or_else(|| "str".to_string());
             let text = format_value(&value, &mask, &locale, currency.as_deref(), field.as_ref())
                 .map_err(|error| minijinja::Error::new(minijinja::ErrorKind::InvalidOperation, error.to_string()))?;
-            Ok(if mask == "sparkline" {
+            let markdown = field.as_ref().and_then(|field| field.get("markdown")).and_then(Value::as_bool) == Some(true);
+            let text = if markdown { crate::formatting::markdown_html(&text) } else { text };
+            Ok(if mask == "sparkline" || markdown {
                 MjValue::from_safe_string(text)
             } else {
                 MjValue::from(text)
@@ -369,6 +371,49 @@ mod tests {
         assert!(!html.contains("<caption>"));
         // Header scopes are valid HTML in every mode, matching the Python reference.
         assert!(html.contains("scope=\"col\""));
+    }
+
+    #[test]
+    fn renders_markdown_cells_and_hides_missing_fields() {
+        let markdown_payload = value(json!({
+            "meta": {"title": "T"},
+            "layout": {"v": {"label": "V", "markdown": true}},
+            "data": [{"v": "**bold** <script>alert</script>"}]
+        }));
+        let html = crate::api::render_html(&markdown_payload, None, "tabular.jinja", false, None).unwrap();
+        assert!(html.contains("<strong>bold</strong> &lt;script&gt;alert&lt;/script&gt;"), "{html}");
+        assert!(!html.contains("<script>alert"), "{html}");
+        let csv = crate::api::generate_csv(&markdown_payload, ',', false, None).unwrap();
+        assert!(csv.contains("**bold**"), "{csv}");
+
+        let hide_payload = value(json!({
+            "meta": {"title": "T"},
+            "layout": {
+                "orders": {
+                    "order": {"label": "Order"},
+                    "customer": {"label": "Customer", "hide_if_missing": true},
+                    "city": {"label": "City"},
+                    "items": {"qty": {"label": "Qty"}}
+                }
+            },
+            "data": [{"orders": [{"order": 1, "city": "Recife", "items": [{"qty": 2}]}]}]
+        }));
+        let html = crate::api::render_html(&hide_payload, None, "tabular.jinja", false, None).unwrap();
+        assert!(!html.contains("Customer"), "{html}");
+        assert!(html.contains("City") && html.contains("Recife"), "{html}");
+
+        let invalid = value(json!({
+            "meta": {"title": "T"},
+            "layout": {"v": {"label": "V", "markdown": "yes"}},
+            "data": [{"v": 1}]
+        }));
+        assert!(crate::api::render_html(&invalid, None, "tabular.jinja", false, None).is_err());
+        let invalid_hide = value(json!({
+            "meta": {"title": "T"},
+            "layout": {"v": {"label": "V", "hide_if_missing": "yes"}},
+            "data": [{"v": 1}]
+        }));
+        assert!(crate::api::render_html(&invalid_hide, None, "tabular.jinja", false, None).is_err());
     }
 
     #[test]

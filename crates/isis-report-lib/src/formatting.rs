@@ -1281,7 +1281,39 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
         };
         out.insert("spark_native".to_string(), Value::Bool(flag));
     }
+    for key in ["markdown", "hide_if_missing"] {
+        if let Some(value) = field_def.get(key) {
+            let Some(flag) = value.as_bool() else {
+                return Err(Error::option(format!(
+                    "Invalid {key} for field {name:?} (must be true/false): {}",
+                    pyops::py_repr(value)
+                )));
+            };
+            out.insert(key.to_string(), Value::Bool(flag));
+        }
+    }
     Ok(Value::Object(out))
+}
+
+static MARKDOWN_BOLD: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new(r"(?s)\*\*(.+?)\*\*").expect("valid markdown bold regex"));
+static MARKDOWN_ITALIC: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new(r"(?s)\*(.+?)\*").expect("valid markdown italic regex"));
+static MARKDOWN_CODE: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?s)`(.+?)`").expect("valid markdown code regex"));
+
+/// Render the safe Markdown subset (`**bold**`, `*italic*`, `` `code` ``) for
+/// HTML cells: the text is HTML-escaped before the fixed tag substitutions.
+pub(crate) fn markdown_html(text: &str) -> String {
+    let escaped = text
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&#34;")
+        .replace('\'', "&#39;");
+    let bold = MARKDOWN_BOLD.replace_all(&escaped, "<strong>$1</strong>");
+    let italic = MARKDOWN_ITALIC.replace_all(&bold, "<em>$1</em>");
+    let code = MARKDOWN_CODE.replace_all(&italic, "<code>$1</code>");
+    code.into_owned()
 }
 
 /// Validate row-level style rules (`[{field, operator(s), style}]`).
@@ -1710,6 +1742,35 @@ mod tests {
         assert!(normalize_column_width(&value(json!("0ch")), "width").is_err());
         assert!(normalize_column_width(&value(json!("12")), "width").is_err());
         assert!(normalize_column_width(&value(json!("wide")), "width").is_err());
+    }
+
+    #[test]
+    fn markdown_html_escapes_before_tag_substitutions() {
+        assert_eq!(
+            markdown_html("**bold** *it* `code`"),
+            "<strong>bold</strong> <em>it</em> <code>code</code>"
+        );
+        assert_eq!(
+            markdown_html("<script>**x**</script>"),
+            "&lt;script&gt;<strong>x</strong>&lt;/script&gt;"
+        );
+        assert_eq!(markdown_html("a & b \"quoted\" `x`"), "a &amp; b &#34;quoted&#34; <code>x</code>");
+        assert_eq!(markdown_html("line **one\ntwo**"), "line <strong>one\ntwo</strong>");
+    }
+
+    #[test]
+    fn format_field_keeps_markdown_and_hide_if_missing() {
+        let mut definition = IndexMap::new();
+        definition.insert("markdown".to_string(), Value::Bool(true));
+        definition.insert("hide_if_missing".to_string(), Value::Bool(false));
+        let field = format_field("v", &definition).unwrap();
+        assert_eq!(field.get("markdown").and_then(Value::as_bool), Some(true));
+        assert_eq!(field.get("hide_if_missing").and_then(Value::as_bool), Some(false));
+        definition.insert("markdown".to_string(), Value::from_json(json!("yes")));
+        assert!(format_field("v", &definition).unwrap_err().to_string().contains("markdown"));
+        definition.insert("markdown".to_string(), Value::Bool(true));
+        definition.insert("hide_if_missing".to_string(), Value::from_json(json!(1)));
+        assert!(format_field("v", &definition).unwrap_err().to_string().contains("hide_if_missing"));
     }
 
     #[test]
