@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use crate::error::{Error, Result};
-use crate::export::{build_workbook, collect_tables, render_csv};
+use crate::export::{build_workbook, collect_tables, render_csv, render_json, render_jsonl, render_markdown};
 #[cfg(feature = "pdf")]
 use crate::pdf::{PdfOptions, PdfProfile};
 #[cfg(feature = "pdf")]
@@ -73,6 +73,45 @@ pub fn generate_csv(payload: &Value, delimiter: char, bom: bool, limits: Option<
 /// Generate CSV from `.toon` text.
 pub fn generate_csv_from_toon(text: &str, delimiter: char, bom: bool, limits: Option<Limits>) -> Result<String> {
     generate_csv(&parse_toon(text)?, delimiter, bom, limits)
+}
+
+/// Generate GitHub-flavored Markdown text (no browser).
+pub fn generate_markdown(payload: &Value, limits: Option<Limits>) -> Result<String> {
+    let prepared = prepare_report(payload, limits)?;
+    let meta = prepared.meta.to_value();
+    let (tables, summaries) = collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
+    render_markdown(&tables, &summaries, Some(&meta))
+}
+
+/// Generate Markdown from `.toon` text.
+pub fn generate_markdown_from_toon(text: &str, limits: Option<Limits>) -> Result<String> {
+    generate_markdown(&parse_toon(text)?, limits)
+}
+
+/// Generate a JSON dataset export (raw values, masks included; no browser).
+pub fn generate_json(payload: &Value, limits: Option<Limits>) -> Result<String> {
+    let prepared = prepare_report(payload, limits)?;
+    let meta = prepared.meta.to_value();
+    let (tables, summaries) = collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
+    render_json(&tables, &summaries, Some(&meta))
+}
+
+/// Generate JSON from `.toon` text.
+pub fn generate_json_from_toon(text: &str, limits: Option<Limits>) -> Result<String> {
+    generate_json(&parse_toon(text)?, limits)
+}
+
+/// Generate JSON Lines (one object per row; no browser).
+pub fn generate_jsonl(payload: &Value, limits: Option<Limits>) -> Result<String> {
+    let prepared = prepare_report(payload, limits)?;
+    let meta = prepared.meta.to_value();
+    let (tables, summaries) = collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
+    render_jsonl(&tables, &summaries, Some(&meta))
+}
+
+/// Generate JSON Lines from `.toon` text.
+pub fn generate_jsonl_from_toon(text: &str, limits: Option<Limits>) -> Result<String> {
+    generate_jsonl(&parse_toon(text)?, limits)
 }
 
 /// Render a visible-only, sanitized plain-text export (no browser).

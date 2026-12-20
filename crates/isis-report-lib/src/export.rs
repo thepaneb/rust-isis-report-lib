@@ -1,4 +1,4 @@
-//! Tabular export to CSV/XLSX (no browser needed).
+//! Tabular export to CSV/Markdown/JSON/XLSX (no browser needed).
 //!
 //! The exporters walk the same `(dataset, layout)` structure as the HTML
 //! templates, so labels, numbers and totals match:
@@ -748,6 +748,178 @@ pub fn render_csv(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Valu
     let mut bytes = Vec::new();
     write_csv(tables, summaries, meta, delimiter, &mut bytes)?;
     String::from_utf8(bytes).map_err(|error| Error::message(format!("CSV is not UTF-8: {error}")))
+}
+
+fn markdown_escape(text: &str) -> String {
+    text.replace('\\', "\\\\").replace('|', "\\|").replace(['\r', '\n'], " ")
+}
+
+fn markdown_row(values: &[String]) -> String {
+    format!("| {} |", values.join(" | "))
+}
+
+/// Render tables + summary as GitHub-flavored Markdown text.
+pub fn render_markdown(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>) -> Result<String> {
+    let mut lines: Vec<String> = Vec::new();
+    if let Some(title) = meta.and_then(|meta| meta.get("title")).and_then(Value::as_str) {
+        lines.push(format!("# {title}"));
+        lines.push(String::new());
+    }
+    if let Some(sub_title) = meta.and_then(|meta| meta.get("sub_title")).and_then(Value::as_str) {
+        lines.push(format!("_{sub_title}_"));
+        lines.push(String::new());
+    }
+    if let Some(source_note) = meta.and_then(|meta| meta.get("source_note")).and_then(Value::as_str) {
+        lines.push(format!("> {source_note}"));
+        lines.push(String::new());
+    }
+    for table in tables {
+        lines.push(format!("## {}", table.key));
+        lines.push(String::new());
+        if !table.columns.is_empty() {
+            lines.push(markdown_row(
+                &table
+                    .columns
+                    .iter()
+                    .map(|column| markdown_escape(&column_label(column)))
+                    .collect::<Vec<_>>(),
+            ));
+            let separator = vec![" --- "; table.columns.len()].join("|");
+            lines.push(format!("|{separator}|"));
+            for row in &table.rows {
+                let mut cells = Vec::with_capacity(table.columns.len());
+                for column in &table.columns {
+                    let raw = row.get(&column.key).cloned().unwrap_or(Value::Null);
+                    let text = guard_formula(&cell_text(row, column, meta)?, &raw);
+                    cells.push(markdown_escape(&text));
+                }
+                lines.push(markdown_row(&cells));
+            }
+        }
+        if table.rows.is_empty() && !table.note.is_empty() {
+            lines.push(format!("_{}_", table.note));
+        }
+        for (ref_, text) in &table.notes {
+            lines.push(format!("[{ref_}] {text}"));
+        }
+        lines.push(String::new());
+    }
+    if !summaries.is_empty() {
+        lines.push("## Summary".to_string());
+        lines.push(String::new());
+        let locale = meta.and_then(|meta| meta.get("locale")).and_then(Value::as_str).unwrap_or("pt-BR");
+        let currency = meta.and_then(|meta| meta.get("currency")).and_then(Value::as_str);
+        for row in summaries {
+            let text = format_value(&row.value, &row.mask, locale, currency, None)?;
+            lines.push(format!("- **{}**: {text}", row.label));
+        }
+        lines.push(String::new());
+    }
+    let joined = lines.join("\n");
+    Ok(format!("{}\n", joined.trim_end()))
+}
+
+const JSON_META_KEYS: [&str; 5] = ["title", "sub_title", "locale", "currency", "direction"];
+
+fn json_meta(meta: Option<&Value>) -> serde_json::Map<String, serde_json::Value> {
+    let mut selected = serde_json::Map::new();
+    if let Some(meta) = meta {
+        for key in JSON_META_KEYS {
+            if let Some(value) = meta.get(key).filter(|value| !value.is_null()) {
+                selected.insert(key.to_string(), value.to_json());
+            }
+        }
+    }
+    selected
+}
+
+fn json_row(row: &IndexMap<String, Value>) -> serde_json::Value {
+    let mut object = serde_json::Map::new();
+    for (key, value) in row {
+        object.insert(key.clone(), value.to_json());
+    }
+    serde_json::Value::Object(object)
+}
+
+/// Render tables + summary as a JSON document (raw values, masks included).
+pub fn render_json(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>) -> Result<String> {
+    let mut tables_json = Vec::new();
+    for table in tables {
+        let mut columns_json = Vec::new();
+        for column in &table.columns {
+            let mut entry = serde_json::Map::new();
+            entry.insert("key".to_string(), serde_json::Value::String(column.key.clone()));
+            entry.insert("label".to_string(), serde_json::Value::String(column.label.clone()));
+            entry.insert("mask".to_string(), serde_json::Value::String(column.mask.clone()));
+            columns_json.push(serde_json::Value::Object(entry));
+        }
+        let mut totals: Vec<usize> = table.total_rows.iter().copied().collect();
+        totals.sort_unstable();
+        let mut entry = serde_json::Map::new();
+        entry.insert("key".to_string(), serde_json::Value::String(table.key.clone()));
+        entry.insert("columns".to_string(), serde_json::Value::Array(columns_json));
+        entry.insert(
+            "rows".to_string(),
+            serde_json::Value::Array(table.rows.iter().map(json_row).collect()),
+        );
+        entry.insert(
+            "totals".to_string(),
+            serde_json::Value::Array(totals.into_iter().map(|index| serde_json::Value::from(index as u64)).collect()),
+        );
+        tables_json.push(serde_json::Value::Object(entry));
+    }
+    let mut summary_json = Vec::new();
+    for row in summaries {
+        let mut entry = serde_json::Map::new();
+        entry.insert("label".to_string(), serde_json::Value::String(row.label.clone()));
+        entry.insert("value".to_string(), row.value.to_json());
+        entry.insert("mask".to_string(), serde_json::Value::String(row.mask.clone()));
+        summary_json.push(serde_json::Value::Object(entry));
+    }
+    let mut document = serde_json::Map::new();
+    document.insert("meta".to_string(), serde_json::Value::Object(json_meta(meta)));
+    document.insert("tables".to_string(), serde_json::Value::Array(tables_json));
+    document.insert("summary".to_string(), serde_json::Value::Array(summary_json));
+    let text = serde_json::to_string_pretty(&serde_json::Value::Object(document))
+        .map_err(|error| Error::message(format!("JSON export error: {error}")))?;
+    Ok(format!("{text}\n"))
+}
+
+fn json_line(object: serde_json::Map<String, serde_json::Value>) -> Result<String> {
+    serde_json::to_string(&serde_json::Value::Object(object)).map_err(|error| Error::message(format!("JSON export error: {error}")))
+}
+
+/// Render tables + summary as JSON Lines (one object per line, for streaming).
+pub fn render_jsonl(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>) -> Result<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let header = json_meta(meta);
+    if !header.is_empty() {
+        let mut object = serde_json::Map::new();
+        object.insert("meta".to_string(), serde_json::Value::Object(header));
+        lines.push(json_line(object)?);
+    }
+    for table in tables {
+        for row in &table.rows {
+            let mut object = serde_json::Map::new();
+            object.insert("table".to_string(), serde_json::Value::String(table.key.clone()));
+            object.insert("row".to_string(), json_row(row));
+            lines.push(json_line(object)?);
+        }
+    }
+    for row in summaries {
+        let mut summary = serde_json::Map::new();
+        summary.insert("label".to_string(), serde_json::Value::String(row.label.clone()));
+        summary.insert("value".to_string(), row.value.to_json());
+        summary.insert("mask".to_string(), serde_json::Value::String(row.mask.clone()));
+        let mut object = serde_json::Map::new();
+        object.insert("summary".to_string(), serde_json::Value::Object(summary));
+        lines.push(json_line(object)?);
+    }
+    if lines.is_empty() {
+        Ok(String::new())
+    } else {
+        Ok(format!("{}\n", lines.join("\n")))
+    }
 }
 
 /// Build an .xlsx workbook (feature `xlsx`).
@@ -1836,5 +2008,91 @@ mod tests {
         let text = render_csv(&tables, &_summaries, Some(&meta), ',').unwrap();
         assert!(text.contains("# table: Sales"));
         assert!(text.contains("Pen"));
+    }
+
+    #[test]
+    fn markdown_export_renders_tables_and_summary() {
+        let (dataset, layout, meta) = prepared(json!({
+            "meta": {"title": "Order", "sub_title": "Q1", "source_note": "ERP"},
+            "layout": {
+                "company": {"label": "Company", "format_mask": "str", "alignment": "left"},
+                "orders": {
+                    "order": {"label": "Code", "format_mask": "int", "alignment": "right"},
+                    "total": {"label": "Total", "format_mask": "float", "alignment": "right", "aggregate": "sum"}
+                }
+            },
+            "data": [{"company": "ACME | Ltd", "orders": [{"order": 1, "total": 4000}]}]
+        }));
+        let (tables, summaries) = collect_tables(&dataset, &layout, Some(&meta));
+        let text = render_markdown(&tables, &summaries, Some(&meta)).unwrap();
+        assert!(text.starts_with("# Order\n\n_Q1_\n\n> ERP\n\n## orders\n"), "{text}");
+        assert!(text.contains("| Company | Code | Total |"), "{text}");
+        assert!(text.contains("| --- | --- | --- |"), "{text}");
+        assert!(text.contains("ACME \\| Ltd"), "{text}");
+        assert!(text.contains("## Summary\n"), "{text}");
+        assert!(text.contains("- **Total**: 4.000,00"), "{text}");
+        assert!(text.ends_with('\n') && !text.ends_with("\n\n"), "{text:?}");
+    }
+
+    #[test]
+    fn json_export_contains_raw_tables_and_summary() {
+        let (dataset, layout, meta) = prepared(json!({
+            "meta": {"title": "Order", "locale": "en-US"},
+            "layout": {
+                "company": {"label": "Company", "format_mask": "str", "alignment": "left"},
+                "orders": {
+                    "order": {"label": "Code", "format_mask": "int", "alignment": "right"},
+                    "total": {"label": "Total", "format_mask": "float", "alignment": "right", "aggregate": "sum"}
+                }
+            },
+            "data": [{"company": "ACME", "orders": [{"order": 1, "total": 4000}]}]
+        }));
+        let (tables, summaries) = collect_tables(&dataset, &layout, Some(&meta));
+        let filtered = Value::from_json(json!({"title": "Order", "locale": "en-US", "extra": "skipped"}));
+        let text = render_json(&tables, &summaries, Some(&filtered)).unwrap();
+        let document: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(document["meta"], json!({"title": "Order", "locale": "en-US"}));
+        assert_eq!(document["tables"][0]["key"], "orders");
+        assert_eq!(document["tables"][0]["columns"][0]["label"], "Company");
+        assert_eq!(document["tables"][0]["rows"][0]["total"], 4000);
+        let totals: Vec<u64> = {
+            let mut totals: Vec<u64> = tables[0].total_rows.iter().map(|index| *index as u64).collect();
+            totals.sort_unstable();
+            totals
+        };
+        assert_eq!(document["tables"][0]["totals"], json!(totals));
+        assert_eq!(document["summary"][0]["label"], "Total");
+        assert_eq!(document["summary"][0]["value"], summaries[0].value.to_json());
+        assert_eq!(document["summary"][0]["mask"], summaries[0].mask);
+        assert!(text.ends_with('\n'));
+    }
+
+    #[test]
+    fn jsonl_export_writes_meta_rows_and_summaries() {
+        let (dataset, layout, meta) = prepared(json!({
+            "meta": {"title": "Order"},
+            "layout": {
+                "company": {"label": "Company", "format_mask": "str", "alignment": "left"},
+                "orders": {
+                    "order": {"label": "Code", "format_mask": "int", "alignment": "right"},
+                    "total": {"label": "Total", "format_mask": "float", "alignment": "right", "aggregate": "sum"}
+                }
+            },
+            "data": [
+                {"company": "A", "orders": [{"order": 1, "total": 10}, {"order": 2, "total": 20}]},
+                {"company": "B", "orders": [{"order": 3, "total": 30}]}
+            ]
+        }));
+        let (tables, summaries) = collect_tables(&dataset, &layout, Some(&meta));
+        let text = render_jsonl(&tables, &summaries, Some(&meta)).unwrap();
+        let lines: Vec<serde_json::Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(lines[0]["meta"]["title"], "Order");
+        let rows: Vec<&serde_json::Value> = lines.iter().filter(|line| line.get("table").is_some()).collect();
+        assert_eq!(rows.len(), tables.iter().map(|table| table.rows.len()).sum::<usize>());
+        assert_eq!(rows[0]["table"], "orders");
+        let summary_lines: Vec<&serde_json::Value> = lines.iter().filter(|line| line.get("summary").is_some()).collect();
+        assert_eq!(summary_lines.len(), summaries.len());
+        assert_eq!(render_jsonl(&[], &[], None).unwrap(), "");
+        assert_eq!(render_jsonl(&[], &[], Some(&Value::Null)).unwrap(), "");
     }
 }

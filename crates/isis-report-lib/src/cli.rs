@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgAction, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
-use crate::api::{generate_csv, generate_xlsx, render_html, render_text};
+use crate::api::{generate_csv, generate_json, generate_jsonl, generate_markdown, generate_xlsx, render_html, render_text};
 use crate::error::{Error, Result};
 use crate::inputs::{
     from_csv_reader_with_options, from_json_reader_with_options, from_jsonl_reader_with_options, from_toon_reader_with_options,
@@ -212,6 +212,12 @@ pub enum OutputFormat {
     Html,
     /// Plain text.
     Text,
+    /// GitHub-flavored Markdown.
+    Markdown,
+    /// JSON dataset document.
+    Json,
+    /// JSON Lines (one object per row).
+    Jsonl,
 }
 
 /// Key type for `keygen`.
@@ -985,6 +991,9 @@ fn detect_output_format(explicit: &OutputFormat, output: Option<&Path>, default:
             OutputFormat::Csv => "csv",
             OutputFormat::Html => "html",
             OutputFormat::Text => "text",
+            OutputFormat::Markdown => "markdown",
+            OutputFormat::Json => "json",
+            OutputFormat::Jsonl => "jsonl",
             OutputFormat::Auto => unreachable!(),
         }
         .to_string());
@@ -1004,6 +1013,9 @@ fn detect_output_format(explicit: &OutputFormat, output: Option<&Path>, default:
             "csv" => Ok("csv".to_string()),
             "html" | "htm" => Ok("html".to_string()),
             "txt" => Ok("text".to_string()),
+            "md" | "markdown" => Ok("markdown".to_string()),
+            "json" => Ok("json".to_string()),
+            "jsonl" => Ok("jsonl".to_string()),
             _ => Err(Error::option(format!(
                 "Cannot guess output format from extension {extension:?}; use --format."
             ))),
@@ -1077,8 +1089,12 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
         if is_stdio(&args.input) {
             PathBuf::from("-")
         } else {
-            args.input
-                .with_extension(if output_format == "text" { "txt" } else { output_format.as_str() })
+            let extension = match output_format.as_str() {
+                "text" => "txt",
+                "markdown" => "md",
+                other => other,
+            };
+            args.input.with_extension(extension)
         }
     });
     if is_stdio(&output) && matches!(output_format.as_str(), "pdf" | "xlsx") {
@@ -1193,6 +1209,18 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
         "html" => {
             let text = render_html(&payload, args.template_dir.as_deref(), &args.template_name, args.inline_css, limits)?;
             write_output(&output, text.as_bytes(), "html")?;
+        }
+        "markdown" => {
+            let text = generate_markdown(&payload, limits)?;
+            write_output(&output, text.as_bytes(), "markdown")?;
+        }
+        "json" => {
+            let text = generate_json(&payload, limits)?;
+            write_output(&output, text.as_bytes(), "json")?;
+        }
+        "jsonl" => {
+            let text = generate_jsonl(&payload, limits)?;
+            write_output(&output, text.as_bytes(), "jsonl")?;
         }
         other => return Err(Error::option(format!("Unknown output format: {other}"))),
     }
@@ -2487,6 +2515,9 @@ mod extra_tests {
             (OutputFormat::Csv, "csv"),
             (OutputFormat::Html, "html"),
             (OutputFormat::Text, "text"),
+            (OutputFormat::Markdown, "markdown"),
+            (OutputFormat::Json, "json"),
+            (OutputFormat::Jsonl, "jsonl"),
         ] {
             assert_eq!(detect_output_format(&explicit, None, "html").unwrap(), expected);
         }
@@ -2534,6 +2565,10 @@ mod extra_tests {
             ("x.html", "html"),
             ("x.HTM", "html"),
             ("x.txt", "text"),
+            ("x.md", "markdown"),
+            ("x.markdown", "markdown"),
+            ("x.json", "json"),
+            ("x.jsonl", "jsonl"),
         ] {
             assert_eq!(
                 detect_output_format(&OutputFormat::Auto, Some(Path::new(path)), "html").unwrap(),
@@ -2625,6 +2660,59 @@ mod extra_tests {
             ]),
             2
         );
+    }
+
+    #[test]
+    fn generate_markdown_and_json_exports() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(
+            &input,
+            r#"{"meta":{"title":"CLI Report"},"data":[{"name":"A","total":1234.5},{"name":"B","total":2}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            run_with_args(&["isis-report", "generate", input.to_str().unwrap(), "--format", "markdown"]),
+            0
+        );
+        let markdown = std::fs::read_to_string(directory.path().join("payload.md")).unwrap();
+        assert!(markdown.starts_with("# CLI Report\n"), "{markdown}");
+        assert!(markdown.contains("| --- |"), "{markdown}");
+        assert!(markdown.contains("1.234,50"), "{markdown}");
+
+        let json_output = directory.path().join("report.json");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input.to_str().unwrap(),
+                "--format",
+                "json",
+                "--output",
+                json_output.to_str().unwrap()
+            ]),
+            0
+        );
+        let document: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&json_output).unwrap()).unwrap();
+        assert_eq!(document["meta"]["title"], "CLI Report");
+        assert_eq!(document["tables"][0]["rows"][0]["name"], "A");
+
+        let jsonl_output = directory.path().join("report.jsonl");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input.to_str().unwrap(),
+                "--format",
+                "jsonl",
+                "--output",
+                jsonl_output.to_str().unwrap()
+            ]),
+            0
+        );
+        let jsonl_text = std::fs::read_to_string(&jsonl_output).unwrap();
+        let first: serde_json::Value = serde_json::from_str(jsonl_text.lines().next().unwrap()).unwrap();
+        assert_eq!(first["meta"]["title"], "CLI Report");
     }
 
     #[test]

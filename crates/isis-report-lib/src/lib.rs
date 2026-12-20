@@ -91,7 +91,8 @@ pub mod wasm;
 pub use api::{
     agenerate_csv, agenerate_csv_from_toon, agenerate_many, agenerate_pdf, agenerate_pdf_from_toon, agenerate_xlsx,
     agenerate_xlsx_from_toon, arender_html, arender_html_from_toon, arender_text, arender_text_from_toon, generate_csv, generate_csv_async,
-    generate_csv_from_toon, generate_many, generate_pdf, generate_pdf_from_toon, generate_xlsx, generate_xlsx_async,
+    generate_csv_from_toon, generate_json, generate_json_from_toon, generate_jsonl, generate_jsonl_from_toon, generate_many,
+    generate_markdown, generate_markdown_from_toon, generate_pdf, generate_pdf_from_toon, generate_xlsx, generate_xlsx_async,
     generate_xlsx_from_toon, render_html, render_html_async, render_html_from_toon, render_text, render_text_async, render_text_from_toon,
 };
 
@@ -104,7 +105,10 @@ pub use charts::{bar_chart, build_chart, bullet_chart, funnel_chart, line_chart,
 pub use codes::qr_code;
 pub use crosstab::{build_crosstab, Crosstab};
 pub use error::{Error, Result};
-pub use export::{build_workbook, collect_tables, render_csv, write_csv, write_workbook, Column, SummaryRow, Table};
+pub use export::{
+    build_workbook, collect_tables, render_csv, render_json, render_jsonl, render_markdown, write_csv, write_workbook, Column, SummaryRow,
+    Table,
+};
 pub use formatting::{
     cell_style, cell_style_dict, color_scale_fill, field_text, format_value, localized_label, normalize_color_scale,
     normalize_column_width, normalize_footnote, normalize_locale, normalize_validation, part_style, scale_fill, CellStyle, ColorScale,

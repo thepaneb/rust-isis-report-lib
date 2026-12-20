@@ -5,8 +5,14 @@ api: fn arender_html
 api: fn arender_text
 api: fn generate_csv
 api: fn generate_csv_from_toon
+api: fn generate_json
+api: fn generate_json_from_toon
+api: fn generate_jsonl
+api: fn generate_jsonl_from_toon
 api: fn generate_many
 api: fn generate_many_with
+api: fn generate_markdown
+api: fn generate_markdown_from_toon
 api: fn generate_pdf
 api: fn generate_pdf_from_toon
 api: fn generate_pdf_from_toon_with
@@ -91,6 +97,9 @@ export: fn build_workbook
 export: fn collect_tables
 export: fn new
 export: fn render_csv
+export: fn render_json
+export: fn render_jsonl
+export: fn render_markdown
 export: fn write_csv
 export: fn write_workbook
 export: struct Column
@@ -196,7 +205,6 @@ lib: use charts::{bar_chart, build_chart, bullet_chart, funnel_chart, line_chart
 lib: use codes::qr_code
 lib: use crosstab::{build_crosstab, Crosstab}
 lib: use error::{Error, Result}
-lib: use export::{build_workbook, collect_tables, render_csv, write_csv, write_workbook, Column, SummaryRow, Table}
 lib: use inputs::from_arrow_batch
 lib: use inputs::from_duckdb_connection
 lib: use inputs::from_parquet
