@@ -885,8 +885,45 @@ pub fn render_json(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Val
     Ok(format!("{text}\n"))
 }
 
+struct PythonJsonFormatter;
+
+impl serde_json::ser::Formatter for PythonJsonFormatter {
+    fn begin_array_value<W>(&mut self, writer: &mut W, first: bool) -> std::io::Result<()>
+    where
+        W: ?Sized + std::io::Write,
+    {
+        if first {
+            Ok(())
+        } else {
+            writer.write_all(b", ")
+        }
+    }
+
+    fn begin_object_key<W>(&mut self, writer: &mut W, first: bool) -> std::io::Result<()>
+    where
+        W: ?Sized + std::io::Write,
+    {
+        if first {
+            Ok(())
+        } else {
+            writer.write_all(b", ")
+        }
+    }
+
+    fn begin_object_value<W>(&mut self, writer: &mut W) -> std::io::Result<()>
+    where
+        W: ?Sized + std::io::Write,
+    {
+        writer.write_all(b": ")
+    }
+}
+
 fn json_line(object: serde_json::Map<String, serde_json::Value>) -> Result<String> {
-    serde_json::to_string(&serde_json::Value::Object(object)).map_err(|error| Error::message(format!("JSON export error: {error}")))
+    let mut buffer = Vec::new();
+    let mut serializer = serde_json::Serializer::with_formatter(&mut buffer, PythonJsonFormatter);
+    serde::Serialize::serialize(&serde_json::Value::Object(object), &mut serializer)
+        .map_err(|error| Error::message(format!("JSON export error: {error}")))?;
+    String::from_utf8(buffer).map_err(|error| Error::message(format!("JSON Lines is not UTF-8: {error}")))
 }
 
 /// Render tables + summary as JSON Lines (one object per line, for streaming).
@@ -2424,6 +2461,10 @@ mod tests {
         }));
         let (tables, summaries) = collect_tables(&dataset, &layout, Some(&meta));
         let text = render_jsonl(&tables, &summaries, Some(&meta)).unwrap();
+        assert!(
+            text.lines().next().unwrap().starts_with("{\"meta\": {\"title\": \"Order\""),
+            "{text}"
+        );
         let lines: Vec<serde_json::Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
         assert_eq!(lines[0]["meta"]["title"], "Order");
         let rows: Vec<&serde_json::Value> = lines.iter().filter(|line| line.get("table").is_some()).collect();

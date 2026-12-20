@@ -2,9 +2,9 @@
 """Differential fuzzing: the Python reference against the Rust binary.
 
 Generates random payloads from a seed, renders them with both implementations
-and compares the HTML, CSV and plain-text outputs byte for byte. Mismatching
-cases are written to ``target/differential/<case>/`` (payload plus both
-outputs) for inspection.
+and compares the HTML, CSV, plain-text, Markdown, JSON and JSONL outputs byte
+for byte. Mismatching cases are written to ``target/differential/<case>/``
+(payload plus both outputs) for inspection.
 
     cargo build -p isis-report-lib --features cli
     python parity/differential.py --python-repo ../isis-report-lib
@@ -32,7 +32,9 @@ OUT = ROOT / "target" / "differential"
 KNOWN_DIFFERENCES = [(re.compile(r"&#x2f;"), "/"), (re.compile(r"&#34;"), "&quot;")]
 
 
-def normalize(text: str) -> str:
+def normalize(text: str, kind: str) -> str:
+    if kind != "html":
+        return text
     for pattern, replacement in KNOWN_DIFFERENCES:
         text = pattern.sub(replacement, text)
     return text
@@ -80,6 +82,28 @@ def random_row(rng: random.Random, columns: list[str]) -> dict:
     return {column: rng.choice(SCALARS) for column in columns}
 
 
+def force_float_aggregates(fields: dict, rows: list[dict]) -> None:
+    """Seed one float into every numeric aggregate column.
+
+    The Rust port aggregates all-Int/Decimal inputs in exact ``Decimal`` while
+    the Python reference converts to ``float``. Putting one float in the column
+    makes both take the float path, so the rest of the output (not the known
+    exactness difference) is compared byte for byte.
+    """
+    if not rows:
+        return
+    for key, definition in fields.items():
+        if key.startswith("$") or not isinstance(definition, dict):
+            continue
+        if "label" in definition:
+            if definition.get("aggregate") in ("sum", "avg", "min", "max", "median"):
+                rows[0][key] = 3.5
+        else:
+            for row in rows:
+                children = [child for child in row.get(key, []) if isinstance(child, dict)]
+                force_float_aggregates(definition, children)
+
+
 def random_case(rng: random.Random) -> dict:
     meta = {
         "title": rng.choice(["Sales", "Vendas", "Relatório", "Report"]),
@@ -105,6 +129,7 @@ def random_case(rng: random.Random) -> dict:
         if nested:
             row["items"] = [random_row(rng, children) for _ in range(rng.randint(0, 3))]
         rows.append(row)
+    force_float_aggregates(layout, rows)
     return {"meta": meta, "layout": layout, "data": rows}
 
 
@@ -112,11 +137,10 @@ def rust_output(binary: Path, payload: dict, kind: str) -> str:
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / "payload.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
-    command = [str(binary), "render", str(path), "--format", kind]
-    if kind == "text":
-        command = [str(binary), "render", str(path), "--format", "text"]
-    if kind == "csv":
-        command = [str(binary), "generate", str(path), "--format", "csv", "-o", "-"]
+    if kind in ("html", "text"):
+        command = [str(binary), "render", str(path), "--format", kind]
+    else:
+        command = [str(binary), "generate", str(path), "--format", kind, "-o", "-"]
     result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
     if result.returncode != 0:
         raise RuntimeError(f"rust failed ({result.returncode}): {result.stderr.strip()}")
@@ -128,7 +152,15 @@ def python_output(library, payload: dict, kind: str) -> str:
         return library.render_html(payload)
     if kind == "text":
         return library.render_text(payload)
-    return library.generate_csv(payload)
+    if kind == "csv":
+        return library.generate_csv(payload)
+    if kind == "markdown":
+        return library.generate_markdown(payload)
+    if kind == "json":
+        return library.generate_json(payload)
+    if kind == "jsonl":
+        return library.generate_jsonl(payload)
+    raise ValueError(f"Unknown differential format: {kind}")
 
 
 def main() -> int:
@@ -137,7 +169,7 @@ def main() -> int:
     parser.add_argument("--rust-bin", type=Path, help="isis-report binary (default: target/debug/isis-report[.exe])")
     parser.add_argument("--cases", type=int, default=50)
     parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--formats", default="html,csv,text")
+    parser.add_argument("--formats", default="html,csv,text,markdown,json,jsonl")
     parser.add_argument("--max-failures", type=int, default=3)
     args = parser.parse_args()
 
@@ -166,7 +198,7 @@ def main() -> int:
             if expected.startswith("<python error") and actual.startswith("<rust error"):
                 # Both rejected the case: the payload generator can produce invalid input.
                 continue
-            if normalize(expected) != normalize(actual):
+            if normalize(expected, kind) != normalize(actual, kind):
                 failures += 1
                 directory = OUT / f"case-{case}-{kind}"
                 directory.mkdir(parents=True, exist_ok=True)
