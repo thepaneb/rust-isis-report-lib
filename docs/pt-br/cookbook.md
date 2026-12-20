@@ -141,7 +141,20 @@ let mut writer = BufWriter::new(std::fs::File::create("out.csv")?);
 report.write_csv(&mut writer, CsvOptions::default().with_delimiter(';'))?;
 ```
 
-`write_text` e `write_xlsx` seguem o mesmo formato.
+`write_text` e `write_xlsx` seguem o mesmo formato. `XlsxOptions` também
+habilita tabelas do Excel, fórmulas `SUBTOTAL` nas linhas de total, títulos
+mesclados e sparklines nativas:
+
+```rust
+use isis_report_lib::XlsxOptions;
+
+let options = XlsxOptions::new()
+    .with_excel_table(true)
+    .with_totals_formula(true)
+    .with_merge_title(true)
+    .with_native_sparklines(true);
+let bytes = report.export_xlsx(options)?;
+```
 
 ## Ler Parquet e Excel
 
