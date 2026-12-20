@@ -69,7 +69,7 @@ All notable changes to this project are documented here. The format follows
 - Field `tooltip` (static text) and `tooltip_field` (another field's value) render as `title` attributes on the HTML detail cells.
 - Field `spark_native`: sparkline columns are written as real Excel sparklines (with hidden helper columns) instead of block art.
 - The `mcp` feature: `isis-report-mcp`, a stdio MCP server exposing `render_html`, `render_text`, `generate_csv` and `payload_schema` (`handle`/`serve` are also usable in-process).
-- Treemap charts (`kind: "treemap"`, `treemap_chart`): squarified inline-SVG tiles with labels, values, tooltips and accessible names, extending the `chart` section beyond the reference's eleven kinds.
+- Treemap and funnel charts (`kind: "treemap"`/`"funnel"`, `treemap_chart`/`funnel_chart`): squarified inline-SVG tiles and stage trapezoids with labels, values, tooltips and accessible names, extending the `chart` section beyond the reference's eleven kinds.
 - `isis-report structure <pdf>` dumps the PDF structure tree (roles, alt text, MCIDs) as text or JSON (`inspect_pdf_structure`/`structure_text`).
 - `isis-report diff <left> <right>`: compares the rendered HTML, CSV or text of two payloads with a line-based unified diff (exit 0 when identical, 1 when different).
 - `isis-report serve <input>`: a localhost HTML preview (re-rendered per request,
