@@ -81,6 +81,7 @@ pub(crate) mod rendering;
 pub(crate) mod report;
 pub(crate) mod service;
 pub mod signing;
+pub(crate) mod skills;
 pub(crate) mod text;
 mod themes;
 pub(crate) mod toon;
@@ -99,7 +100,8 @@ pub use api::{
 
 #[cfg(feature = "pdf")]
 pub use api::{
-    generate_many_async, generate_many_with, generate_pdf_async, generate_pdf_from_toon_with, generate_pdf_with, generate_pdf_with_async,
+    agenerate_many_with, generate_many_async, generate_many_with, generate_pdf_async, generate_pdf_from_toon_with, generate_pdf_with,
+    generate_pdf_with_async,
 };
 pub use charts::{bar_chart, box_plot_chart, build_chart, bullet_chart, funnel_chart, line_chart, pie_chart, sparkline, treemap_chart};
 #[cfg(feature = "barcode")]
@@ -147,7 +149,8 @@ pub use pades::sign_pdf_pades_with_timestamp;
 #[cfg(feature = "pades")]
 pub use pades::{sign_pdf_pades, sign_pdf_pades_with_key};
 pub use payload::{
-    check_quotas, normalize_limits, normalize_payload, validate_payload_shape, Limits, Meta, Payload, DEFAULT_MAX_BYTES, DEFAULT_MAX_ROWS,
+    check_quotas, normalize_limits, normalize_payload, validate_payload_shape, Limits, Meta, Payload, DEFAULT_LIMITS, DEFAULT_MAX_BYTES,
+    DEFAULT_MAX_ROWS,
 };
 #[cfg(feature = "pdf")]
 pub use pdf::{PdfRenderFuture, PdfRenderRequest, PdfRenderer};
@@ -174,7 +177,8 @@ pub use signing::{
     generate_ed25519_keypair, generate_hmac_key, sign_pdf, verify_pdf, verify_pdf_with_key, KeyMaterial, SignatureAlg, SignatureInfo,
     HMAC_MIN_KEY_BYTES,
 };
+pub use skills::agent_skill;
 pub use text::{sanitize_html, sanitize_text, wrap_report_text, FOOTER, PREAMBLE};
-pub use themes::normalize_theme;
+pub use themes::{normalize_theme, THEMES};
 pub use toon::{parse_toon, ToonParser};
 pub use value::Value;

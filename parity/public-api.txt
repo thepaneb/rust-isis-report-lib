@@ -232,8 +232,9 @@ lib: use pdf_backend::FulgurRenderer
 lib: use rendering::{inline_css_document, lint_template, render_report_html, resolve_css_vars, TemplateLint, TEMPLATE_CONTEXT}
 lib: use report::{Report, ReportBuilder}
 lib: use service::{prepare_report, PreparedReport, ReportService, TabularReportService}
+lib: use skills::agent_skill
 lib: use text::{sanitize_html, sanitize_text, wrap_report_text, FOOTER, PREAMBLE}
-lib: use themes::normalize_theme
+lib: use themes::{normalize_theme, THEMES}
 lib: use toon::{parse_toon, ToonParser}
 lib: use value::Value
 logging: const MAX_LOG_FIELD
@@ -267,6 +268,7 @@ options: struct XlsxOptions
 pades: fn sign_pdf_pades
 pades: fn sign_pdf_pades_with_key
 pades: fn sign_pdf_pades_with_timestamp
+payload: const DEFAULT_LIMITS
 payload: const DEFAULT_MAX_BYTES
 payload: const DEFAULT_MAX_ROWS
 payload: fn accent_color
@@ -539,11 +541,14 @@ signing: fn sign_pdf
 signing: fn verify_pdf
 signing: fn verify_pdf_with_key
 signing: struct SignatureInfo
+skills: const AGENT_SKILL
+skills: fn agent_skill
 text: const FOOTER
 text: const PREAMBLE
 text: fn sanitize_html
 text: fn sanitize_text
 text: fn wrap_report_text
+themes: const THEMES
 themes: const THEME_KEYS
 themes: const THEME_NAMES
 themes: fn normalize_theme

@@ -50,6 +50,7 @@ const OUTER: &[&str] = &[
     "rendering",
     "report",
     "signing",
+    "skills",
     "wasm",
 ];
 

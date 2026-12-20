@@ -433,6 +433,19 @@ pub async fn agenerate_many(payloads: &[Value], max_concurrency: usize, limits: 
     generate_many_async(payloads, max_concurrency, None, None, "tabular.jinja", limits).await
 }
 
+/// Python-compatible alias; runs a batch with explicit options (feature `pdf`).
+#[cfg(feature = "pdf")]
+pub async fn agenerate_many_with(
+    payloads: &[Value],
+    options: &crate::pdf_backend::PdfOptions,
+    max_concurrency: usize,
+    template_dir: Option<&Path>,
+    template_name: &str,
+    limits: Option<Limits>,
+) -> Result<Vec<Vec<u8>>> {
+    generate_many_with(payloads, options, max_concurrency, template_dir, template_name, limits)
+}
+
 /// Python-compatible alias (requires the `pdf` feature).
 #[cfg(not(feature = "pdf"))]
 pub async fn agenerate_many(_payloads: &[Value], _max_concurrency: usize, _limits: Option<Limits>) -> Result<Vec<Vec<u8>>> {

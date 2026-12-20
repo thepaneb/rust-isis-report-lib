@@ -40,6 +40,9 @@ const SUNSET: Tokens = [
     ("font", "sans-serif, Arial, Helvetica"),
 ];
 
+/// Built-in report themes (`name`, token pairs) for `meta.theme`.
+pub const THEMES: [(&str, [(&str, &str); 4]); 4] = [("default", DEFAULT), ("mono", MONO), ("forest", FOREST), ("sunset", SUNSET)];
+
 fn builtin(name: &str) -> Option<&'static Tokens> {
     match name {
         "default" => Some(&DEFAULT),
@@ -127,6 +130,17 @@ mod tests {
 
     fn value(value: serde_json::Value) -> Value {
         Value::from_json(value)
+    }
+
+    #[test]
+    fn themes_constant_matches_name_lookup() {
+        assert_eq!(THEMES.len(), 4);
+        for (name, tokens) in THEMES {
+            let resolved = normalize_theme(Some(&Value::String(name.to_string()))).unwrap().unwrap();
+            for (key, value) in tokens {
+                assert_eq!(resolved.get(key).and_then(Value::as_str), Some(value), "{name}.{key}");
+            }
+        }
     }
 
     #[test]

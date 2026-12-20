@@ -142,6 +142,12 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Print the bundled agent skill (`SKILL.md`).
+    Skill {
+        /// Write the skill here instead of stdout.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
     /// Print shell completions for the CLI.
     Completions {
         /// Target shell.
@@ -1288,6 +1294,23 @@ fn run_structure(input: &Path, password_env: Option<&str>, json: bool) -> Result
     Ok(())
 }
 
+fn run_skill(output: Option<&Path>) -> Result<()> {
+    let text = crate::agent_skill();
+    match output {
+        Some(path) => {
+            std::fs::write(path, text.as_bytes()).map_err(Error::from)?;
+            println!("{}", path.display());
+        }
+        None => {
+            print!("{text}");
+            if !text.ends_with('\n') {
+                println!();
+            }
+        }
+    }
+    Ok(())
+}
+
 fn run_chart(input: &Path, output: Option<&Path>) -> Result<()> {
     let text = if input == Path::new("-") {
         let mut text = String::new();
@@ -1926,6 +1949,7 @@ pub fn main() -> std::process::ExitCode {
         } => run_verify(&input, &key_file, alg, json, require_key_permissions),
         Command::Inspect { input, password_env, json } => run_inspect(&input, password_env.as_deref(), json).map(|_| true),
         Command::Structure { input, password_env, json } => run_structure(&input, password_env.as_deref(), json).map(|_| true),
+        Command::Skill { output } => run_skill(output.as_deref()).map(|_| true),
         Command::Completions { shell } => {
             let mut command = cli_command();
             let shell: clap_complete::Shell = shell.into();
@@ -2013,6 +2037,7 @@ pub fn run_with_args(args: &[&str]) -> i32 {
         } => run_verify(&input, &key_file, alg, json, require_key_permissions),
         Command::Inspect { input, password_env, json } => run_inspect(&input, password_env.as_deref(), json).map(|_| true),
         Command::Structure { input, password_env, json } => run_structure(&input, password_env.as_deref(), json).map(|_| true),
+        Command::Skill { output } => run_skill(output.as_deref()).map(|_| true),
         Command::Completions { shell } => {
             let mut command = cli_command();
             let shell: clap_complete::Shell = shell.into();
@@ -3245,6 +3270,18 @@ mod extra_tests {
     fn structure_command_dumps_the_tree() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/assets/gallery/board_pack-ua.pdf");
         assert_eq!(run_with_args(&["isis-report", "structure", path, "--json"]), 0);
+    }
+
+    #[test]
+    fn skill_command_writes_the_bundled_skill() {
+        let directory = tempfile::tempdir().unwrap();
+        let output = directory.path().join("SKILL.md");
+        assert_eq!(run_with_args(&["isis-report", "skill", "--output", output.to_str().unwrap()]), 0);
+        let text = std::fs::read_to_string(&output).unwrap();
+        assert_eq!(text, crate::agent_skill());
+        assert!(text.starts_with("---\nname: isis-report\n"), "{text}");
+        assert_eq!(run_with_args(&["isis-report", "skill"]), 0);
+        assert_eq!(run_with_args(&["isis-report", "skill", "--output", "missing/dir/SKILL.md"]), 2);
     }
 
     #[test]

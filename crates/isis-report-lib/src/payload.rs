@@ -54,6 +54,12 @@ pub struct Limits {
     pub max_bytes: Option<usize>,
 }
 
+/// Default operator quotas (1,000,000 rows and 64 MiB).
+pub const DEFAULT_LIMITS: Limits = Limits {
+    max_rows: Some(DEFAULT_MAX_ROWS),
+    max_bytes: Some(DEFAULT_MAX_BYTES),
+};
+
 impl Limits {
     /// Built-in safe defaults.
     pub fn defaults() -> Self {
@@ -765,6 +771,7 @@ mod tests {
         assert!(!limits.is_empty());
         assert_eq!(Limits::defaults().max_rows, Some(DEFAULT_MAX_ROWS));
         assert_eq!(Limits::defaults().max_bytes, Some(DEFAULT_MAX_BYTES));
+        assert_eq!(DEFAULT_LIMITS, Limits::defaults());
     }
 
     #[test]
