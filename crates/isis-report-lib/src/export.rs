@@ -1123,6 +1123,7 @@ pub fn write_parquet<W: Write + Send>(tables: &[Table], table: Option<&str>, wri
 
 /// Write one collected table as Parquet (feature disabled).
 #[cfg(not(feature = "parquet"))]
+#[allow(dead_code)]
 pub fn write_parquet<W: Write + Send>(_tables: &[Table], _table: Option<&str>, _writer: W) -> Result<()> {
     Err(Error::FeatureDisabled(
         "Parquet export requires the 'parquet' feature (arrow/parquet)",

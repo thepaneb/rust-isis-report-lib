@@ -652,12 +652,13 @@ mod tests {
 
         #[cfg(feature = "xlsx")]
         {
-            let expected = report.export_xlsx(XlsxOptions::default()).unwrap();
+            let options = XlsxOptions::new().with_reproducible(true);
+            let expected = report.export_xlsx(options.clone()).unwrap();
             let mut bytes = Vec::new();
-            report.write_xlsx(&mut bytes, XlsxOptions::default()).unwrap();
+            report.write_xlsx(&mut bytes, options).unwrap();
             assert!(expected.starts_with(b"PK"));
             assert!(bytes.starts_with(b"PK"));
-            assert_eq!(bytes.len(), expected.len());
+            assert_eq!(bytes, expected);
         }
     }
 
