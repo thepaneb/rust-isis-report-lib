@@ -13,6 +13,8 @@ wraps the library so an agent can render reports without spawning the CLI:
 | `generate_json` | `payload` | JSON dataset document |
 | `generate_jsonl` | `payload` | JSON Lines rows |
 | `render_chart` | `spec` (chart spec object) | the chart SVG |
+| `export_xlsx` | `payload` | base64-encoded `.xlsx` workbook (`xlsx` feature) |
+| `write_parquet` | `payload`, optional `table` | base64-encoded Parquet file (`parquet` feature) |
 | `payload_schema` | - | the payload JSON Schema |
 
 The transport is newline-delimited JSON-RPC on stdin/stdout: one message per
@@ -44,3 +46,5 @@ Point an MCP client at the binary:
   and a bad payload comes back as a tool error (`isError: true`) with a clear
   message.
 - The PDF backend is not exposed by the MCP tools.
+- `export_xlsx` and `write_parquet` are listed only when the server is built
+  with the `xlsx` / `parquet` features; their results are base64 text.
