@@ -13,6 +13,7 @@ api: fn generate_many
 api: fn generate_many_with
 api: fn generate_markdown
 api: fn generate_markdown_from_toon
+api: fn generate_parquet
 api: fn generate_pdf
 api: fn generate_pdf_from_toon
 api: fn generate_pdf_from_toon_with
@@ -28,6 +29,7 @@ api: fn render_html
 api: fn render_html_from_toon
 api: fn render_text
 api: fn render_text_from_toon
+api: fn write_parquet
 charts: const DEFAULT_COLORS
 charts: fn area_chart
 charts: fn bar_chart
@@ -105,6 +107,7 @@ export: fn render_json
 export: fn render_jsonl
 export: fn render_markdown
 export: fn write_csv
+export: fn write_parquet
 export: fn write_workbook
 export: fn write_workbook_with_options
 export: struct Column

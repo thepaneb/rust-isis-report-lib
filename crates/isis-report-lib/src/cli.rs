@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgAction, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
-use crate::api::{generate_csv, generate_json, generate_jsonl, generate_markdown, generate_xlsx_with_options, render_html, render_text};
+use crate::api::{
+    generate_csv, generate_json, generate_jsonl, generate_markdown, generate_parquet, generate_xlsx_with_options, render_html, render_text,
+};
 use crate::error::{Error, Result};
 use crate::inputs::{
     from_csv_reader_with_options, from_json_reader_with_options, from_jsonl_reader_with_options, from_markdown_reader_with_options,
@@ -226,6 +228,8 @@ pub enum OutputFormat {
     Json,
     /// JSON Lines (one object per row).
     Jsonl,
+    /// Parquet table (requires the `parquet` feature).
+    Parquet,
 }
 
 /// Key type for `keygen`.
@@ -1008,6 +1012,7 @@ fn detect_output_format(explicit: &OutputFormat, output: Option<&Path>, default:
             OutputFormat::Markdown => "markdown",
             OutputFormat::Json => "json",
             OutputFormat::Jsonl => "jsonl",
+            OutputFormat::Parquet => "parquet",
             OutputFormat::Auto => unreachable!(),
         }
         .to_string());
@@ -1030,6 +1035,7 @@ fn detect_output_format(explicit: &OutputFormat, output: Option<&Path>, default:
             "md" | "markdown" => Ok("markdown".to_string()),
             "json" => Ok("json".to_string()),
             "jsonl" => Ok("jsonl".to_string()),
+            "parquet" => Ok("parquet".to_string()),
             _ => Err(Error::option(format!(
                 "Cannot guess output format from extension {extension:?}; use --format."
             ))),
@@ -1239,6 +1245,10 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
         "jsonl" => {
             let text = generate_jsonl(&payload, limits)?;
             write_output(&output, text.as_bytes(), "jsonl")?;
+        }
+        "parquet" => {
+            let bytes = generate_parquet(&payload, None, limits)?;
+            write_output(&output, &bytes, "parquet")?;
         }
         other => return Err(Error::option(format!("Unknown output format: {other}"))),
     }
@@ -2563,6 +2573,7 @@ mod extra_tests {
             (OutputFormat::Markdown, "markdown"),
             (OutputFormat::Json, "json"),
             (OutputFormat::Jsonl, "jsonl"),
+            (OutputFormat::Parquet, "parquet"),
         ] {
             assert_eq!(detect_output_format(&explicit, None, "html").unwrap(), expected);
         }
@@ -2617,6 +2628,7 @@ mod extra_tests {
             ("x.markdown", "markdown"),
             ("x.json", "json"),
             ("x.jsonl", "jsonl"),
+            ("x.parquet", "parquet"),
         ] {
             assert_eq!(
                 detect_output_format(&OutputFormat::Auto, Some(Path::new(path)), "html").unwrap(),
@@ -3270,6 +3282,35 @@ mod extra_tests {
     fn structure_command_dumps_the_tree() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/assets/gallery/board_pack-ua.pdf");
         assert_eq!(run_with_args(&["isis-report", "structure", path, "--json"]), 0);
+    }
+
+    #[cfg(feature = "parquet")]
+    #[test]
+    fn generate_parquet_output() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(&input, r#"{"meta":{"title":"T"},"data":[{"a":1,"b":"x"},{"a":2,"b":null}]}"#).unwrap();
+        let output = directory.path().join("report.parquet");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input.to_str().unwrap(),
+                "--format",
+                "parquet",
+                "--output",
+                output.to_str().unwrap()
+            ]),
+            0
+        );
+        let bytes = std::fs::read(&output).unwrap();
+        assert!(bytes.starts_with(b"PAR1"));
+        let payload = crate::inputs::from_parquet(&output, None, None).unwrap();
+        let rows = payload.get("data").and_then(Value::as_array).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].get("a"), Some(&Value::Int(1)));
+        assert_eq!(rows[0].get("b").and_then(Value::as_str), Some("x"));
+        assert_eq!(rows[1].get("b"), Some(&Value::Null));
     }
 
     #[test]

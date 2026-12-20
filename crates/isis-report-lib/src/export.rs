@@ -922,6 +922,176 @@ pub fn render_jsonl(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Va
     }
 }
 
+/// Write one collected table as Parquet to a writer (feature `parquet`).
+///
+/// `table` selects the table by key (default: the first one).
+#[cfg(feature = "parquet")]
+pub fn write_parquet<W: Write + Send>(tables: &[Table], table: Option<&str>, writer: W) -> Result<()> {
+    use std::sync::Arc;
+
+    use arrow::array::{ArrayRef, BooleanArray, Float64Array, Int64Array, StringArray};
+    use arrow::datatypes::{DataType, Field, Schema};
+    use arrow::record_batch::RecordBatch;
+    use parquet::arrow::ArrowWriter;
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum ColumnKind {
+        Bool,
+        Int,
+        Float,
+        Text,
+    }
+
+    let Some(first) = tables.first() else {
+        return Err(Error::option_field("tables", "Parquet export needs at least one table"));
+    };
+    let selected = match table {
+        Some(key) => tables
+            .iter()
+            .find(|item| item.key == key)
+            .ok_or_else(|| Error::option_field("table", format!("Unknown table for Parquet export: {key:?}")))?,
+        None => first,
+    };
+    let mut keys: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for row in &selected.rows {
+        for key in row.keys() {
+            if seen.insert(key.clone()) {
+                keys.push(key.clone());
+            }
+        }
+    }
+    if selected.rows.is_empty() {
+        for column in &selected.columns {
+            if seen.insert(column.key.clone()) {
+                keys.push(column.key.clone());
+            }
+        }
+    }
+    if keys.is_empty() {
+        return Err(Error::option_field("table", "Parquet export table has no columns"));
+    }
+    let mut fields = Vec::with_capacity(keys.len());
+    let mut arrays: Vec<ArrayRef> = Vec::with_capacity(keys.len());
+    for key in &keys {
+        let values: Vec<Value> = selected
+            .rows
+            .iter()
+            .map(|row| row.get(key).cloned().unwrap_or(Value::Null))
+            .collect();
+        let mut has_bool = false;
+        let mut has_number = false;
+        let mut has_float = false;
+        let mut has_text = false;
+        for value in values.iter().filter(|value| !value.is_null()) {
+            match value {
+                Value::Bool(_) => {
+                    if has_number || has_text {
+                        has_text = true;
+                    } else {
+                        has_bool = true;
+                    }
+                }
+                Value::Int(_) | Value::UInt(_) => {
+                    if has_bool || has_text {
+                        has_text = true;
+                    } else {
+                        has_number = true;
+                        if matches!(value, Value::UInt(number) if i64::try_from(*number).is_err()) {
+                            has_float = true;
+                        }
+                    }
+                }
+                Value::Float(_) | Value::Decimal(_) => {
+                    if has_bool || has_text {
+                        has_text = true;
+                    } else {
+                        has_number = true;
+                        has_float = true;
+                    }
+                }
+                _ => has_text = true,
+            }
+        }
+        let kind = if has_text {
+            ColumnKind::Text
+        } else if has_number {
+            if has_float {
+                ColumnKind::Float
+            } else {
+                ColumnKind::Int
+            }
+        } else if has_bool {
+            ColumnKind::Bool
+        } else {
+            ColumnKind::Text
+        };
+        let data_type = match kind {
+            ColumnKind::Bool => DataType::Boolean,
+            ColumnKind::Int => DataType::Int64,
+            ColumnKind::Float => DataType::Float64,
+            ColumnKind::Text => DataType::Utf8,
+        };
+        fields.push(Field::new(key, data_type, true));
+        let array: ArrayRef = match kind {
+            ColumnKind::Bool => Arc::new(BooleanArray::from(
+                values
+                    .iter()
+                    .map(|value| match value {
+                        Value::Bool(flag) => Some(*flag),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+            )),
+            ColumnKind::Int => Arc::new(Int64Array::from(
+                values
+                    .iter()
+                    .map(|value| match value {
+                        Value::Int(number) => Some(*number),
+                        Value::UInt(number) => i64::try_from(*number).ok(),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+            )),
+            ColumnKind::Float => Arc::new(Float64Array::from(
+                values
+                    .iter()
+                    .map(|value| match value {
+                        Value::Int(number) => Some(*number as f64),
+                        Value::UInt(number) => Some(*number as f64),
+                        Value::Float(number) => Some(*number),
+                        Value::Decimal(number) => number.to_string().parse::<f64>().ok(),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+            )),
+            ColumnKind::Text => Arc::new(StringArray::from(
+                values
+                    .iter()
+                    .map(|value| if value.is_null() { None } else { Some(pyops::py_str(value)) })
+                    .collect::<Vec<_>>(),
+            )),
+        };
+        arrays.push(array);
+    }
+    let schema = Arc::new(Schema::new(fields));
+    let batch = RecordBatch::try_new(Arc::clone(&schema), arrays).map_err(|error| Error::message(format!("Parquet error: {error}")))?;
+    let mut parquet = ArrowWriter::try_new(writer, schema, None).map_err(|error| Error::message(format!("Parquet error: {error}")))?;
+    parquet
+        .write(&batch)
+        .map_err(|error| Error::message(format!("Parquet error: {error}")))?;
+    parquet.close().map_err(|error| Error::message(format!("Parquet error: {error}")))?;
+    Ok(())
+}
+
+/// Write one collected table as Parquet (feature disabled).
+#[cfg(not(feature = "parquet"))]
+pub fn write_parquet<W: Write + Send>(_tables: &[Table], _table: Option<&str>, _writer: W) -> Result<()> {
+    Err(Error::FeatureDisabled(
+        "Parquet export requires the 'parquet' feature (arrow/parquet)",
+    ))
+}
+
 /// Build an .xlsx workbook (feature `xlsx`).
 #[cfg(feature = "xlsx")]
 pub fn build_workbook(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>) -> Result<Vec<u8>> {
@@ -2150,6 +2320,55 @@ mod tests {
         assert_eq!(summary_lines.len(), summaries.len());
         assert_eq!(render_jsonl(&[], &[], None).unwrap(), "");
         assert_eq!(render_jsonl(&[], &[], Some(&Value::Null)).unwrap(), "");
+    }
+
+    #[cfg(feature = "parquet")]
+    #[test]
+    fn parquet_export_roundtrips_and_selects_tables() {
+        let mut first = Table::new("first", vec![Column::new("a", "A"), Column::new("b", "B")]);
+        let mut row = IndexMap::new();
+        row.insert("a".to_string(), Value::Int(1));
+        row.insert("b".to_string(), Value::String("x".to_string()));
+        first.rows.push(row);
+        let mut second = Table::new("second", vec![Column::new("v", "V")]);
+        let mut row = IndexMap::new();
+        row.insert("v".to_string(), Value::Float(1.5));
+        second.rows.push(row);
+        let mut row = IndexMap::new();
+        row.insert("v".to_string(), Value::Null);
+        second.rows.push(row);
+
+        let directory = tempfile::tempdir().unwrap();
+        let mut bytes = Vec::new();
+        write_parquet(&[first.clone(), second.clone()], Some("second"), &mut bytes).unwrap();
+        assert!(bytes.starts_with(b"PAR1"));
+        let path = directory.path().join("second.parquet");
+        std::fs::write(&path, &bytes).unwrap();
+        let payload = crate::inputs::from_parquet(&path, None, None).unwrap();
+        let rows = payload.get("data").and_then(Value::as_array).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].get("v").and_then(Value::as_f64), Some(1.5));
+        assert_eq!(rows[1].get("v"), Some(&Value::Null));
+
+        let mut bytes = Vec::new();
+        write_parquet(&[first], None, &mut bytes).unwrap();
+        let path = directory.path().join("first.parquet");
+        std::fs::write(&path, &bytes).unwrap();
+        let payload = crate::inputs::from_parquet(&path, None, None).unwrap();
+        let rows = payload.get("data").and_then(Value::as_array).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].get("a"), Some(&Value::Int(1)));
+        assert_eq!(rows[0].get("b").and_then(Value::as_str), Some("x"));
+
+        let mut bytes = Vec::new();
+        assert!(write_parquet(&[], None, &mut bytes)
+            .unwrap_err()
+            .to_string()
+            .contains("at least one table"));
+        assert!(write_parquet(&[second], Some("nope"), &mut bytes)
+            .unwrap_err()
+            .to_string()
+            .contains("Unknown table"));
     }
 
     #[cfg(feature = "xlsx")]

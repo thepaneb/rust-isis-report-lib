@@ -152,6 +152,32 @@ pub fn generate_xlsx_from_toon_with_options(text: &str, limits: Option<Limits>, 
     generate_xlsx_with_options(&parse_toon(text)?, limits, options)
 }
 
+/// Write one report table as Parquet to a writer (feature `parquet`).
+///
+/// `table` selects the table by key (default: the first one).
+#[cfg(feature = "parquet")]
+pub fn write_parquet<W: std::io::Write + Send>(payload: &Value, table: Option<&str>, writer: W, limits: Option<Limits>) -> Result<()> {
+    let prepared = prepare_report(payload, limits)?;
+    let meta = prepared.meta.to_value();
+    let (tables, _summaries) = collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
+    crate::export::write_parquet(&tables, table, writer)
+}
+
+/// Write one report table as Parquet (feature disabled).
+#[cfg(not(feature = "parquet"))]
+pub fn write_parquet<W: std::io::Write + Send>(_payload: &Value, _table: Option<&str>, _writer: W, _limits: Option<Limits>) -> Result<()> {
+    Err(Error::FeatureDisabled(
+        "Parquet export requires the 'parquet' feature (arrow/parquet)",
+    ))
+}
+
+/// Generate Parquet bytes for one report table (feature `parquet`).
+pub fn generate_parquet(payload: &Value, table: Option<&str>, limits: Option<Limits>) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    write_parquet(payload, table, &mut bytes, limits)?;
+    Ok(bytes)
+}
+
 /// Generate a PDF (sync). Requires the `pdf` feature and Chromium.
 #[cfg(not(feature = "pdf"))]
 pub fn generate_pdf(_payload: &Value, _limits: Option<Limits>) -> Result<Vec<u8>> {
