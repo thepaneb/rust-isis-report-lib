@@ -139,6 +139,24 @@ fn tools() -> Vec<Value> {
         tool("render_text", "Render the visible-only plain-text export.", &payload, &["payload"]),
         tool("generate_csv", "Generate CSV text for a JSON payload.", &payload, &["payload"]),
         tool(
+            "generate_markdown",
+            "Generate GitHub-flavored Markdown for a JSON payload.",
+            &payload,
+            &["payload"],
+        ),
+        tool(
+            "generate_json",
+            "Generate a JSON dataset export for a JSON payload.",
+            &payload,
+            &["payload"],
+        ),
+        tool(
+            "generate_jsonl",
+            "Generate JSON Lines rows for a JSON payload.",
+            &payload,
+            &["payload"],
+        ),
+        tool(
             "render_chart",
             "Render an SVG chart from a chart spec object (kind, labels, values, ...).",
             &[("spec", "object", true)],
@@ -174,6 +192,9 @@ fn call_tool(params: &Value) -> Result<String> {
         "render_html" => crate::api::render_html(&payload, None, "tabular.jinja", false, None),
         "render_text" => crate::api::render_text(&payload, true, None),
         "generate_csv" => crate::api::generate_csv(&payload, ',', false, None),
+        "generate_markdown" => crate::api::generate_markdown(&payload, None),
+        "generate_json" => crate::api::generate_json(&payload, None),
+        "generate_jsonl" => crate::api::generate_jsonl(&payload, None),
         other => Err(Error::option(format!("Unknown tool: {other:?}"))),
     }
 }
@@ -252,7 +273,7 @@ mod tests {
             .and_then(|result| result.get("tools"))
             .and_then(Value::as_array)
             .unwrap();
-        assert_eq!(tools.len(), 5);
+        assert_eq!(tools.len(), 8);
 
         let notification = value(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
         assert!(handle(&notification).is_none());
@@ -289,6 +310,29 @@ mod tests {
                 .and_then(Value::as_bool),
             Some(true)
         );
+
+        for (name, check) in [
+            ("generate_markdown", "# Hi".to_string()),
+            ("generate_json", "\"title\": \"Hi\"".to_string()),
+            ("generate_jsonl", "\"meta\"".to_string()),
+        ] {
+            let call = json!({
+                "jsonrpc": "2.0",
+                "id": 8,
+                "method": "tools/call",
+                "params": {"name": name, "arguments": {"payload": payload}}
+            });
+            let response = handle(&value(call)).unwrap();
+            let result = response.get("result").unwrap();
+            assert_eq!(result.get("isError").and_then(Value::as_bool), Some(false), "{name}");
+            let text = result
+                .get("content")
+                .and_then(Value::as_array)
+                .and_then(|items| items[0].get("text"))
+                .and_then(Value::as_str)
+                .unwrap();
+            assert!(text.contains(&check), "{name}: {text}");
+        }
 
         let response = handle(&value(json!({
             "jsonrpc": "2.0",
