@@ -30,6 +30,7 @@ All notable changes to this project are documented here. The format follows
 - Parquet output (`write_parquet`, `generate_parquet` and CLI `--format parquet`; feature `parquet`): writes one collected table (default first, selectable by key) with inferred Arrow columns.
 - `agent_skill()` and `isis-report skill [--output FILE]` print the bundled agent skill (`SKILL.md`), embedded in the crate under `assets/skills/isis-report/SKILL.md`.
 - Public `THEMES` (built-in theme names and token pairs) and `DEFAULT_LIMITS` constants, plus the `agenerate_many_with` Python-compatible alias.
+- `parity/differential.py` also compares Markdown, JSON and JSONL outputs byte for byte with the Python reference (all six formats by default), and JSON Lines output now uses the reference's `", "`/`": "` separators.
 
 ## [2.0.0] - 2026-12-18
 
