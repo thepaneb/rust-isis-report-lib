@@ -1,6 +1,8 @@
 //! PDF inspection: security metadata and embedded-font audits.
 
 use super::*;
+use crate::value::Value;
+use indexmap::IndexMap;
 
 pub(super) fn permissions_from_lopdf(bits: LopdfPermissions) -> PdfPermissions {
     PdfPermissions {
@@ -225,4 +227,160 @@ pub(crate) fn load_pdf_with_password(pdf: &[u8], password: Option<&str>) -> Resu
         ));
     }
     Ok(document)
+}
+
+/// Maximum structure-tree depth before giving up.
+const MAX_INSPECT_DEPTH: usize = 256;
+
+/// Decode a PDF text string (UTF-16BE with BOM, else UTF-8).
+fn text_string(object: &Object) -> Option<String> {
+    let Object::String(bytes, _) = object else {
+        return None;
+    };
+    if bytes.starts_with(&[0xFE, 0xFF]) {
+        let units: Vec<u16> = bytes[2..]
+            .chunks(2)
+            .map(|pair| u16::from_be_bytes([pair[0], *pair.get(1).unwrap_or(&0)]))
+            .collect();
+        Some(String::from_utf16_lossy(&units))
+    } else {
+        Some(String::from_utf8_lossy(bytes).into_owned())
+    }
+}
+
+/// Dump the structure tree of a PDF as JSON (role, alt text, MCIDs, children).
+///
+/// Encrypted PDFs require the user or owner password; a wrong or missing
+/// password fails closed.
+pub fn inspect_pdf_structure(pdf: &[u8], password: Option<&str>) -> Result<Value, PdfError> {
+    let document = match password {
+        Some(password) => Document::load_mem_with_options(pdf, lopdf::LoadOptions::with_password(password)),
+        None => Document::load_mem(pdf),
+    }
+    .map_err(|error| match error {
+        lopdf::Error::InvalidPassword => PdfError::Message("invalid PDF password".to_string()),
+        other => PdfError::Message(format!("cannot parse the PDF: {other}")),
+    })?;
+    let catalog = document
+        .catalog()
+        .map_err(|error| PdfError::Message(format!("cannot read the PDF catalog: {error}")))?;
+    let Some(root) = catalog.get(b"StructTreeRoot").ok() else {
+        return Ok(Value::Array(Vec::new()));
+    };
+    let root = resolve_dictionary(&document, root).ok_or_else(|| PdfError::Message("invalid StructTreeRoot".to_string()))?;
+    let mut visited = HashSet::new();
+    let children = structure_children(&document, root, &mut visited, 0)?;
+    Ok(Value::Array(children))
+}
+
+fn structure_children(
+    document: &Document,
+    dictionary: &lopdf::Dictionary,
+    visited: &mut HashSet<ObjectId>,
+    depth: usize,
+) -> Result<Vec<Value>, PdfError> {
+    if depth > MAX_INSPECT_DEPTH {
+        return Err(PdfError::Message("structure tree is nested too deeply".to_string()));
+    }
+    let kids: Vec<Object> = match dictionary.get(b"K") {
+        Ok(Object::Array(items)) => items.clone(),
+        Ok(other) => vec![other.clone()],
+        Err(_) => Vec::new(),
+    };
+    let mut out = Vec::new();
+    for kid in kids {
+        match &kid {
+            Object::Reference(id) => {
+                if !visited.insert(*id) {
+                    continue;
+                }
+                let Ok(object) = document.get_object(*id) else {
+                    continue;
+                };
+                match object {
+                    Object::Dictionary(child) => out.push(structure_node(document, child, *id, visited, depth + 1)?),
+                    Object::Integer(mcid) => out.push(mcid_node(*mcid)),
+                    _ => {}
+                }
+            }
+            Object::Dictionary(child) => out.push(structure_node(document, child, (0, 0), visited, depth + 1)?),
+            Object::Integer(mcid) => out.push(mcid_node(*mcid)),
+            _ => {}
+        }
+    }
+    Ok(out)
+}
+
+fn mcid_node(mcid: i64) -> Value {
+    Value::Object(IndexMap::from([("mcid".to_string(), Value::Int(mcid))]))
+}
+
+fn structure_node(
+    document: &Document,
+    dictionary: &lopdf::Dictionary,
+    id: ObjectId,
+    visited: &mut HashSet<ObjectId>,
+    depth: usize,
+) -> Result<Value, PdfError> {
+    let mut node = IndexMap::new();
+    node.insert("object".to_string(), Value::String(format!("{} {}", id.0, id.1)));
+    let role = dictionary
+        .get(b"S")
+        .ok()
+        .and_then(|object| object.as_name().ok())
+        .map(|name| String::from_utf8_lossy(name).into_owned())
+        .unwrap_or_else(|| "Unknown".to_string());
+    node.insert("role".to_string(), Value::String(role));
+    if let Some(title) = dictionary.get(b"T").ok().and_then(text_string) {
+        node.insert("title".to_string(), Value::String(title));
+    }
+    if let Some(alt) = dictionary.get(b"Alt").ok().and_then(text_string) {
+        node.insert("alt".to_string(), Value::String(alt));
+    }
+    if let Some(actual) = dictionary.get(b"ActualText").ok().and_then(text_string) {
+        node.insert("actual_text".to_string(), Value::String(actual));
+    }
+    let children = structure_children(document, dictionary, visited, depth)?;
+    if !children.is_empty() {
+        node.insert("children".to_string(), Value::Array(children));
+    }
+    Ok(Value::Object(node))
+}
+
+/// Indented text rendering of an [`inspect_pdf_structure`] result.
+pub fn structure_text(structure: &Value) -> String {
+    let mut out = String::new();
+    render_structure_text(structure, 0, &mut out);
+    out
+}
+
+fn render_structure_text(value: &Value, depth: usize, out: &mut String) {
+    if let Some(items) = value.as_array() {
+        for item in items {
+            render_structure_text(item, depth, out);
+        }
+        return;
+    }
+    let Some(object) = value.as_object() else {
+        return;
+    };
+    let indent = "  ".repeat(depth);
+    if let Some(mcid) = object.get("mcid").and_then(Value::as_i64) {
+        out.push_str(&format!("{indent}MCID {mcid}\n"));
+        return;
+    }
+    let role = object.get("role").and_then(Value::as_str).unwrap_or("Unknown");
+    out.push_str(&format!("{indent}{role}"));
+    if let Some(title) = object.get("title").and_then(Value::as_str) {
+        out.push_str(&format!(" {title:?}"));
+    }
+    if let Some(alt) = object.get("alt").and_then(Value::as_str) {
+        out.push_str(&format!(" alt={alt:?}"));
+    }
+    out.push('\n');
+    if let Some(children) = object.get("children").and_then(Value::as_array) {
+        for child in children {
+            render_structure_text(child, depth + 1, out);
+        }
+    }
 }

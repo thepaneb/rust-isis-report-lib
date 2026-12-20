@@ -409,6 +409,8 @@ pdf_backend::fulgur_backend: struct FulgurRenderer
 pdf_backend::inspect: fn audit_pdf_fonts
 pdf_backend::inspect: fn audit_pdf_fonts_with_password
 pdf_backend::inspect: fn inspect_pdf_security
+pdf_backend::inspect: fn inspect_pdf_structure
+pdf_backend::inspect: fn structure_text
 pdf_backend::pool: fn pdf_pool_stats
 pdf_backend::pool: fn shutdown_pdf_pool
 pdf_backend::render: fn is_host_allowed

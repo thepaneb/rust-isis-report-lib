@@ -122,6 +122,9 @@ pub enum Command {
         /// Emit JSON instead of text.
         #[arg(long)]
         json: bool,
+        /// Dump the structure tree (roles, alt text, MCIDs) instead of security info.
+        #[arg(long)]
+        structure: bool,
     },
     /// Print shell completions for the CLI.
     Completions {
@@ -1742,12 +1745,23 @@ fn run_verify(input: &Path, key_files: &[PathBuf], alg: AlgArg, json: bool, requ
     Ok(info.valid)
 }
 
-fn run_inspect(input: &Path, password_env: Option<&str>, json: bool) -> Result<()> {
+fn run_inspect(input: &Path, password_env: Option<&str>, json: bool, structure: bool) -> Result<()> {
     let pdf = std::fs::read(input).map_err(|error| Error::option(format!("Cannot read PDF {input:?}: {error}")))?;
     let password = match password_env {
         Some(variable) => Some(read_env_password(variable, "PDF")?),
         None => None,
     };
+    if structure {
+        let tree = crate::inspect_pdf_structure(&pdf, password.as_deref()).map_err(|error| Error::pdf(error.to_string()))?;
+        if json {
+            let text = serde_json::to_string_pretty(&tree.to_json())
+                .map_err(|error| Error::option(format!("Cannot encode the structure as JSON: {error}")))?;
+            println!("{text}");
+        } else {
+            print!("{}", crate::structure_text(&tree));
+        }
+        return Ok(());
+    }
     let info = crate::inspect_pdf_security(&pdf, password.as_deref()).map_err(|error| Error::pdf(error.to_string()))?;
     if json {
         let text = serde_json::to_string_pretty(&info)
@@ -1819,7 +1833,12 @@ pub fn main() -> std::process::ExitCode {
             json,
             require_key_permissions,
         } => run_verify(&input, &key_file, alg, json, require_key_permissions),
-        Command::Inspect { input, password_env, json } => run_inspect(&input, password_env.as_deref(), json).map(|_| true),
+        Command::Inspect {
+            input,
+            password_env,
+            json,
+            structure,
+        } => run_inspect(&input, password_env.as_deref(), json, structure).map(|_| true),
         Command::Completions { shell } => {
             let mut command = cli_command();
             let shell: clap_complete::Shell = shell.into();
@@ -1904,7 +1923,12 @@ pub fn run_with_args(args: &[&str]) -> i32 {
             json,
             require_key_permissions,
         } => run_verify(&input, &key_file, alg, json, require_key_permissions),
-        Command::Inspect { input, password_env, json } => run_inspect(&input, password_env.as_deref(), json).map(|_| true),
+        Command::Inspect {
+            input,
+            password_env,
+            json,
+            structure,
+        } => run_inspect(&input, password_env.as_deref(), json, structure).map(|_| true),
         Command::Completions { shell } => {
             let mut command = cli_command();
             let shell: clap_complete::Shell = shell.into();
@@ -2981,5 +3005,10 @@ mod extra_tests {
             ]),
             0
         );
+    }
+    #[test]
+    fn inspect_structure_command() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/assets/gallery/board_pack-ua.pdf");
+        assert_eq!(run_with_args(&["isis-report", "inspect", path, "--structure", "--json"]), 0);
     }
 }

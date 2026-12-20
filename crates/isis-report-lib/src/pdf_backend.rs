@@ -2826,4 +2826,16 @@ mod tests {
         server.join().unwrap();
         assert!(allowed_hits.load(Ordering::SeqCst) > 0);
     }
+    #[test]
+    fn structure_inspection_reports_the_tree() {
+        let pdf = std::fs::read("../../docs/assets/gallery/board_pack-ua.pdf").unwrap();
+        let tree = inspect_pdf_structure(&pdf, None).unwrap();
+        let items = tree.as_array().unwrap();
+        assert!(!items.is_empty());
+        assert_eq!(items[0].get("role").and_then(Value::as_str), Some("Document"));
+        let text = structure_text(&tree);
+        assert!(text.starts_with("Document"), "{text}");
+        assert!(text.contains("MCID"), "{text}");
+        assert!(inspect_pdf_structure(b"not a pdf", None).is_err());
+    }
 }
