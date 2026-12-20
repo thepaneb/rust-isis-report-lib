@@ -90,15 +90,9 @@ fn decimal_formatter(normalized: &str) -> Result<Arc<DecimalFormatter>> {
     Ok(formatter)
 }
 
-fn manual_number(value: f64, decimals: usize, normalized: &str) -> String {
-    let rendered = format!("{value:.decimals$}");
-    let (sign, rendered) = match rendered.strip_prefix('-') {
-        Some(rest) => ("-", rest),
-        None => ("", rendered.as_str()),
-    };
-    let (integer, fraction) = rendered.split_once('.').unwrap_or((rendered, ""));
+fn locale_separators(normalized: &str) -> (&'static str, &'static str) {
     let language = normalized.split('-').next().unwrap_or("en");
-    let (group, decimal) = if normalized == "pt-PT" {
+    if normalized == "pt-PT" {
         ("\u{a0}", ",")
     } else if matches!(
         language,
@@ -107,7 +101,17 @@ fn manual_number(value: f64, decimals: usize, normalized: &str) -> String {
         (".", ",")
     } else {
         (",", ".")
+    }
+}
+
+fn manual_number(value: f64, decimals: usize, normalized: &str) -> String {
+    let rendered = format!("{value:.decimals$}");
+    let (sign, rendered) = match rendered.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", rendered.as_str()),
     };
+    let (integer, fraction) = rendered.split_once('.').unwrap_or((rendered, ""));
+    let (group, decimal) = locale_separators(normalized);
     let mut grouped = String::new();
     for (index, ch) in integer.chars().rev().enumerate() {
         if index > 0 && index % 3 == 0 {
@@ -944,13 +948,18 @@ pub fn field_text(value: &Value, field: Option<&Value>) -> Result<Option<String>
 /// This is a documented subset of `DecimalFormat`/`SimpleDateFormat`: the
 /// pattern's own `.` and `,` are the decimal and grouping symbols, and date
 /// month names are English.
-fn format_literal_pattern(value: &Value, pattern: &str) -> Option<String> {
+fn format_literal_pattern(
+    value: &Value,
+    pattern: &str,
+    rounding: Option<rust_decimal::RoundingStrategy>,
+    normalized_locale: &str,
+) -> Option<String> {
     let pattern = pattern.trim();
     if pattern.is_empty() {
         return None;
     }
     if pattern.contains(['#', '0']) {
-        return format_number_pattern(value, pattern);
+        return format_number_pattern(value, pattern, rounding, normalized_locale);
     }
     if ["yyyy", "yy", "MM", "dd", "HH", "mm", "ss"]
         .iter()
@@ -961,7 +970,12 @@ fn format_literal_pattern(value: &Value, pattern: &str) -> Option<String> {
     None
 }
 
-fn format_number_pattern(value: &Value, pattern: &str) -> Option<String> {
+fn format_number_pattern(
+    value: &Value,
+    pattern: &str,
+    rounding: Option<rust_decimal::RoundingStrategy>,
+    normalized_locale: &str,
+) -> Option<String> {
     let number = match value {
         Value::Int(number) => rust_decimal::Decimal::from(*number),
         Value::UInt(number) => rust_decimal::Decimal::from(*number),
@@ -973,17 +987,22 @@ fn format_number_pattern(value: &Value, pattern: &str) -> Option<String> {
         Some((positive, negative)) => (positive, Some(negative)),
         None => (pattern, None),
     };
-    let formatted = layout_number(number.abs(), positive)?;
+    let formatted = layout_number(number.abs(), positive, rounding, normalized_locale)?;
     if number.is_sign_negative() && !number.is_zero() {
         return Some(match negative {
-            Some(pattern) => layout_number(number.abs(), pattern)?,
+            Some(pattern) => layout_number(number.abs(), pattern, rounding, normalized_locale)?,
             None => format!("-{formatted}"),
         });
     }
     Some(formatted)
 }
 
-fn layout_number(number: rust_decimal::Decimal, pattern: &str) -> Option<String> {
+fn layout_number(
+    number: rust_decimal::Decimal,
+    pattern: &str,
+    rounding: Option<rust_decimal::RoundingStrategy>,
+    normalized_locale: &str,
+) -> Option<String> {
     use rust_decimal::RoundingStrategy;
     let mut prefix = String::new();
     let mut suffix = String::new();
@@ -1034,12 +1053,13 @@ fn layout_number(number: rust_decimal::Decimal, pattern: &str) -> Option<String>
     } else {
         number
     };
-    let rounded = scaled.round_dp_with_strategy(fraction_max as u32, RoundingStrategy::MidpointNearestEven);
+    let rounded = scaled.round_dp_with_strategy(fraction_max as u32, rounding.unwrap_or(RoundingStrategy::MidpointNearestEven));
     let text = format!("{rounded:.fraction_max$}");
     let (integer, mut fraction) = match text.split_once('.') {
         Some((integer, fraction)) => (integer.to_string(), fraction.to_string()),
         None => (text, String::new()),
     };
+    let (group_symbol, decimal_symbol) = locale_separators(normalized_locale);
     let integer = format!("{}{}", "0".repeat(integer_min.saturating_sub(integer.len())), integer);
     let grouped = if group == 0 {
         integer
@@ -1048,7 +1068,7 @@ fn layout_number(number: rust_decimal::Decimal, pattern: &str) -> Option<String>
         let mut grouped = String::new();
         for (index, ch) in chars.iter().enumerate() {
             if index > 0 && (chars.len() - index).is_multiple_of(group) {
-                grouped.push(',');
+                grouped.push_str(group_symbol);
             }
             grouped.push(*ch);
         }
@@ -1060,7 +1080,7 @@ fn layout_number(number: rust_decimal::Decimal, pattern: &str) -> Option<String>
     let fraction = if fraction.is_empty() {
         String::new()
     } else {
-        format!(".{fraction}")
+        format!("{decimal_symbol}{fraction}")
     };
     Some(format!("{prefix}{grouped}{fraction}{suffix}"))
 }
@@ -1115,6 +1135,89 @@ fn format_date_pattern(value: &Value, pattern: &str) -> Option<String> {
     Some(naive.format(&chrono_pattern).to_string())
 }
 
+const ROUNDING_MODES: [&str; 7] = ["ceiling", "down", "floor", "half_down", "half_even", "half_up", "up"];
+
+fn parse_rounding(field: Option<&Value>) -> Result<Option<&'static str>> {
+    let Some(value) = field
+        .and_then(Value::as_object)
+        .and_then(|object| object.get("rounding"))
+        .filter(|value| !value.is_null())
+    else {
+        return Ok(None);
+    };
+    let Some(text) = value.as_str() else {
+        return Err(Error::option_field(
+            "rounding",
+            format!(
+                "Unknown rounding mode: {} (expected one of {ROUNDING_MODES:?})",
+                pyops::py_repr(value)
+            ),
+        ));
+    };
+    match text {
+        "ceiling" => Ok(Some("ceiling")),
+        "down" => Ok(Some("down")),
+        "floor" => Ok(Some("floor")),
+        "half_down" => Ok(Some("half_down")),
+        "half_even" => Ok(Some("half_even")),
+        "half_up" => Ok(Some("half_up")),
+        "up" => Ok(Some("up")),
+        other => Err(Error::option_field(
+            "rounding",
+            format!("Unknown rounding mode: {other:?} (expected one of {ROUNDING_MODES:?})"),
+        )),
+    }
+}
+
+fn rounding_strategy(mode: &str) -> rust_decimal::RoundingStrategy {
+    use rust_decimal::RoundingStrategy;
+    match mode {
+        "half_up" => RoundingStrategy::MidpointAwayFromZero,
+        "half_down" => RoundingStrategy::MidpointTowardZero,
+        "up" => RoundingStrategy::AwayFromZero,
+        "down" => RoundingStrategy::ToZero,
+        "ceiling" => RoundingStrategy::ToPositiveInfinity,
+        "floor" => RoundingStrategy::ToNegativeInfinity,
+        _ => RoundingStrategy::MidpointNearestEven,
+    }
+}
+
+fn decimal_from_float(value: f64) -> Option<rust_decimal::Decimal> {
+    pyops::py_float_str(value).parse::<rust_decimal::Decimal>().ok()
+}
+
+fn round_decimal(decimal: rust_decimal::Decimal, decimals: u32, mode: &str) -> rust_decimal::Decimal {
+    // Babel quantizes the absolute value and reapplies the sign (so ceiling
+    // and floor behave like away-from-zero/toward-zero for negative numbers).
+    let negative = decimal.is_sign_negative();
+    let rounded = decimal.abs().round_dp_with_strategy(decimals, rounding_strategy(mode));
+    if negative {
+        -rounded
+    } else {
+        rounded
+    }
+}
+
+fn round_f64(value: f64, decimals: u32, mode: &str) -> f64 {
+    let Some(decimal) = decimal_from_float(value) else {
+        return value;
+    };
+    round_decimal(decimal, decimals, mode).to_string().parse::<f64>().unwrap_or(value)
+}
+
+fn round_scaled_f64(value: f64, factor: f64, decimals: u32, mode: &str) -> f64 {
+    let Some(decimal) = decimal_from_float(value) else {
+        return value * factor;
+    };
+    let Some(factor_decimal) = decimal_from_float(factor) else {
+        return value * factor;
+    };
+    round_decimal(decimal * factor_decimal, decimals, mode)
+        .to_string()
+        .parse::<f64>()
+        .unwrap_or(value * factor)
+}
+
 /// Format a value according to the mask and locale.
 pub fn format_value(value: &Value, format_mask: &str, locale: &str, currency: Option<&str>, field: Option<&Value>) -> Result<String> {
     if let Some(mapped) = field_text(value, field)? {
@@ -1136,25 +1239,42 @@ pub fn format_value(value: &Value, format_mask: &str, locale: &str, currency: Op
         return charts::sparkline(value, kind, 96, 28, color);
     }
     let normalized = normalize_locale(locale)?;
+    let rounding = parse_rounding(field)?;
+    let strategy = rounding.map(rounding_strategy);
     match format_mask {
         "int" => match pyops::py_int(value) {
             Ok(value) => format_number(value as f64, 0, &normalized),
             Err(_) => Ok(pyops::py_str(value)),
         },
         "float" => match pyops::py_float(value) {
-            Ok(value) => format_number(value, 2, &normalized),
+            Ok(mut value) => {
+                if let Some(mode) = rounding {
+                    value = round_f64(value, 2, mode);
+                }
+                format_number(value, 2, &normalized)
+            }
             Err(_) => Ok(pyops::py_str(value)),
         },
         "percent" => match pyops::py_float(value) {
-            Ok(value) => format_percent(value, &normalized),
+            Ok(value) => match rounding {
+                Some(mode) => Ok(format!(
+                    "{}%",
+                    format_number(round_scaled_f64(value, 100.0, 2, mode), 2, &normalized)?
+                )),
+                None => format_percent(value, &normalized),
+            },
             Err(_) => Ok(pyops::py_str(value)),
         },
         "currency" => match pyops::py_float(value) {
-            Ok(value) => {
-                let code = match currency {
+            Ok(mut value) => {
+                let code = match currency.filter(|code| !code.is_empty()) {
                     Some(code) => code.to_string(),
                     None => default_currency(&normalized)?,
                 };
+                if let Some(mode) = rounding {
+                    let decimals = currency_decimals(&code.to_ascii_uppercase());
+                    value = round_f64(value, decimals as u32, mode);
+                }
                 format_currency(value, &code, &normalized)
             }
             Err(_) => Ok(pyops::py_str(value)),
@@ -1179,7 +1299,7 @@ pub fn format_value(value: &Value, format_mask: &str, locale: &str, currency: Op
             Value::DateTime(datetime) => format_datetime(datetime, &normalized),
             other => Ok(pyops::py_str(other)),
         },
-        _ => match format_literal_pattern(value, format_mask) {
+        _ => match format_literal_pattern(value, format_mask, strategy, &normalized) {
             Some(text) => Ok(text),
             None => Ok(pyops::py_str(value)),
         },
@@ -1281,7 +1401,7 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
         };
         out.insert("spark_native".to_string(), Value::Bool(flag));
     }
-    for key in ["markdown", "hide_if_missing"] {
+    for key in ["markdown", "hide_if_missing", "decimal"] {
         if let Some(value) = field_def.get(key) {
             let Some(flag) = value.as_bool() else {
                 return Err(Error::option(format!(
@@ -1291,6 +1411,15 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
             };
             out.insert(key.to_string(), Value::Bool(flag));
         }
+    }
+    if let Some(value) = field_def.get("rounding") {
+        let Some(mode) = value.as_str().filter(|mode| ROUNDING_MODES.contains(mode)) else {
+            return Err(Error::option(format!(
+                "Invalid rounding for field {name:?} (expected one of {ROUNDING_MODES:?}): {}",
+                pyops::py_repr(value)
+            )));
+        };
+        out.insert("rounding".to_string(), Value::String(mode.to_string()));
     }
     Ok(Value::Object(out))
 }
@@ -1745,6 +1874,36 @@ mod tests {
     }
 
     #[test]
+    fn rounding_modes_match_the_reference() {
+        let render = |value: f64, mask: &str, mode: &str| {
+            let field = Value::from_json(json!({"rounding": mode}));
+            format_value(&Value::Float(value), mask, "pt-BR", None, Some(&field)).unwrap()
+        };
+        assert_eq!(render(2.665, "float", "half_up"), "2,67");
+        assert_eq!(render(2.665, "float", "half_even"), "2,66");
+        assert_eq!(render(2.665, "float", "half_down"), "2,66");
+        assert_eq!(render(2.665, "float", "up"), "2,67");
+        assert_eq!(render(2.665, "float", "down"), "2,66");
+        assert_eq!(render(2.665, "float", "ceiling"), "2,67");
+        assert_eq!(render(2.665, "float", "floor"), "2,66");
+        assert_eq!(render(-2.665, "float", "ceiling"), "-2,67");
+        assert_eq!(render(-2.665, "float", "floor"), "-2,66");
+        assert_eq!(render(2.675, "float", "half_up"), "2,68");
+        assert_eq!(render(2.675, "float", "half_down"), "2,67");
+        assert_eq!(render(0.02665, "percent", "half_up"), "2,67%");
+        assert_eq!(render(0.02665, "percent", "down"), "2,66%");
+        assert_eq!(render(2.665, "#,##0.00", "half_up"), "2,67");
+        assert_eq!(render(2.665, "#,##0.00", "half_even"), "2,66");
+        assert_eq!(render(2.665, "currency", "half_up"), "R$\u{a0}2,67");
+        assert_eq!(render(2.665, "int", "half_up"), "2");
+        let invalid = Value::from_json(json!({"rounding": "nearest"}));
+        assert!(format_value(&Value::Float(1.0), "float", "pt-BR", None, Some(&invalid))
+            .unwrap_err()
+            .to_string()
+            .contains("rounding"));
+    }
+
+    #[test]
     fn markdown_html_escapes_before_tag_substitutions() {
         assert_eq!(
             markdown_html("**bold** *it* `code`"),
@@ -1771,6 +1930,17 @@ mod tests {
         definition.insert("markdown".to_string(), Value::Bool(true));
         definition.insert("hide_if_missing".to_string(), Value::from_json(json!(1)));
         assert!(format_field("v", &definition).unwrap_err().to_string().contains("hide_if_missing"));
+        definition.insert("hide_if_missing".to_string(), Value::Bool(false));
+        definition.insert("rounding".to_string(), Value::String("half_up".to_string()));
+        definition.insert("decimal".to_string(), Value::Bool(true));
+        let field = format_field("v", &definition).unwrap();
+        assert_eq!(field.get("rounding").and_then(Value::as_str), Some("half_up"));
+        assert_eq!(field.get("decimal").and_then(Value::as_bool), Some(true));
+        definition.insert("rounding".to_string(), Value::String("nearest".to_string()));
+        assert!(format_field("v", &definition).unwrap_err().to_string().contains("rounding"));
+        definition.insert("rounding".to_string(), Value::String("half_up".to_string()));
+        definition.insert("decimal".to_string(), Value::String("yes".to_string()));
+        assert!(format_field("v", &definition).unwrap_err().to_string().contains("decimal"));
     }
 
     #[test]
