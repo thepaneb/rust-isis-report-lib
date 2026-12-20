@@ -183,6 +183,7 @@ isis-report diff before.json after.json --format csv
 isis-report sign report.pdf --key-file secret.key -o signed.pdf
 isis-report verify signed.pdf --key-file secret.key
 isis-report structure report.pdf --json
+isis-report chart spec.json --output chart.svg
 cat rows.jsonl | isis-report generate - --input-format jsonl --format csv -o -
 isis-report completions zsh > _isis-report   # bash | fish | powershell | elvish
 isis-report man > isis-report.1
