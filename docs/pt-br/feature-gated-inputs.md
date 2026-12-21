@@ -8,8 +8,8 @@ aqui em vez de no docs.rs:
 | `polars` | `from_polars` | Mantido fora do build do docs.rs para deixá-lo leve e rápido. |
 | `duckdb` | `from_duckdb`, `from_duckdb_connection` | O `libduckdb-sys` baixa uma biblioteca pré-compilada no build, mas o sandbox do docs.rs não tem rede. |
 | `parquet` | `from_parquet` | Depende de `arrow`, que o docs.rs não compila com suporte a Parquet. |
-| `excel` | `from_excel`, `from_excel_reader` | O `calamine` é mantido fora do build do docs.rs. |
-| `xml` | `from_xml`, `from_xml_str` | O `roxmltree` é mantido fora do build do docs.rs. |
+| `excel` | `from_excel`, `from_excel_reader`, `from_excel_with_options`, `from_excel_reader_with_options` | O `calamine` é mantido fora do build do docs.rs. |
+| `xml` | `from_xml`, `from_xml_str`, `from_xml_reader`, `from_xml_with_options`, `from_xml_str_with_options`, `from_xml_reader_with_options` | O `roxmltree` é mantido fora do build do docs.rs. |
 
 Habilite a feature no `Cargo.toml`:
 
@@ -81,36 +81,50 @@ CLI `--format parquet`).
 ## Excel
 
 ```rust
-use isis_report_lib::{from_excel, from_excel_reader, Value};
+use isis_report_lib::{from_excel, from_excel_reader, from_excel_reader_with_options, ExcelOptions, Value};
 
 fn from_file() -> isis_report_lib::Result<Value> {
     from_excel("sales.xlsx", Some("Orders"), None, None)
 }
 
-fn from_bytes(bytes: Vec<u8>) -> isis_report_lib::Result<Value> {
-    from_excel_reader(std::io::Cursor::new(bytes), None, None, None)
+fn selected_sheet(bytes: Vec<u8>) -> isis_report_lib::Result<Value> {
+    let options = ExcelOptions::new()
+        .with_sheet_index(1)
+        .with_header_row(2)
+        .with_limit(100);
+    from_excel_reader_with_options(std::io::Cursor::new(bytes), options, None, None)
 }
 ```
 
-A primeira linha da planilha é o cabeçalho; `None` seleciona a primeira aba.
-Inteiros, floats, booleanos e texto mantêm o tipo, datas do Excel viram
-`Value::DateTime` e células de erro viram o texto do erro.
+`ExcelOptions` seleciona a aba por nome ou índice base zero (`None` usa a
+primeira), define `header_row` (base 1, padrão 1) e limita as linhas de dados
+com `limit`. Linhas vazias são ignoradas, cabeçalhos duplicados recebem sufixo
+(`Name (2)`) e cabeçalhos vazios viram `column_N`. Inteiros, floats, booleanos
+e texto mantêm o tipo, datas do Excel viram `Value::DateTime` e células de erro
+viram o texto do erro. `from_excel` e `from_excel_reader` continuam o atalho
+para a primeira aba e a linha 1 de cabeçalho.
 
 ## XML
 
 ```rust
-use isis_report_lib::{from_xml, Value};
+use isis_report_lib::{from_xml, from_xml_reader_with_options, XmlOptions, Value};
 
 fn payload() -> isis_report_lib::Result<Value> {
     from_xml("sales.xml", None, None, Some("row"))
+}
+
+fn plain(bytes: Vec<u8>) -> isis_report_lib::Result<Value> {
+    let options = XmlOptions::new().with_record_tag("row").with_coerce(false);
+    from_xml_reader_with_options(std::io::Cursor::new(bytes), None, None, options)
 }
 ```
 
 Cada filho direto do elemento raiz vira um registro (ou apenas os nomeados por
 `record_tag`): elementos filhos viram campos com o texto completo e atributos
-viram campos `@nome`. Os valores têm coerção leve como no adaptador CSV.
-Documentos com DOCTYPE ou declarações de entidade são rejeitados, e a entrada é
-limitada ao tamanho padrão de payload.
+viram campos `@nome`. Os valores têm coerção leve como no adaptador CSV por
+padrão (`XmlOptions::with_coerce(false)` preserva strings), e o reader aceita
+qualquer fonte `Read`. Documentos com DOCTYPE ou declarações de entidade são
+rejeitados, e a entrada é limitada ao tamanho padrão de payload.
 
 ## Relacionados
 

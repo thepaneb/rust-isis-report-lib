@@ -7,7 +7,7 @@ Referência: `tests/test_*.py` do Python em
 [`thepaneb/isis-report-lib`](https://github.com/thepaneb/isis-report-lib/tree/main/tests).
 
 A suíte Python tem **38 arquivos de teste / 743 funções de teste**. O workspace
-Rust tem hoje **551 entradas de teste** (incluindo 11 doctests); as contagens
+Rust tem hoje **556 entradas de teste** (incluindo 11 doctests); as contagens
 não são diretamente comparáveis porque vários testes Python são parametrizados
 ou cobrem integrações só de Python, enquanto o Rust agrupa casos relacionados em
 testes maiores.
@@ -41,8 +41,8 @@ Legenda de status:
 | `test_export.py` | 80 | `export::tests`, `export_edges`, testes XLSX de paridade, `expressiveness` | Covered |
 | `test_expressiveness.py` | 8 | `tests/regressions/expressiveness.rs` | Exact |
 | `test_footnotes.py` | 5 | `parity::footnotes`, `formatting`, `layout` | Covered |
-| `test_formatting.py` | 50 | `formatting::tests`, `formatting::extra_tests`, matriz de locales | Covered |
-| `test_inputs.py` | 38 | `inputs::tests`, `inputs_edges`; pandas/DBAPI são N/A | Partial |
+| `test_formatting.py` | 50 | `formatting::tests`, `formatting::extra_tests`, matriz de locales; `Formatter`/`formatter_for`, exports raiz de `match_rule`/`sparkline_text` | Covered |
+| `test_inputs.py` | 38 | `inputs::tests`, `inputs_edges`; `ExcelOptions` (índice de aba, linha de cabeçalho, limite, cabeçalhos duplicados) e `XmlOptions` (controle de coerção, reader); pandas/DBAPI são N/A | Partial |
 | `test_layout.py` | 40 | `layout::tests`, `layout_edges`, fixtures de paridade | Covered |
 | `test_logging_utils.py` | 10 | `logging::tests` (só `log_value`) | Partial |
 | `test_media.py` | 15 | `media::tests`, `media::extra_tests`, `regressions/media.rs` | Covered |
@@ -56,7 +56,7 @@ Legenda de status:
 | `test_pdf_metadata_service.py` | 13 | `service::tests`, `pdf_backend::tests` | Covered |
 | `test_pdf_pool.py` | 19 | `pdf_backend::tests` (reuso do pool, limites, ociosidade, recuperação) | Covered |
 | `test_properties.py` | 13 | `tests/regressions/properties.rs` | Exact |
-| `test_report.py` | 8 | `report::tests` (builder, reuso de preparação, exports, TOON/JSON/value, limites, pipeline PDF); repr de Jupyter e context manager são só Python | Covered |
+| `test_report.py` | 8 | `report::tests` (builder, reuso de preparação, exports Markdown/JSON/JSONL, TOON/JSON/value, limites, pipeline PDF); repr de Jupyter e context manager são só Python | Covered |
 | `test_rtl.py` | 3 | `parity::rtl`, `rendering::tests` | Covered |
 | `test_security.py` | 18 | `regressions/security.rs`, testes de permissão em rendering/email/signing/CLI | Covered |
 | `test_service.py` | 96 | `service::tests`, `service_edges`, `api_aliases`, testes de PDF/payload/export, macros de componentes | Distributed |
@@ -101,7 +101,7 @@ sem agrupar por padrão, os símbolos e posicionamento de moeda por locale, e o
 calendário gregoriano (o CLDR usaria o calendário budista para `th-TH` e o persa
 para `fa-IR`).
 
-A suíte Rust está em **551 entradas**: os testes cobrem limites de anexos e
+A suíte Rust está em **556 entradas**: os testes cobrem limites de anexos e
 leitura criptografada, validação de seções, caminhos de erro da CLI, fallbacks de
 formatação, padrões de payload, falhas de assinatura, os exports e ferramentas
 pós-2.0 e os novos tipos de gráfico e temas.
@@ -119,9 +119,9 @@ port Rust.
 
 Duas diferenças são normalizadas porque vêm das engines de template, não dos
 templates: o MiniJinja escapa `/` como `&#x2f;` e aspas como `&quot;`, enquanto o
-Jinja2/markupsafe deixa `/` intacto e usa `&#34;`. Ambos são HTML válido. Uma
-diferença semântica que o harness encontrou: o Python levanta erro em uma linha
-sem uma chave do layout, enquanto o Rust renderiza vazio.
+Jinja2/markupsafe deixa `/` intacto e usa `&#34;`. Ambos são HTML válido. Linhas
+sem uma chave do layout renderizam células vazias nas duas implementações, como
+trava `parity::missing_layout_key_renders_empty_like_python`.
 
 ## Como manter esta matriz
 

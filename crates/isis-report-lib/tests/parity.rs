@@ -2,7 +2,7 @@
 
 #![cfg(not(target_arch = "wasm32"))]
 
-use isis_report_lib::{generate_csv, render_html, render_text, Value};
+use isis_report_lib::{generate_csv, generate_json, generate_markdown, render_html, render_text, Value};
 
 #[cfg(feature = "xlsx")]
 use isis_report_lib::generate_xlsx;
@@ -71,6 +71,27 @@ fn rtl_match_python() {
 #[test]
 fn missing_data_match_python() {
     assert_fixture("missing");
+}
+
+#[test]
+fn missing_layout_key_renders_empty_like_python() {
+    let payload = Value::from_json(serde_json::json!({
+        "meta": {"title": "T"},
+        "layout": {
+            "a": {"label": "A", "format_mask": "str"},
+            "b": {"label": "B", "format_mask": "str"}
+        },
+        "data": [{"a": "x"}]
+    }));
+    assert_eq!(generate_csv(&payload, ',', false, None).unwrap(), "# T\n# table: data\nA,B\nx,\n");
+    assert_eq!(
+        generate_markdown(&payload, None).unwrap(),
+        "# T\n\n## data\n\n| A | B |\n| --- | --- |\n| x |  |\n"
+    );
+    let json = generate_json(&payload, None).unwrap();
+    assert!(json.contains("\"a\": \"x\""), "{json}");
+    let html = render_html(&payload, None, "tabular.jinja", false, None).unwrap();
+    assert!(html.contains(">x<"), "missing key should render as empty cell");
 }
 
 #[test]

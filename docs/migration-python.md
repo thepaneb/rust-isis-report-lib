@@ -20,8 +20,8 @@ isis-report-lib = { version = "2", features = ["cli"] }
 | `sign` | Ed25519 signatures (HMAC-SHA256 is always available) |
 | `barcode` | `qr_code` SVG helper (CLI `qr`, MCP `qr_code`) |
 | `arrow` | `from_arrow_batch` |
-| `excel` | `from_excel` / `from_excel_reader` |
-| `xml` | `from_xml` / `from_xml_str` |
+| `excel` | `from_excel` / `from_excel_reader` / `from_excel_with_options` |
+| `xml` | `from_xml` / `from_xml_str` / `from_xml_reader` / `from_xml_with_options` |
 | `polars` | `from_polars` |
 | `duckdb` | `from_duckdb` / `from_duckdb_connection` |
 | `sqlite` | `from_sqlite` / `from_sqlite_connection` |
@@ -63,8 +63,9 @@ let csv = report.export_csv(CsvOptions::default())?;
 `Report::from_rows` cover payloads you already have. `row()` and `section()`
 append only to array values; mixing them with a non-array `data()`/`sections()`
 fails in `build()`. `TextOptions` controls text sanitization, and every options
-struct can tighten operator limits. The free functions below remain available
-and unchanged.
+struct can tighten operator limits. `Report` also exports Markdown, JSON and
+JSON Lines (`export_markdown`, `export_json`, `export_jsonl`) from the same
+prepared state. The free functions below remain available and unchanged.
 
 ## Entry points
 
@@ -422,6 +423,9 @@ not exposed.
 | `from_csv(handle)` | `from_csv_reader(reader, meta, layout, delimiter)` |
 | `from_jsonl(path)` | `from_jsonl(path, meta, layout)` |
 | `from_markdown(path)` | `from_markdown(path, meta, layout, table, coerce)` / `from_markdown_str(text, meta, layout, table, coerce)` |
+| `from_parquet(path)` | `from_parquet(path, meta, layout)` (needs the `parquet` feature) |
+| `from_excel(path, sheet, header_row, limit)` | `from_excel(path, sheet, meta, layout)` / `from_excel_with_options(path, ExcelOptions, meta, layout)` (needs the `excel` feature) |
+| `from_xml(path, record_tag, coerce)` | `from_xml(path, meta, layout, record_tag)` / `from_xml_with_options(path, meta, layout, XmlOptions)` (needs the `xml` feature) |
 | `from_dataframe(df)` | not provided (pandas is Python-only) |
 | `from_polars(df)` / `from_arrow(t)` | `from_polars(df)` / `from_arrow_batch(&[RecordBatch])` |
 | `from_duckdb(conn, sql)` | `from_duckdb(conn, sql)` / `from_duckdb_connection(...)` |

@@ -21,8 +21,8 @@ isis-report-lib = { version = "2", features = ["cli"] }
 | `sign` | Assinaturas Ed25519 (HMAC-SHA256 está sempre disponível) |
 | `barcode` | Helper SVG `qr_code` (CLI `qr`, MCP `qr_code`) |
 | `arrow` | `from_arrow_batch` |
-| `excel` | `from_excel` / `from_excel_reader` |
-| `xml` | `from_xml` / `from_xml_str` |
+| `excel` | `from_excel` / `from_excel_reader` / `from_excel_with_options` |
+| `xml` | `from_xml` / `from_xml_str` / `from_xml_reader` / `from_xml_with_options` |
 | `polars` | `from_polars` |
 | `duckdb` | `from_duckdb` / `from_duckdb_connection` |
 | `sqlite` | `from_sqlite` / `from_sqlite_connection` |
@@ -63,8 +63,10 @@ let csv = report.export_csv(CsvOptions::default())?;
 `Report::from_rows` cobrem payloads que você já tem. `row()` e `section()`
 adicionam apenas a valores de array; misturar com `data()`/`sections()` não-array
 falha no `build()`. `TextOptions` controla a sanitização de texto e toda
-estrutura de opções pode apertar os limites do operador. As funções livres
-abaixo continuam disponíveis e inalteradas.
+estrutura de opções pode apertar os limites do operador. O `Report` também
+exporta Markdown, JSON e JSON Lines (`export_markdown`, `export_json`,
+`export_jsonl`) a partir do mesmo estado preparado. As funções livres abaixo
+continuam disponíveis e inalteradas.
 
 ## Pontos de entrada
 
@@ -428,6 +430,9 @@ PDF não é exposto.
 | `from_csv(handle)` | `from_csv_reader(reader, meta, layout, delimiter)` |
 | `from_jsonl(path)` | `from_jsonl(path, meta, layout)` |
 | `from_markdown(path)` | `from_markdown(path, meta, layout, table, coerce)` / `from_markdown_str(text, meta, layout, table, coerce)` |
+| `from_parquet(path)` | `from_parquet(path, meta, layout)` (precisa da feature `parquet`) |
+| `from_excel(path, sheet, header_row, limit)` | `from_excel(path, sheet, meta, layout)` / `from_excel_with_options(path, ExcelOptions, meta, layout)` (precisa da feature `excel`) |
+| `from_xml(path, record_tag, coerce)` | `from_xml(path, meta, layout, record_tag)` / `from_xml_with_options(path, meta, layout, XmlOptions)` (precisa da feature `xml`) |
 | `from_dataframe(df)` | não fornecido (pandas é só Python) |
 | `from_polars(df)` / `from_arrow(t)` | `from_polars(df)` / `from_arrow_batch(&[RecordBatch])` |
 | `from_duckdb(conn, sql)` | `from_duckdb(conn, sql)` / `from_duckdb_connection(...)` |

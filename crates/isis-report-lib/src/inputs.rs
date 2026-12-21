@@ -56,6 +56,113 @@ impl ReadOptions {
     }
 }
 
+/// Sheet selector for [`from_excel_with_options`] / [`from_excel_reader_with_options`].
+#[cfg(feature = "excel")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExcelSheet {
+    /// Select the sheet by zero-based index.
+    Index(usize),
+    /// Select the sheet by name.
+    Name(String),
+}
+
+/// Options for the Excel workbook readers.
+#[cfg(feature = "excel")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ExcelOptions {
+    /// Sheet to read; `None` selects the first sheet.
+    pub sheet: Option<ExcelSheet>,
+    /// 1-based row containing the column names.
+    pub header_row: usize,
+    /// Maximum number of data rows to read.
+    pub limit: Option<usize>,
+}
+
+#[cfg(feature = "excel")]
+impl Default for ExcelOptions {
+    fn default() -> Self {
+        Self {
+            sheet: None,
+            header_row: 1,
+            limit: None,
+        }
+    }
+}
+
+#[cfg(feature = "excel")]
+impl ExcelOptions {
+    /// Create options with the first sheet, header row 1 and no limit.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Select a sheet by name.
+    pub fn with_sheet_name(mut self, name: impl Into<String>) -> Self {
+        self.sheet = Some(ExcelSheet::Name(name.into()));
+        self
+    }
+
+    /// Select a sheet by zero-based index.
+    pub fn with_sheet_index(mut self, index: usize) -> Self {
+        self.sheet = Some(ExcelSheet::Index(index));
+        self
+    }
+
+    /// Set the 1-based header row (default 1).
+    pub fn with_header_row(mut self, header_row: usize) -> Self {
+        self.header_row = header_row;
+        self
+    }
+
+    /// Cap the number of data rows read.
+    pub fn with_limit(mut self, limit: usize) -> Self {
+        self.limit = Some(limit);
+        self
+    }
+}
+
+/// Options for the XML reader adapters.
+#[cfg(feature = "xml")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct XmlOptions {
+    /// Only direct children with this tag become records.
+    pub record_tag: Option<String>,
+    /// Lightly coerce text values to int/float/bool (default `true`).
+    pub coerce: bool,
+}
+
+#[cfg(feature = "xml")]
+impl Default for XmlOptions {
+    fn default() -> Self {
+        Self {
+            record_tag: None,
+            coerce: true,
+        }
+    }
+}
+
+#[cfg(feature = "xml")]
+impl XmlOptions {
+    /// Create options with every direct child as a record and coercion on.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Only use direct children with this tag as records.
+    pub fn with_record_tag(mut self, tag: impl Into<String>) -> Self {
+        self.record_tag = Some(tag.into());
+        self
+    }
+
+    /// Enable or disable light type coercion.
+    pub fn with_coerce(mut self, coerce: bool) -> Self {
+        self.coerce = coerce;
+        self
+    }
+}
+
 fn check_read_rows(count: usize, limits: Option<Limits>) -> Result<()> {
     if let Some(max_rows) = limits.and_then(|limits| limits.max_rows) {
         if count > max_rows {
@@ -934,15 +1041,39 @@ pub fn from_parquet(path: impl AsRef<std::path::Path>, meta: Option<&Value>, lay
 
 /// Build a payload from the first (or named) sheet of an Excel workbook
 /// (feature `excel`). The first row is the header row.
+///
+/// Use [`from_excel_with_options`] for sheet indexes, another header row or a
+/// row limit.
 #[cfg(feature = "excel")]
 pub fn from_excel(path: impl AsRef<std::path::Path>, sheet: Option<&str>, meta: Option<&Value>, layout: Option<&Value>) -> Result<Value> {
-    let path = path.as_ref();
-    let workbook = calamine::open_workbook_auto(path)
-        .map_err(|error| Error::option_field("path", format!("Cannot open {}: {error}", path.display())))?;
-    excel_payload(workbook, sheet, meta, layout)
+    let options = match sheet {
+        Some(name) => ExcelOptions::new().with_sheet_name(name),
+        None => ExcelOptions::new(),
+    };
+    from_excel_with_options(path, options, meta, layout)
+}
+
+/// Build a payload from an Excel workbook with explicit options (feature `excel`).
+///
+/// `header_row` is 1-based, `limit` caps the data rows read, empty rows are
+/// skipped and duplicate/blank header cells become `Name (2)` / `column_N`.
+#[cfg(feature = "excel")]
+pub fn from_excel_with_options(
+    path: impl AsRef<std::path::Path>,
+    options: ExcelOptions,
+    meta: Option<&Value>,
+    layout: Option<&Value>,
+) -> Result<Value> {
+    validate_excel_options(&options)?;
+    let workbook = calamine::open_workbook_auto(path.as_ref())
+        .map_err(|error| Error::option_field("path", format!("Cannot read the Excel workbook: {error}")))?;
+    excel_payload(workbook, options, meta, layout)
 }
 
 /// Build a payload from an in-memory Excel workbook (feature `excel`).
+///
+/// The first row is the header row and the first sheet is read by default; use
+/// [`from_excel_reader_with_options`] for more control.
 #[cfg(feature = "excel")]
 pub fn from_excel_reader<R: std::io::Read + std::io::Seek + Clone>(
     reader: R,
@@ -950,45 +1081,111 @@ pub fn from_excel_reader<R: std::io::Read + std::io::Seek + Clone>(
     meta: Option<&Value>,
     layout: Option<&Value>,
 ) -> Result<Value> {
+    let options = match sheet {
+        Some(name) => ExcelOptions::new().with_sheet_name(name),
+        None => ExcelOptions::new(),
+    };
+    from_excel_reader_with_options(reader, options, meta, layout)
+}
+
+/// Build a payload from an in-memory Excel workbook with explicit options (feature `excel`).
+#[cfg(feature = "excel")]
+pub fn from_excel_reader_with_options<R: std::io::Read + std::io::Seek + Clone>(
+    reader: R,
+    options: ExcelOptions,
+    meta: Option<&Value>,
+    layout: Option<&Value>,
+) -> Result<Value> {
+    validate_excel_options(&options)?;
     let workbook = calamine::open_workbook_auto_from_rs(reader)
-        .map_err(|error| Error::option_field("excel", format!("Cannot read the Excel input: {error}")))?;
-    excel_payload(workbook, sheet, meta, layout)
+        .map_err(|error| Error::option_field("excel", format!("Cannot read the Excel workbook: {error}")))?;
+    excel_payload(workbook, options, meta, layout)
+}
+
+#[cfg(feature = "excel")]
+fn validate_excel_options(options: &ExcelOptions) -> Result<()> {
+    if options.header_row == 0 {
+        return Err(Error::option_field(
+            "header_row",
+            "Invalid header_row (must be a positive integer): 0",
+        ));
+    }
+    if options.limit == Some(0) {
+        return Err(Error::option_field("limit", "Invalid limit (must be a positive integer): 0"));
+    }
+    Ok(())
 }
 
 #[cfg(feature = "excel")]
 fn excel_payload<RS: std::io::Read + std::io::Seek>(
     mut workbook: calamine::Sheets<RS>,
-    sheet: Option<&str>,
+    options: ExcelOptions,
     meta: Option<&Value>,
     layout: Option<&Value>,
 ) -> Result<Value> {
     use calamine::Reader as _;
-    let name = match sheet {
-        Some(name) => name.to_string(),
-        None => workbook
-            .sheet_names()
+    let names = workbook.sheet_names();
+    let name = match &options.sheet {
+        None => names
             .first()
             .cloned()
             .ok_or_else(|| Error::option_field("excel", "The Excel workbook has no sheets"))?,
+        Some(ExcelSheet::Name(name)) => {
+            if !names.iter().any(|candidate| candidate == name) {
+                return Err(Error::option_field("sheet", format!("Sheet not found: {name:?}")));
+            }
+            name.clone()
+        }
+        Some(ExcelSheet::Index(index)) => names
+            .get(*index)
+            .cloned()
+            .ok_or_else(|| Error::option_field("sheet", format!("Sheet index out of range: {index}")))?,
     };
     let range = workbook
         .worksheet_range(&name)
         .map_err(|error| Error::option_field("excel", format!("Cannot read sheet {name:?}: {error}")))?;
-    Ok(payload_from_records(excel_records(&range), meta, layout))
+    Ok(payload_from_records(
+        excel_records(&range, options.header_row, options.limit),
+        meta,
+        layout,
+    ))
 }
 
 #[cfg(feature = "excel")]
-fn excel_records(range: &calamine::Range<calamine::Data>) -> Vec<Value> {
+fn excel_records(range: &calamine::Range<calamine::Data>, header_row: usize, limit: Option<usize>) -> Vec<Value> {
     let mut rows = range.rows();
+    for _ in 1..header_row {
+        if rows.next().is_none() {
+            return Vec::new();
+        }
+    }
     let Some(header) = rows.next() else {
         return Vec::new();
     };
+    let mut seen: IndexMap<String, usize> = IndexMap::new();
     let headers: Vec<String> = header
         .iter()
         .enumerate()
-        .map(|(index, cell)| match excel_cell(cell) {
-            Value::String(text) if !text.trim().is_empty() => text.trim().to_string(),
-            _ => format!("column_{}", index + 1),
+        .map(|(index, cell)| {
+            let value = excel_cell(cell);
+            let base = match &value {
+                Value::Null => format!("column_{}", index + 1),
+                other => {
+                    let text = crate::pyops::py_str(other);
+                    if text.trim().is_empty() {
+                        format!("column_{}", index + 1)
+                    } else {
+                        text
+                    }
+                }
+            };
+            let count = seen.entry(base.clone()).or_insert(0);
+            *count += 1;
+            if *count == 1 {
+                base
+            } else {
+                format!("{base} ({count})")
+            }
         })
         .collect();
     let mut records = Vec::new();
@@ -996,10 +1193,13 @@ fn excel_records(range: &calamine::Range<calamine::Data>) -> Vec<Value> {
         if row.iter().all(|cell| matches!(cell, calamine::Data::Empty)) {
             continue;
         }
+        if limit.is_some_and(|limit| records.len() >= limit) {
+            break;
+        }
         let mut record = IndexMap::new();
-        for (index, cell) in row.iter().enumerate() {
-            let name = headers.get(index).cloned().unwrap_or_else(|| format!("column_{}", index + 1));
-            record.insert(name, excel_cell(cell));
+        for (index, name) in headers.iter().enumerate() {
+            let value = row.get(index).map(excel_cell).unwrap_or(Value::Null);
+            record.insert(name.clone(), value);
         }
         records.push(Value::Object(record));
     }
@@ -1315,19 +1515,67 @@ fn validate_sql(query: &str, backend: &str) -> Result<()> {
 /// size.
 #[cfg(feature = "xml")]
 pub fn from_xml(source: impl AsRef<Path>, meta: Option<&Value>, layout: Option<&Value>, record_tag: Option<&str>) -> Result<Value> {
+    let options = XmlOptions {
+        record_tag: record_tag.map(str::to_string),
+        ..XmlOptions::default()
+    };
+    from_xml_with_options(source, meta, layout, options)
+}
+
+/// Build a payload from an XML file with explicit options (feature `xml`).
+#[cfg(feature = "xml")]
+pub fn from_xml_with_options(source: impl AsRef<Path>, meta: Option<&Value>, layout: Option<&Value>, options: XmlOptions) -> Result<Value> {
     let path = source.as_ref();
     let data = std::fs::read(path).map_err(|error| Error::option_field("xml", format!("Cannot read {}: {error}", path.display())))?;
-    from_xml_bytes(&data, meta, layout, record_tag)
+    from_xml_bytes(&data, meta, layout, &options)
 }
 
 /// Build a payload from XML text (feature `xml`).
 #[cfg(feature = "xml")]
 pub fn from_xml_str(text: &str, meta: Option<&Value>, layout: Option<&Value>, record_tag: Option<&str>) -> Result<Value> {
-    from_xml_bytes(text.as_bytes(), meta, layout, record_tag)
+    let options = XmlOptions {
+        record_tag: record_tag.map(str::to_string),
+        ..XmlOptions::default()
+    };
+    from_xml_str_with_options(text, meta, layout, options)
+}
+
+/// Build a payload from XML text with explicit options (feature `xml`).
+#[cfg(feature = "xml")]
+pub fn from_xml_str_with_options(text: &str, meta: Option<&Value>, layout: Option<&Value>, options: XmlOptions) -> Result<Value> {
+    from_xml_bytes(text.as_bytes(), meta, layout, &options)
+}
+
+/// Build a payload from any XML reader (feature `xml`).
+#[cfg(feature = "xml")]
+pub fn from_xml_reader<R: Read>(reader: R, meta: Option<&Value>, layout: Option<&Value>, record_tag: Option<&str>) -> Result<Value> {
+    let options = XmlOptions {
+        record_tag: record_tag.map(str::to_string),
+        ..XmlOptions::default()
+    };
+    from_xml_reader_with_options(reader, meta, layout, options)
+}
+
+/// Build a payload from any XML reader with explicit options (feature `xml`).
+#[cfg(feature = "xml")]
+pub fn from_xml_reader_with_options<R: Read>(
+    mut reader: R,
+    meta: Option<&Value>,
+    layout: Option<&Value>,
+    options: XmlOptions,
+) -> Result<Value> {
+    let max_bytes = crate::payload::DEFAULT_MAX_BYTES;
+    let mut data = Vec::new();
+    reader
+        .by_ref()
+        .take((max_bytes as u64).saturating_add(1))
+        .read_to_end(&mut data)
+        .map_err(|error| Error::option_field("xml", format!("Cannot read XML input: {error}")))?;
+    from_xml_bytes(&data, meta, layout, &options)
 }
 
 #[cfg(feature = "xml")]
-fn from_xml_bytes(data: &[u8], meta: Option<&Value>, layout: Option<&Value>, record_tag: Option<&str>) -> Result<Value> {
+fn from_xml_bytes(data: &[u8], meta: Option<&Value>, layout: Option<&Value>, options: &XmlOptions) -> Result<Value> {
     let max_bytes = crate::payload::DEFAULT_MAX_BYTES;
     if data.len() > max_bytes {
         return Err(Error::option_field(
@@ -1344,18 +1592,25 @@ fn from_xml_bytes(data: &[u8], meta: Option<&Value>, layout: Option<&Value>, rec
     }
     let text = std::str::from_utf8(data).map_err(|error| Error::option_field("xml", format!("XML input is not valid UTF-8: {error}")))?;
     let document = roxmltree::Document::parse(text).map_err(|error| Error::option_field("xml", format!("Invalid XML: {error}")))?;
+    let convert = |text: &str| {
+        if options.coerce {
+            convert_value(text)
+        } else {
+            Value::String(text.to_string())
+        }
+    };
     let mut records = Vec::new();
     for element in document.root_element().children().filter(|node| node.is_element()) {
-        if record_tag.is_some_and(|tag| element.tag_name().name() != tag) {
+        if options.record_tag.as_deref().is_some_and(|tag| element.tag_name().name() != tag) {
             continue;
         }
         let mut record = IndexMap::new();
         for attribute in element.attributes() {
-            record.insert(format!("@{}", attribute.name()), convert_value(attribute.value()));
+            record.insert(format!("@{}", attribute.name()), convert(attribute.value()));
         }
         for child in element.children().filter(|node| node.is_element()) {
             let text = element_text(&child).trim().to_string();
-            let value = if text.is_empty() { Value::Null } else { convert_value(&text) };
+            let value = if text.is_empty() { Value::Null } else { convert(&text) };
             record.insert(child.tag_name().name().to_string(), value);
         }
         records.push(Value::Object(record));
@@ -1482,6 +1737,118 @@ mod tests {
         assert_eq!(rows[0].get("name").and_then(Value::as_str), Some("Pen"));
         assert_eq!(rows[0].get("total").and_then(Value::as_f64), Some(10.5));
         assert_eq!(rows[1].get("name"), Some(&Value::Bool(true)));
+    }
+
+    #[cfg(all(feature = "excel", feature = "xlsx"))]
+    #[test]
+    fn excel_options_match_python_header_row_limit_and_sheet_selection() {
+        use rust_xlsxwriter::Workbook;
+
+        let mut workbook = Workbook::new();
+        let sales = workbook.add_worksheet();
+        sales.set_name("Sales").unwrap();
+        sales.write_string(0, 0, "Name").unwrap();
+        sales.write_string(0, 1, "Qty").unwrap();
+        sales.write_string(1, 0, "Pen").unwrap();
+        sales.write_number(1, 1, 2.0).unwrap();
+        sales.write_string(3, 0, "Book").unwrap();
+        sales.write_number(3, 1, 1.0).unwrap();
+        let other = workbook.add_worksheet();
+        other.set_name("Other").unwrap();
+        other.write_string(0, 0, "Name").unwrap();
+        other.write_string(1, 0, "Only").unwrap();
+        let second = workbook.add_worksheet();
+        second.set_name("Second").unwrap();
+        second.write_string(0, 0, "Report title").unwrap();
+        second.write_string(1, 0, "Name").unwrap();
+        second.write_string(1, 1, "Name").unwrap();
+        second.write_string(2, 0, "a").unwrap();
+        second.write_string(2, 1, "b").unwrap();
+        second.write_string(2, 2, "c").unwrap();
+        let bytes = workbook.save_to_buffer().unwrap();
+
+        let default = from_excel_reader_with_options(std::io::Cursor::new(bytes.clone()), ExcelOptions::new(), None, None).unwrap();
+        let rows = default.get("data").and_then(Value::as_array).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].get("Name").and_then(Value::as_str), Some("Pen"));
+        assert_eq!(rows[1].get("Name").and_then(Value::as_str), Some("Book"));
+
+        let by_index = from_excel_reader_with_options(
+            std::io::Cursor::new(bytes.clone()),
+            ExcelOptions::new().with_sheet_index(1),
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(by_index.to_json(), json!({"data": [{"Name": "Only"}]}));
+
+        let by_name = from_excel_reader(std::io::Cursor::new(bytes.clone()), Some("Other"), None, None).unwrap();
+        assert_eq!(by_name.to_json(), json!({"data": [{"Name": "Only"}]}));
+
+        let limited =
+            from_excel_reader_with_options(std::io::Cursor::new(bytes.clone()), ExcelOptions::new().with_limit(1), None, None).unwrap();
+        assert_eq!(limited.get("data").and_then(Value::as_array).map(Vec::len), Some(1));
+
+        let second_header = from_excel_reader_with_options(
+            std::io::Cursor::new(bytes.clone()),
+            ExcelOptions::new().with_sheet_name("Second").with_header_row(2),
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            second_header.to_json(),
+            json!({"data": [{"Name": "a", "Name (2)": "b", "column_3": "c"}]})
+        );
+
+        let missing = from_excel_reader_with_options(
+            std::io::Cursor::new(bytes.clone()),
+            ExcelOptions::new().with_sheet_name("Nope"),
+            None,
+            None,
+        )
+        .unwrap_err();
+        assert!(missing.to_string().contains("Sheet not found"), "{missing}");
+
+        let out_of_range = from_excel_reader_with_options(
+            std::io::Cursor::new(bytes.clone()),
+            ExcelOptions::new().with_sheet_index(9),
+            None,
+            None,
+        )
+        .unwrap_err();
+        assert!(out_of_range.to_string().contains("out of range"), "{out_of_range}");
+
+        let bad_header = from_excel_reader_with_options(
+            std::io::Cursor::new(bytes.clone()),
+            ExcelOptions::new().with_header_row(0),
+            None,
+            None,
+        )
+        .unwrap_err();
+        assert!(bad_header.to_string().contains("header_row"), "{bad_header}");
+
+        let bad_limit =
+            from_excel_reader_with_options(std::io::Cursor::new(bytes.clone()), ExcelOptions::new().with_limit(0), None, None).unwrap_err();
+        assert!(bad_limit.to_string().contains("limit"), "{bad_limit}");
+
+        let corrupt =
+            from_excel_reader_with_options(std::io::Cursor::new(b"not a zip".to_vec()), ExcelOptions::new(), None, None).unwrap_err();
+        assert!(corrupt.to_string().contains("Cannot read"), "{corrupt}");
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("data.xlsx");
+        std::fs::write(&path, bytes).unwrap();
+        let from_path = from_excel_with_options(&path, ExcelOptions::new().with_sheet_name("Other"), None, None).unwrap();
+        assert_eq!(from_path.to_json(), json!({"data": [{"Name": "Only"}]}));
+        assert_eq!(
+            from_excel(&path, None, None, None)
+                .unwrap()
+                .get("data")
+                .and_then(Value::as_array)
+                .map(Vec::len),
+            Some(2)
+        );
     }
 
     #[test]
@@ -1961,6 +2328,30 @@ mod tests {
         assert!(rows[1].get("total").is_none());
         assert!(from_xml_str("<!DOCTYPE x><x/>", None, None, None).is_err());
         assert!(from_xml_str("<x><y></x>", None, None, None).is_err());
+
+        let plain = from_xml_str_with_options(xml, None, None, XmlOptions::new().with_coerce(false)).unwrap();
+        let first = plain.get("data").and_then(Value::as_array).and_then(|rows| rows.first()).unwrap();
+        assert_eq!(first.get("@id"), Some(&Value::String("1".to_string())));
+        assert_eq!(first.get("total"), Some(&Value::String("12.5".to_string())));
+
+        let reader = from_xml_reader(Cursor::new(xml.as_bytes()), None, None, Some("row")).unwrap();
+        assert_eq!(reader, payload);
+        let filtered = from_xml_reader_with_options(
+            Cursor::new("<report><row><a>1</a></row><other><b>2</b></other></report>".as_bytes()),
+            None,
+            None,
+            XmlOptions::new().with_record_tag("row"),
+        )
+        .unwrap();
+        assert_eq!(filtered.to_json(), json!({"data": [{"a": 1}]}));
+        let error = from_xml_reader_with_options(Cursor::new(b"<report><row>".as_slice()), None, None, XmlOptions::new()).unwrap_err();
+        assert!(error.to_string().contains("Invalid XML"), "{error}");
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("data.xml");
+        std::fs::write(&path, xml).unwrap();
+        let from_path = from_xml_with_options(&path, None, None, XmlOptions::new().with_record_tag("row")).unwrap();
+        assert_eq!(from_path, payload);
     }
 
     #[test]

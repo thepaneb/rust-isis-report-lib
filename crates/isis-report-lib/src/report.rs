@@ -34,7 +34,9 @@ use indexmap::IndexMap;
 use crate::error::{Error, Result};
 #[cfg(feature = "xlsx")]
 use crate::export::write_workbook_with_options;
-use crate::export::{build_workbook_with_options, collect_tables, render_csv, write_csv as write_csv_tables};
+use crate::export::{
+    build_workbook_with_options, collect_tables, render_csv, render_json, render_jsonl, render_markdown, write_csv as write_csv_tables,
+};
 use crate::options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions};
 use crate::payload::{Limits, Meta};
 use crate::service::{prepare_report, PreparedReport, ReportService};
@@ -336,6 +338,27 @@ impl Report {
         String::from_utf8(bytes).map_err(|error| Error::message(format!("CSV is not UTF-8: {error}")))
     }
 
+    /// Export GitHub-flavored Markdown tables.
+    pub fn export_markdown(&self) -> Result<String> {
+        let meta = self.prepared.meta.to_value();
+        let (tables, summaries) = collect_tables(&self.prepared.dataset, &self.prepared.layout, Some(&meta));
+        render_markdown(&tables, &summaries, Some(&meta))
+    }
+
+    /// Export the tables and summary as a JSON document.
+    pub fn export_json(&self) -> Result<String> {
+        let meta = self.prepared.meta.to_value();
+        let (tables, summaries) = collect_tables(&self.prepared.dataset, &self.prepared.layout, Some(&meta));
+        render_json(&tables, &summaries, Some(&meta))
+    }
+
+    /// Export the tables and summary as JSON Lines.
+    pub fn export_jsonl(&self) -> Result<String> {
+        let meta = self.prepared.meta.to_value();
+        let (tables, summaries) = collect_tables(&self.prepared.dataset, &self.prepared.layout, Some(&meta));
+        render_jsonl(&tables, &summaries, Some(&meta))
+    }
+
     /// Write the visible-only plain-text export to any writer.
     pub fn write_text<W: Write>(&self, mut writer: W, options: TextOptions) -> Result<()> {
         let prepared = self.prepared_with(options.limits)?;
@@ -630,6 +653,18 @@ mod tests {
         assert!(report.render_text(false).unwrap().contains("Pen"));
         let text = report.export_text(TextOptions::new().with_sanitize(false)).unwrap();
         assert!(text.contains("Pen"));
+    }
+
+    #[test]
+    fn markdown_and_json_exports_match_free_functions() {
+        let report = sample()
+            .data(json!([{"product": "Pen", "total": 12.5}, {"product": "Pencil", "total": 3.0}]))
+            .build()
+            .unwrap();
+        let payload = report.payload();
+        assert_eq!(report.export_markdown().unwrap(), crate::generate_markdown(payload, None).unwrap());
+        assert_eq!(report.export_json().unwrap(), crate::generate_json(payload, None).unwrap());
+        assert_eq!(report.export_jsonl().unwrap(), crate::generate_jsonl(payload, None).unwrap());
     }
 
     #[test]

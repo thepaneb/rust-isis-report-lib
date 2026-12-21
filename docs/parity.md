@@ -4,7 +4,7 @@ Reference: Python `tests/test_*.py` in
 [`thepaneb/isis-report-lib`](https://github.com/thepaneb/isis-report-lib/tree/main/tests).
 
 The Python suite has **38 test files / 743 test functions**. The Rust workspace
-currently has **551 test entries** (including 11 doctests); the counts are not
+currently has **556 test entries** (including 11 doctests); the counts are not
 directly comparable
 because several Python tests are parametrized or cover Python-only integrations,
 while Rust groups related cases into larger tests.
@@ -37,8 +37,8 @@ Status legend:
 | `test_export.py` | 80 | `export::tests`, `export_edges`, parity XLSX tests, `expressiveness` | Covered |
 | `test_expressiveness.py` | 8 | `tests/regressions/expressiveness.rs` | Exact |
 | `test_footnotes.py` | 5 | `parity::footnotes`, `formatting`, `layout` | Covered |
-| `test_formatting.py` | 50 | `formatting::tests`, `formatting::extra_tests`, locale matrix | Covered |
-| `test_inputs.py` | 38 | `inputs::tests`, `inputs_edges`; pandas/DBAPI are N/A | Partial |
+| `test_formatting.py` | 50 | `formatting::tests`, `formatting::extra_tests`, locale matrix; `Formatter`/`formatter_for`, root `match_rule`/`sparkline_text` exports | Covered |
+| `test_inputs.py` | 38 | `inputs::tests`, `inputs_edges`; `ExcelOptions` (sheet index, header row, limit, duplicate headers) and `XmlOptions` (coercion toggle, reader); pandas/DBAPI are N/A | Partial |
 | `test_layout.py` | 40 | `layout::tests`, `layout_edges`, parity fixtures | Covered |
 | `test_logging_utils.py` | 10 | `logging::tests` (`log_value` only) | Partial |
 | `test_media.py` | 15 | `media::tests`, `media::extra_tests`, `regressions/media.rs` | Covered |
@@ -52,7 +52,7 @@ Status legend:
 | `test_pdf_metadata_service.py` | 13 | `service::tests`, `pdf_backend::tests` | Covered |
 | `test_pdf_pool.py` | 19 | `pdf_backend::tests` (pool reuse, limits, idle, recovery) | Covered |
 | `test_properties.py` | 13 | `tests/regressions/properties.rs` | Exact |
-| `test_report.py` | 8 | `report::tests` (builder, prepare-once exports, TOON/JSON/value, limits, PDF pipeline); Jupyter repr and context manager are Python-only | Covered |
+| `test_report.py` | 8 | `report::tests` (builder, prepare-once exports, Markdown/JSON/JSONL exports, TOON/JSON/value, limits, PDF pipeline); Jupyter repr and context manager are Python-only | Covered |
 | `test_rtl.py` | 3 | `parity::rtl`, `rendering::tests` | Covered |
 | `test_security.py` | 18 | `regressions/security.rs`, rendering/email/signing/CLI permission tests | Covered |
 | `test_service.py` | 96 | `service::tests`, `service_edges`, `api_aliases`, PDF/payload/export tests, component macros | Distributed |
@@ -90,7 +90,7 @@ leaves ungrouped by default, the locale-specific currency symbols and
 placement, and the Gregorian calendar (CLDR would use the Buddhist calendar
 for `th-TH` and the Persian calendar for `fa-IR`).
 
-The Rust suite is now at **551 entries**: the tests cover attachment limits and
+The Rust suite is now at **556 entries**: the tests cover attachment limits and
 encrypted reading, section validation, CLI error paths, formatting fallbacks,
 payload defaults, signing failures, the post-2.0 exports and tools, and the new
 chart kinds and themes.
@@ -107,9 +107,9 @@ diverging on the Rust port's intentional exact `Decimal` aggregation.
 
 Two differences are normalized because they come from the template engines, not
 the templates: MiniJinja escapes `/` as `&#x2f;` and quotes as `&quot;`, while
-Jinja2/markupsafe leaves `/` alone and uses `&#34;`. Both are valid HTML. A
-remaining semantic difference the harness found: Python raises on a row that is
-missing a layout key, while Rust renders it as empty.
+Jinja2/markupsafe leaves `/` alone and uses `&#34;`. Both are valid HTML. Rows
+that omit a layout key render as empty cells in both implementations, as locked
+by `parity::missing_layout_key_renders_empty_like_python`.
 
 ## How to maintain this matrix
 

@@ -124,9 +124,11 @@ formatting: fn available_masks
 formatting: fn cell_style
 formatting: fn cell_style_dict
 formatting: fn color_scale_fill
+formatting: fn currency
 formatting: fn default_currency
 formatting: fn field_text
 formatting: fn field_visible
+formatting: fn format
 formatting: fn format_currency
 formatting: fn format_date
 formatting: fn format_datetime
@@ -134,6 +136,8 @@ formatting: fn format_field
 formatting: fn format_number
 formatting: fn format_percent
 formatting: fn format_value
+formatting: fn formatter_for
+formatting: fn locale
 formatting: fn localized_label
 formatting: fn match_row_rule
 formatting: fn match_rule
@@ -150,11 +154,14 @@ formatting: fn row_style
 formatting: fn scale_fill
 formatting: fn sparkline_text
 formatting: fn to_value
+formatting: fn with_currency
 formatting: fn with_mark
 formatting: struct CellStyle
 formatting: struct ColorScale
 formatting: struct Footnote
 formatting: struct FootnoteState
+formatting: struct Formatter
+inputs: enum ExcelSheet
 inputs: fn from_arrow
 inputs: fn from_arrow_batch
 inputs: fn from_csv
@@ -164,6 +171,8 @@ inputs: fn from_duckdb
 inputs: fn from_duckdb_connection
 inputs: fn from_excel
 inputs: fn from_excel_reader
+inputs: fn from_excel_reader_with_options
+inputs: fn from_excel_with_options
 inputs: fn from_json
 inputs: fn from_json_reader
 inputs: fn from_json_reader_with_options
@@ -185,12 +194,24 @@ inputs: fn from_sqlite_connection
 inputs: fn from_toon_reader
 inputs: fn from_toon_reader_with_options
 inputs: fn from_xml
+inputs: fn from_xml_reader
+inputs: fn from_xml_reader_with_options
 inputs: fn from_xml_str
+inputs: fn from_xml_str_with_options
+inputs: fn from_xml_with_options
 inputs: fn new
 inputs: fn payload_schema
+inputs: fn with_coerce
 inputs: fn with_delimiter
+inputs: fn with_header_row
+inputs: fn with_limit
 inputs: fn with_limits
+inputs: fn with_record_tag
+inputs: fn with_sheet_index
+inputs: fn with_sheet_name
+inputs: struct ExcelOptions
 inputs: struct ReadOptions
+inputs: struct XmlOptions
 layout: const AGGREGATIONS
 layout: fn aggregate_values
 layout: fn assign_report_footnotes
@@ -223,8 +244,7 @@ lib: use inputs::from_arrow_batch
 lib: use inputs::from_duckdb_connection
 lib: use inputs::from_parquet
 lib: use inputs::from_sqlite_connection
-lib: use inputs::{from_excel, from_excel_reader}
-lib: use inputs::{from_xml, from_xml_str}
+lib: use inputs::{from_excel, from_excel_reader, from_excel_reader_with_options, from_excel_with_options, ExcelOptions, ExcelSheet}
 lib: use logging::{log_value, log_value_with_limit, MAX_LOG_FIELD}
 lib: use mcp::{handle, parse_payload, serve, PROTOCOL_VERSION}
 lib: use media::{normalize_image_src, normalize_watermark, Watermark}
@@ -484,6 +504,9 @@ report: fn currency
 report: fn data
 report: fn direction
 report: fn export_csv
+report: fn export_json
+report: fn export_jsonl
+report: fn export_markdown
 report: fn export_pdf
 report: fn export_pdf_with
 report: fn export_pdf_with_profile

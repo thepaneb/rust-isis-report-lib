@@ -1402,6 +1402,61 @@ pub fn format_value(value: &Value, format_mask: &str, locale: &str, currency: Op
     }
 }
 
+/// A formatter bound to a payload's locale and currency.
+///
+/// Mirrors the Python reference's `formatter_for(meta)` helper and its
+/// `markdown=True` binding: when the field definition sets `markdown: true`,
+/// [`format`](Self::format) renders the safe Markdown subset for HTML cells.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Formatter {
+    locale: String,
+    currency: Option<String>,
+}
+
+impl Formatter {
+    /// Create a formatter for `locale` with no currency override.
+    pub fn new(locale: impl Into<String>) -> Self {
+        Self {
+            locale: locale.into(),
+            currency: None,
+        }
+    }
+
+    /// Set the currency override (ISO code such as `USD` or `EUR`).
+    pub fn with_currency(mut self, currency: impl Into<String>) -> Self {
+        self.currency = Some(currency.into());
+        self
+    }
+
+    /// The bound locale.
+    pub fn locale(&self) -> &str {
+        &self.locale
+    }
+
+    /// The bound currency override, when present.
+    pub fn currency(&self) -> Option<&str> {
+        self.currency.as_deref()
+    }
+
+    /// Format a value using the bound locale/currency.
+    pub fn format(&self, value: &Value, format_mask: &str, field: Option<&Value>) -> Result<String> {
+        let text = format_value(value, format_mask, &self.locale, self.currency.as_deref(), field)?;
+        let markdown = field.and_then(|field| field.get("markdown")).and_then(Value::as_bool) == Some(true);
+        Ok(if markdown { markdown_html(&text) } else { text })
+    }
+}
+
+/// Build a [`Formatter`] bound to a payload's `meta.locale` and
+/// `meta.currency`, mirroring the Python reference's `formatter_for(meta)`.
+pub fn formatter_for(meta: &Value) -> Formatter {
+    let locale = meta.get("locale").and_then(Value::as_str).unwrap_or("pt-BR");
+    let formatter = Formatter::new(locale);
+    match meta.get("currency").and_then(Value::as_str) {
+        Some(currency) => formatter.with_currency(currency),
+        None => formatter,
+    }
+}
+
 /// Normalize a raw field definition with defaults (label=name, alignment=left).
 pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<Value> {
     let mut out = IndexMap::new();
@@ -2123,6 +2178,55 @@ mod tests {
             .to_string()
             .contains("built-in"));
         assert!(!available_masks().contains(&"int".to_string()));
+    }
+
+    #[test]
+    fn formatter_for_binds_locale_currency_and_markdown() {
+        let meta = Value::Object(IndexMap::from([
+            ("locale".to_string(), Value::String("en-US".to_string())),
+            ("currency".to_string(), Value::String("EUR".to_string())),
+        ]));
+        let formatter = formatter_for(&meta);
+        assert_eq!(formatter.locale(), "en-US");
+        assert_eq!(formatter.currency(), Some("EUR"));
+        assert_eq!(formatter.format(&Value::Float(1234.5), "float", None).unwrap(), "1,234.50");
+        assert_eq!(
+            formatter.format(&Value::Float(1234.5), "currency", None).unwrap(),
+            format_value(&Value::Float(1234.5), "currency", "en-US", Some("EUR"), None).unwrap()
+        );
+
+        let field = Value::Object(IndexMap::from([("markdown".to_string(), Value::Bool(true))]));
+        assert_eq!(
+            formatter
+                .format(&Value::String("**bold** *it* `code`".to_string()), "str", Some(&field))
+                .unwrap(),
+            "<strong>bold</strong> <em>it</em> <code>code</code>"
+        );
+        assert_eq!(
+            formatter
+                .format(&Value::String("<script>**x**</script>".to_string()), "str", Some(&field))
+                .unwrap(),
+            "&lt;script&gt;<strong>x</strong>&lt;/script&gt;"
+        );
+        assert_eq!(
+            formatter.format(&Value::String("**bold**".to_string()), "str", None).unwrap(),
+            "**bold**"
+        );
+        let default = formatter_for(&Value::Object(IndexMap::new()));
+        assert_eq!(default.locale(), "pt-BR");
+        assert_eq!(default.currency(), None);
+    }
+
+    #[test]
+    fn root_formatting_helpers_are_re_exported() {
+        let rule = IndexMap::from([("gt".to_string(), Value::Int(3))]);
+        assert!(crate::match_rule(&Value::Int(5), &rule).unwrap());
+        assert_eq!(
+            crate::sparkline_text(&Value::from_json(json!([1, 2, 3, 4, 5, 6, 7, 8]))),
+            SPARK_BLOCKS[1..].concat()
+        );
+        let meta = Value::from_json(json!({"locale": "pt-BR"}));
+        assert_eq!(crate::formatter_for(&meta), crate::Formatter::new("pt-BR"));
     }
 
     #[test]

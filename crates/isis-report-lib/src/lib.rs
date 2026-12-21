@@ -115,9 +115,9 @@ pub use export::{
     write_workbook, write_workbook_with_options, Column, SummaryRow, Table,
 };
 pub use formatting::{
-    available_masks, cell_style, cell_style_dict, color_scale_fill, field_text, format_value, localized_label, normalize_color_scale,
-    normalize_column_width, normalize_footnote, normalize_locale, normalize_validation, part_style, register_mask, scale_fill, CellStyle,
-    ColorScale, Footnote,
+    available_masks, cell_style, cell_style_dict, color_scale_fill, field_text, format_value, formatter_for, localized_label, match_rule,
+    normalize_color_scale, normalize_column_width, normalize_footnote, normalize_locale, normalize_validation, part_style, register_mask,
+    scale_fill, sparkline_text, CellStyle, ColorScale, Footnote, Formatter,
 };
 #[cfg(feature = "arrow")]
 pub use inputs::from_arrow_batch;
@@ -134,9 +134,11 @@ pub use inputs::{
     from_toon_reader_with_options, payload_schema, ReadOptions,
 };
 #[cfg(feature = "excel")]
-pub use inputs::{from_excel, from_excel_reader};
+pub use inputs::{from_excel, from_excel_reader, from_excel_reader_with_options, from_excel_with_options, ExcelOptions, ExcelSheet};
 #[cfg(feature = "xml")]
-pub use inputs::{from_xml, from_xml_str};
+pub use inputs::{
+    from_xml, from_xml_reader, from_xml_reader_with_options, from_xml_str, from_xml_str_with_options, from_xml_with_options, XmlOptions,
+};
 pub use layout::{
     aggregate_values, assign_report_footnotes, build_report, collect_footnotes, color_domain, convert_data, convert_layout, infer_layout,
     is_template_format, split_layout_node, template_header_layout, AGGREGATIONS,
