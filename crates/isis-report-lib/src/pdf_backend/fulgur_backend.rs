@@ -1,8 +1,9 @@
 //! Experimental pure-Rust HTML to PDF backend (fulgur + Blitz + Krilla).
 //!
 //! This is the spike described in the book: it covers HTML/CSS rendering and
-//! page setup, but not the PDF conformance post-processing (PDF/A, PDF/UA-2,
-//! attachments or encryption), which still runs on Chromium output.
+//! page setup. PDF/UA-1 metadata/artifact post-processing is applied through the
+//! shared lopdf pipeline; PDF/A, PDF/UA-2, attachments and encryption still
+//! require the Chromium backend.
 
 use super::*;
 
@@ -70,6 +71,7 @@ fn render_fulgur(request: PdfRenderRequest<'_>) -> Result<Vec<u8>, PdfError> {
     }
 
     let metadata = request.metadata;
+    let tagged = options.tagged || options.outline || request.pdf_ua;
     let mut builder = fulgur::Engine::builder()
         .page_size(page_size(options))
         .margin(fulgur::Margin {
@@ -80,7 +82,7 @@ fn render_fulgur(request: PdfRenderRequest<'_>) -> Result<Vec<u8>, PdfError> {
         })
         .landscape(options.landscape)
         .bookmarks(options.outline)
-        .tagged(request.pdf_ua || options.tagged)
+        .tagged(tagged)
         .pdf_ua(request.pdf_ua);
     if let Some(title) = &metadata.title {
         builder = builder.title(title.clone());
@@ -100,17 +102,18 @@ fn render_fulgur(request: PdfRenderRequest<'_>) -> Result<Vec<u8>, PdfError> {
                 .split(',')
                 .map(str::trim)
                 .filter(|keyword| !keyword.is_empty())
-                .map(str::to_string),
+                .map(str::to_owned),
         );
     }
     if let Some(creator) = &metadata.creator {
         builder = builder.creator(creator.clone());
     }
 
-    builder
+    let pdf = builder
         .build()
         .render(request.html)
-        .map_err(|error| PdfError::Message(error.to_string()))
+        .map_err(|error| PdfError::Message(error.to_string()))?;
+    apply_pdf_metadata_with_toc_ua2(pdf, metadata, request.pdf_ua, false, tagged, None, &[], request.toc, None)
 }
 
 #[cfg(test)]
@@ -139,6 +142,41 @@ mod tests {
         };
         let pdf = render(request).unwrap();
         assert!(pdf.starts_with(b"%PDF-"), "expected a PDF, got {:?}", &pdf[..pdf.len().min(8)]);
+    }
+
+    #[test]
+    fn pdf_ua_output_is_post_processed() {
+        let options = PdfOptions::default();
+        let metadata = PdfMetadata::new().with_title("Hello").with_language("en-US");
+        let toc = BTreeMap::new();
+        let request = PdfRenderRequest {
+            html: "<h1>Hello</h1><p>World</p>",
+            options: &options,
+            metadata: &metadata,
+            pdf_ua: true,
+            pdf_ua2: false,
+            pdf_a: None,
+            attachments: &[],
+            toc: &toc,
+            encryption: None,
+        };
+        let pdf = render(request).unwrap();
+        let doc = lopdf::Document::load_mem(&pdf).unwrap();
+        let catalog = doc.catalog().unwrap();
+        assert!(catalog.get(b"StructTreeRoot").is_ok());
+        assert!(catalog.get(b"MarkInfo").is_ok());
+        assert!(catalog.get(b"Lang").is_ok());
+        for (_, page_id) in doc.get_pages() {
+            let decoded = lopdf::content::Content::decode(&doc.get_page_content(page_id)).unwrap();
+            let mut depth = 0i32;
+            for op in &decoded.operations {
+                match op.operator.as_str() {
+                    "BDC" | "BMC" => depth += 1,
+                    "EMC" => depth -= 1,
+                    _ => assert!(depth > 0, "untagged operator {:?} on page {page_id:?}", op.operator),
+                }
+            }
+        }
     }
 
     #[test]
