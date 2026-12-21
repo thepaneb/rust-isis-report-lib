@@ -36,6 +36,7 @@ All notable changes to this project are documented here. The format follows
 - HTML template drift aligned with the Python reference (`.table-caption` styles and macro whitespace), so all six differential formats are byte-identical across 30 seeded cases.
 - The MCP server exposes `export_xlsx` and `write_parquet` (base64-encoded binary outputs, listed when built with the `xlsx`/`parquet` features).
 - MCP resources and prompts: `resources/list`/`resources/read` expose `isis-report://skill` (`SKILL.md`) and `isis-report://payload-schema`, `prompts/list`/`prompts/get` expose `render_report`, and `initialize` advertises the `resources` and `prompts` capabilities.
+- WASM bindings and playground: `generateMarkdown`, `generateJson` and `generateJsonl` join the browser exports, with buttons in the playground page and coverage in the Node smoke test.
 
 ## [2.0.0] - 2026-12-18
 

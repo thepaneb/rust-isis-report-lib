@@ -1,8 +1,8 @@
 # Playground
 
 A static page that runs `isis-report-lib` in the browser through the wasm
-bindings (`wasm` feature): paste a JSON payload and render HTML, text, CSV or
-XLSX locally, with no server.
+bindings (`wasm` feature): paste a JSON payload and render HTML, text, CSV,
+Markdown, JSON, JSONL or XLSX locally, with no server.
 
 ## Build the wasm package
 

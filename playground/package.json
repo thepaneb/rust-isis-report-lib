@@ -1,7 +1,7 @@
 {
   "name": "isis-report-lib",
   "version": "1.3.0",
-  "description": "Tabular reports with hierarchical layouts in the browser: HTML, CSV, text and XLSX from one JSON payload, compiled to WebAssembly.",
+  "description": "Tabular reports with hierarchical layouts in the browser: HTML, CSV, text, Markdown, JSON, JSONL and XLSX from one JSON payload, compiled to WebAssembly.",
   "license": "MIT",
   "repository": {
     "type": "git",

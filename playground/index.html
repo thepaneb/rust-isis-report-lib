@@ -80,8 +80,8 @@
   <body>
     <h1>isis-report playground</h1>
     <p>
-      Cole um payload JSON e renderize HTML, texto, CSV ou XLSX no navegador -
-      tudo roda no wasm, sem servidor.
+      Cole um payload JSON e renderize HTML, texto, CSV, Markdown, JSON, JSONL
+      ou XLSX no navegador - tudo roda no wasm, sem servidor.
     </p>
     <textarea id="payload" spellcheck="false">
 {
@@ -100,13 +100,25 @@
       <button data-action="html">Render HTML</button>
       <button data-action="text">Texto</button>
       <button data-action="csv">CSV</button>
+      <button data-action="markdown">Markdown</button>
+      <button data-action="json">JSON</button>
+      <button data-action="jsonl">JSONL</button>
       <button data-action="xlsx">XLSX</button>
     </div>
     <div id="status"></div>
     <pre id="output"></pre>
     <iframe id="preview" title="Prévia HTML"></iframe>
     <script type="module">
-      import init, { generateCsv, generateXlsx, renderHtml, renderText } from "./pkg/isis_report_lib.js";
+      import init from "./pkg/isis_report_lib.js";
+      import {
+        generateCsv,
+        generateJson,
+        generateJsonl,
+        generateMarkdown,
+        generateXlsx,
+        renderHtml,
+        renderText,
+      } from "./pkg/isis_report_lib.js";
 
       const payload = document.querySelector("#payload");
       const output = document.querySelector("#output");
@@ -131,6 +143,15 @@
         },
         csv() {
           output.textContent = generateCsv(payload.value, ",", true);
+        },
+        markdown() {
+          output.textContent = generateMarkdown(payload.value);
+        },
+        json() {
+          output.textContent = generateJson(payload.value);
+        },
+        jsonl() {
+          output.textContent = generateJsonl(payload.value);
         },
         xlsx() {
           const bytes = generateXlsx(payload.value);

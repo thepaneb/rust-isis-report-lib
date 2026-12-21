@@ -66,6 +66,9 @@ The `wasm` feature now ships the wrapper in `src/wasm.rs` (compiled only for
 | `renderHtml` | `wasm::render_html` | intermediate HTML |
 | `renderText` | `wasm::render_text` | visible-only, sanitized text |
 | `generateCsv` | `wasm::generate_csv` | CSV text (`delimiter`, `bom`) |
+| `generateMarkdown` | `wasm::generate_markdown` | GitHub-flavored Markdown text |
+| `generateJson` | `wasm::generate_json` | JSON dataset document |
+| `generateJsonl` | `wasm::generate_jsonl` | JSON Lines rows |
 | `generateXlsx` | `wasm::generate_xlsx` | XLSX bytes (with the `xlsx` feature) |
 | `payloadSchema` | `wasm::payload_schema` | payload JSON Schema |
 
