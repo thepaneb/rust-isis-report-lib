@@ -47,6 +47,10 @@ All notable changes to this project are documented here. The format follows
 - PyO3 bindings: `isis_report_rs` adds `generate_markdown`, `generate_json`, `generate_jsonl` and `write_parquet(payload_json, table=None)` (Parquet bytes, `parquet` feature).
 
 ### Documentation
+- Added a migration toolbox page (init, schema, validate, serve, lint, diff,
+  chart, PDF inspection, MCP, GitHub Action and GHCR container) and a
+  step-by-step JasperReports migration checklist in EN/PT; refreshed the
+  GitHub Action defaults and docs for the 2.x CLI.
 - Refreshed the Python parity audit matrix to 38 test files / 743 test functions
   (adding accessibility, artifacts, QR codes, concurrency, typed errors,
   `Report` and theme rows) and extended `parity/update_parity_counts.py` to keep
