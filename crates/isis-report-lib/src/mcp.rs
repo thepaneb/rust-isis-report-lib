@@ -302,6 +302,12 @@ fn tools() -> Vec<Value> {
             &payload,
             &["payload"],
         ),
+        tool(
+            "diff_payloads",
+            "Compare the rendered output of two JSON payloads as a unified diff (html, csv, text, markdown, json or jsonl).",
+            &[("left", "string", true), ("right", "string", true), ("format", "string", false)],
+            &["left", "right"],
+        ),
     ];
     #[cfg(feature = "xlsx")]
     items.push(tool(
@@ -340,6 +346,25 @@ fn call_tool(params: &Value) -> Result<String> {
             .as_object()
             .ok_or_else(|| Error::option("Missing chart spec (a JSON object is required)"))?;
         return crate::charts::build_chart(object);
+    }
+    if name == "diff_payloads" {
+        let left = parse_payload(arguments.get("left").and_then(Value::as_str).unwrap_or_default())?;
+        let right = parse_payload(arguments.get("right").and_then(Value::as_str).unwrap_or_default())?;
+        let format = arguments.get("format").and_then(Value::as_str).unwrap_or("html");
+        let format = match format {
+            "html" | "csv" | "text" | "markdown" | "json" | "jsonl" => format,
+            other => {
+                return Err(Error::option(format!(
+                    "Unknown diff format: {other} (expected html, csv, text, markdown, json or jsonl)"
+                )))
+            }
+        };
+        let left = crate::api::render_diff_input(&left, format, ',')?;
+        let right = crate::api::render_diff_input(&right, format, ',')?;
+        if left == right {
+            return Ok("identical".to_string());
+        }
+        return Ok(crate::api::unified_diff(&left, &right, 3, "left", "right"));
     }
     let payload_text = arguments.get("payload").and_then(Value::as_str).unwrap_or_default();
     let payload = parse_payload(payload_text)?;
@@ -442,7 +467,7 @@ mod tests {
             .and_then(|result| result.get("tools"))
             .and_then(Value::as_array)
             .unwrap();
-        let expected_tools = 9 + usize::from(cfg!(feature = "xlsx")) + usize::from(cfg!(feature = "parquet"));
+        let expected_tools = 10 + usize::from(cfg!(feature = "xlsx")) + usize::from(cfg!(feature = "parquet"));
         assert_eq!(tools.len(), expected_tools);
 
         let notification = value(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
@@ -529,6 +554,60 @@ mod tests {
             "id": 7,
             "method": "tools/call",
             "params": {"name": "render_chart", "arguments": {"spec": {"kind": "nope"}}}
+        })))
+        .unwrap();
+        assert_eq!(
+            response
+                .get("result")
+                .and_then(|result| result.get("isError"))
+                .and_then(Value::as_bool),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn diff_payloads_tool_compares_rendered_outputs() {
+        let left = json!({"meta": {"title": "A"}, "layout": {"a": {"label": "A"}}, "data": [{"a": 1}]}).to_string();
+        let right = json!({"meta": {"title": "B"}, "layout": {"a": {"label": "A"}}, "data": [{"a": 1}]}).to_string();
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 22,
+            "method": "tools/call",
+            "params": {"name": "diff_payloads", "arguments": {"left": left, "right": right, "format": "csv"}}
+        })))
+        .unwrap();
+        let result = response.get("result").unwrap();
+        assert_eq!(result.get("isError").and_then(Value::as_bool), Some(false));
+        let text = result
+            .get("content")
+            .and_then(Value::as_array)
+            .and_then(|items| items[0].get("text"))
+            .and_then(Value::as_str)
+            .unwrap();
+        assert!(text.starts_with("--- left\n+++ right\n"), "{text}");
+        assert!(text.contains("-# A") && text.contains("+# B"), "{text}");
+
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 23,
+            "method": "tools/call",
+            "params": {"name": "diff_payloads", "arguments": {"left": left, "right": left, "format": "json"}}
+        })))
+        .unwrap();
+        let text = response
+            .get("result")
+            .and_then(|result| result.get("content"))
+            .and_then(Value::as_array)
+            .and_then(|items| items[0].get("text"))
+            .and_then(Value::as_str)
+            .unwrap();
+        assert_eq!(text, "identical");
+
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 24,
+            "method": "tools/call",
+            "params": {"name": "diff_payloads", "arguments": {"left": left, "right": left, "format": "nope"}}
         })))
         .unwrap();
         assert_eq!(

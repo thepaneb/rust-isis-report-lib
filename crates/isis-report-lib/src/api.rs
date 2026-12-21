@@ -544,3 +544,174 @@ impl ReportService {
             .await
     }
 }
+
+pub(crate) fn render_diff_input(payload: &Value, format: &str, delimiter: char) -> Result<String> {
+    match format {
+        "html" => render_html(payload, None, "tabular.jinja", false, None),
+        "csv" => generate_csv(payload, delimiter, false, None),
+        "text" => render_text(payload, true, None),
+        "markdown" => generate_markdown(payload, None),
+        "json" => generate_json(payload, None),
+        "jsonl" => generate_jsonl(payload, None),
+        other => Err(Error::option(format!(
+            "Unknown diff format: {other} (expected html, csv, text, markdown, json or jsonl)"
+        ))),
+    }
+}
+
+/// One line-level edit operation.
+enum LineOp {
+    Equal(usize),
+    Delete(usize),
+    Insert(usize),
+}
+
+/// Shortest-edit line operations via LCS (`None` for very large inputs).
+fn line_ops(left: &[&str], right: &[&str]) -> Option<Vec<LineOp>> {
+    let (n, m) = (left.len(), right.len());
+    if n.saturating_mul(m) > 2_000_000 {
+        return None;
+    }
+    let width = m + 1;
+    let mut dp = vec![0u32; (n + 1) * width];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            dp[i * width + j] = if left[i] == right[j] {
+                dp[(i + 1) * width + j + 1] + 1
+            } else {
+                dp[(i + 1) * width + j].max(dp[i * width + j + 1])
+            };
+        }
+    }
+    let mut ops = Vec::with_capacity(n + m);
+    let (mut i, mut j) = (0, 0);
+    while i < n && j < m {
+        if left[i] == right[j] {
+            ops.push(LineOp::Equal(i));
+            i += 1;
+            j += 1;
+        } else if dp[(i + 1) * width + j] >= dp[i * width + j + 1] {
+            ops.push(LineOp::Delete(i));
+            i += 1;
+        } else {
+            ops.push(LineOp::Insert(j));
+            j += 1;
+        }
+    }
+    while i < n {
+        ops.push(LineOp::Delete(i));
+        i += 1;
+    }
+    while j < m {
+        ops.push(LineOp::Insert(j));
+        j += 1;
+    }
+    Some(ops)
+}
+
+/// Unified diff of two texts (one hunk per changed region).
+pub(crate) fn unified_diff(left: &str, right: &str, context: usize, left_name: &str, right_name: &str) -> String {
+    let left_lines: Vec<&str> = left.lines().collect();
+    let right_lines: Vec<&str> = right.lines().collect();
+    let Some(ops) = line_ops(&left_lines, &right_lines) else {
+        return block_diff(&left_lines, &right_lines, context, left_name, right_name);
+    };
+    let changes: Vec<usize> = ops
+        .iter()
+        .enumerate()
+        .filter(|(_, op)| !matches!(op, LineOp::Equal(_)))
+        .map(|(index, _)| index)
+        .collect();
+    if changes.is_empty() {
+        return String::new();
+    }
+    let mut groups: Vec<(usize, usize)> = Vec::new();
+    for &index in &changes {
+        match groups.last_mut() {
+            Some((_, end)) if index <= *end + 2 * context + 1 => *end = index,
+            _ => groups.push((index, index)),
+        }
+    }
+    let mut out = format!("--- {left_name}\n+++ {right_name}\n");
+    for (first, last) in groups {
+        let start = first.saturating_sub(context);
+        let end = (last + context).min(ops.len() - 1);
+        let mut left_line = 1;
+        let mut right_line = 1;
+        for op in &ops[..start] {
+            match op {
+                LineOp::Equal(_) => {
+                    left_line += 1;
+                    right_line += 1;
+                }
+                LineOp::Delete(_) => left_line += 1,
+                LineOp::Insert(_) => right_line += 1,
+            }
+        }
+        let (mut left_count, mut right_count) = (0, 0);
+        let mut body = String::new();
+        for op in &ops[start..=end] {
+            match op {
+                LineOp::Equal(i) => {
+                    body.push_str(&format!(" {}\n", left_lines[*i]));
+                    left_count += 1;
+                    right_count += 1;
+                }
+                LineOp::Delete(i) => {
+                    body.push_str(&format!("-{}\n", left_lines[*i]));
+                    left_count += 1;
+                }
+                LineOp::Insert(j) => {
+                    body.push_str(&format!("+{}\n", right_lines[*j]));
+                    right_count += 1;
+                }
+            }
+        }
+        out.push_str(&format!("@@ -{left_line},{left_count} +{right_line},{right_count} @@\n"));
+        out.push_str(&body);
+    }
+    out
+}
+
+/// Single-hunk fallback for very large inputs.
+fn block_diff(left_lines: &[&str], right_lines: &[&str], context: usize, left_name: &str, right_name: &str) -> String {
+    let mut prefix = 0;
+    while prefix < left_lines.len() && prefix < right_lines.len() && left_lines[prefix] == right_lines[prefix] {
+        prefix += 1;
+    }
+    let mut suffix = 0;
+    while suffix < left_lines.len() - prefix
+        && suffix < right_lines.len() - prefix
+        && left_lines[left_lines.len() - 1 - suffix] == right_lines[right_lines.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+    if prefix == left_lines.len() && prefix == right_lines.len() {
+        return String::new();
+    }
+    let left_change_end = left_lines.len() - suffix;
+    let right_change_end = right_lines.len() - suffix;
+    let start = prefix.saturating_sub(context);
+    let left_stop = (left_change_end + context).min(left_lines.len());
+    let right_stop = (right_change_end + context).min(right_lines.len());
+    let mut out = format!(
+        "--- {left_name}\n+++ {right_name}\n@@ -{},{} +{},{} @@\n",
+        start + 1,
+        left_stop - start,
+        start + 1,
+        right_stop - start
+    );
+    for line in &left_lines[start..prefix] {
+        out.push_str(&format!(" {line}\n"));
+    }
+    for line in &left_lines[prefix..left_change_end] {
+        out.push_str(&format!("-{line}\n"));
+    }
+    for line in &right_lines[prefix..right_change_end] {
+        out.push_str(&format!("+{line}\n"));
+    }
+    for line in &left_lines[left_change_end..left_stop] {
+        out.push_str(&format!(" {line}\n"));
+    }
+    out
+}
