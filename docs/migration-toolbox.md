@@ -12,7 +12,7 @@ Everything runs locally and fails closed on invalid input; run
 | --- | --- | --- |
 | Scaffold a project | `isis-report init [dir] [--force]` | Writes `payload.json`, `templates/report.jinja` and `README.md` |
 | Print the payload JSON Schema | `isis-report schema [--output schema.json]` | Schema for the `meta` + `layout`/`sections` + `data` contract |
-| Validate a payload and quota limits | `isis-report validate <input> [--json]` | Reads JSON, JSONL, TOON, CSV or Markdown; `--json` for CI |
+| Validate payload, template and quota limits | `isis-report validate <input> [--json] [--template-dir DIR --template-name NAME]` | Consolidated report with payload summary, effective limits, template variables/unknown variables and errors |
 | Preview HTML live | `isis-report serve <input> [--open] [--watch] [--port N]` | Binds to `127.0.0.1`; `--watch` reloads when input or templates change |
 | Lint a custom template | `isis-report lint <template> --input <payload> [--template-dir DIR]` | Reports variables and unknown names |
 | Compare two payloads | `isis-report diff <left> <right> [--format ...] [--context N]` | Unified diff of HTML, CSV, text, Markdown, JSON or JSONL |
@@ -37,13 +37,20 @@ guardrails for an agent.
 
 ## Validate and preview
 
-`validate` checks the payload shape, quotas and required fields, then prints a
-summary. Pass `--json` for CI; optional flags are `--max-rows`, `--max-bytes`,
+`validate` checks the payload shape, quotas, required fields and the selected
+template; sections payloads auto-select `sections.jinja` when the default
+`tabular.jinja` is kept. `--template-dir` layers custom templates and
+`--template-name` selects one. Pass `--json` for CI: the consolidated report
+contains `valid`, the payload summary, effective `limits`, `template` (`name`,
+`valid`, `variables`, `unknown_variables`) and `errors`, including template
+findings and payload failures. Other flags are `--max-rows`, `--max-bytes`,
 `--unlimited`, `--delimiter` and `--input-format` (auto-detected from `.json`,
-`.jsonl`, `.toon`, `.csv`, `.md` or `.markdown` files).
+`.jsonl`, `.toon`, `.csv`, `.md` or `.markdown` files). Validation failures
+exit 1; `--json` still returns the report with `valid: false`.
 
 ```console
 isis-report validate report.json --json
+isis-report validate report.json --template-dir templates --template-name report.jinja --json
 isis-report validate rows.csv --max-rows 10000
 isis-report serve report.json --open --watch
 ```

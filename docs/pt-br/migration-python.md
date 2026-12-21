@@ -106,9 +106,11 @@ Action e a configuração MCP. Os destaques:
   `--input-format markdown` (ou um caminho `.md`/`.markdown`).
 - **Pré-visualização e validação:** `isis-report serve <input> [--open] [--watch]`
   re-renderiza HTML localmente, `isis-report init [dir]` cria um projeto inicial,
-  `isis-report schema` imprime o JSON Schema do payload, `isis-report validate <input> [--json]`
-  valida e resume um payload, e `isis-report lint <template> --input <payload>`
-  checa um template contra o contexto de renderização.
+  `isis-report schema` imprime o JSON Schema do payload, `isis-report validate <input> [--json] [--template-dir DIR --template-name NAME]`
+  valida o payload e o template selecionado em um relatório JSON consolidado
+  (resumo do payload, limites efetivos, variáveis/desconhecidas do template e
+  erros), e `isis-report lint <template> --input <payload>` checa um template
+  contra o contexto de renderização.
 - **Comparação e inspeção:** `isis-report diff <left> <right> [--format html|csv|text|markdown|json|jsonl]`
   imprime um diff unificado de dois payloads, `isis-report chart <spec.json>`
   renderiza qualquer spec de gráfico em SVG, `isis-report structure <pdf> [--json]`

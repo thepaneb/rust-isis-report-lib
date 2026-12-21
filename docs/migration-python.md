@@ -105,9 +105,11 @@ GitHub Action and MCP setup. The highlights:
   `--input-format markdown` (or a `.md`/`.markdown` path).
 - **Preview and validation:** `isis-report serve <input> [--open] [--watch]`
   re-renders HTML locally, `isis-report init [dir]` scaffolds a starter project,
-  `isis-report schema` prints the payload JSON Schema, `isis-report validate <input> [--json]`
-  validates and summarizes a payload, and `isis-report lint <template> --input <payload>`
-  checks a template against the rendering context.
+  `isis-report schema` prints the payload JSON Schema, `isis-report validate <input> [--json] [--template-dir DIR --template-name NAME]`
+  validates the payload and selected template into one consolidated JSON report
+  (payload summary, effective limits, template variables/unknown variables and
+  errors), and `isis-report lint <template> --input <payload>` checks a template
+  against the rendering context.
 - **Comparison and inspection:** `isis-report diff <left> <right> [--format html|csv|text|markdown|json|jsonl]`
   prints a unified diff of two payloads, `isis-report chart <spec.json>` renders
   any chart spec to SVG, `isis-report structure <pdf> [--json]` dumps a PDF

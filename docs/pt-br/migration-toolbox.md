@@ -13,7 +13,7 @@ versão instalada.
 | --- | --- | --- |
 | Criar um projeto | `isis-report init [dir] [--force]` | Grava `payload.json`, `templates/report.jinja` e `README.md` |
 | Imprimir o JSON Schema do payload | `isis-report schema [--output schema.json]` | Schema do contrato `meta` + `layout`/`sections` + `data` |
-| Validar payload e limites de quota | `isis-report validate <input> [--json]` | Lê JSON, JSONL, TOON, CSV ou Markdown; `--json` para CI |
+| Validar payload, template e limites de quota | `isis-report validate <input> [--json] [--template-dir DIR --template-name NAME]` | Relatório consolidado com resumo do payload, limites efetivos, variáveis/desconhecidas do template e erros |
 | Pré-visualizar HTML ao vivo | `isis-report serve <input> [--open] [--watch] [--port N]` | Escuta em `127.0.0.1`; `--watch` recarrega quando a entrada ou os templates mudam |
 | Lint de template customizado | `isis-report lint <template> --input <payload> [--template-dir DIR]` | Informa variáveis e nomes desconhecidos |
 | Comparar dois payloads | `isis-report diff <left> <right> [--format ...] [--context N]` | Diff unificado de HTML, CSV, texto, Markdown, JSON ou JSONL |
@@ -38,13 +38,21 @@ guardrails para um agente.
 
 ## Validar e pré-visualizar
 
-`validate` checa a forma do payload, quotas e campos obrigatórios e imprime um
-resumo. Passe `--json` para CI; flags opcionais são `--max-rows`, `--max-bytes`,
-`--unlimited`, `--delimiter` e `--input-format` (detectado por `.json`,
-`.jsonl`, `.toon`, `.csv`, `.md` ou `.markdown`).
+`validate` checa a forma do payload, quotas, campos obrigatórios e o template
+selecionado; payloads de seções escolhem `sections.jinja` quando o padrão
+`tabular.jinja` é mantido. `--template-dir` coloca templates customizados por
+cima dos embutidos e `--template-name` seleciona um. Passe `--json` para CI: o
+relatório consolidado contém `valid`, o resumo do payload, os `limits`
+efetivos, `template` (`name`, `valid`, `variables`, `unknown_variables`) e
+`errors`, incluindo achados de template e falhas de payload. Outras flags são
+`--max-rows`, `--max-bytes`, `--unlimited`, `--delimiter` e `--input-format`
+(detectado por `.json`, `.jsonl`, `.toon`, `.csv`, `.md` ou `.markdown`).
+Falhas de validação saem com código 1; `--json` ainda devolve o relatório com
+`valid: false`.
 
 ```console
 isis-report validate report.json --json
+isis-report validate report.json --template-dir templates --template-name report.jinja --json
 isis-report validate rows.csv --max-rows 10000
 isis-report serve report.json --open --watch
 ```

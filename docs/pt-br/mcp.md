@@ -13,7 +13,7 @@ envolve a biblioteca para que um agente renderize relatórios sem lançar a CLI:
 | `generate_json` | `payload` | documento JSON do dataset |
 | `generate_jsonl` | `payload` | linhas JSON Lines |
 | `render_chart` | `spec` (objeto de spec de gráfico) | o SVG do gráfico |
-| `validate_payload` | `payload` | resumo JSON (validade, tabelas, colunas, sumário, seções) |
+| `validate_payload` | `payload`, `template_name`, `template_dir`, `max_rows`, `max_bytes` opcionais | relatório JSON consolidado (validade, resumo do payload, limites efetivos, variáveis/desconhecidas do template, erros) |
 | `diff_payloads` | `left`, `right`, `format` opcional | diff unificado das saídas renderizadas (ou `identical`) |
 | `export_xlsx` | `payload` | `.xlsx` em base64 (feature `xlsx`) |
 | `write_parquet` | `payload`, `table` opcional | arquivo Parquet em base64 (feature `parquet`) |
@@ -60,6 +60,11 @@ Aponte um cliente MCP para o binário:
 - Os payloads são não confiáveis: passam pela mesma validação da biblioteca, e
   um payload inválido volta como erro de ferramenta (`isError: true`) com
   mensagem clara.
+- `validate_payload` também faz lint do template selecionado (o embutido por
+  padrão, escolhendo `sections.jinja` para payloads de seções). O `template_dir`
+  opcional lê templates de um diretório local confiável; variáveis
+  desconhecidas, erros de limite e falhas de template voltam juntos em um único
+  relatório JSON.
 - O backend de PDF não é exposto pelas ferramentas MCP.
 - `export_xlsx` e `write_parquet` só aparecem quando o servidor é compilado com
   as features `xlsx` / `parquet`; os resultados são texto em base64.

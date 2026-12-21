@@ -88,8 +88,10 @@ cat rows.jsonl | isis-report generate - --input-format jsonl --format csv -o -
   explicit `--input-format`; stdin requires `--input-format`.
 - `isis-report diff` compares `html`, `csv`, `text`, `markdown`, `json` or
   `jsonl` and exits 0 when identical, 1 when different.
-- `isis-report validate` checks the payload and quota limits and prints a
-  summary; `isis-report lint` checks a template against a payload.
+- `isis-report validate` checks the payload, quotas and selected template
+  (`--template-dir`/`--template-name`) and returns a consolidated JSON report
+  with `--json` (payload summary, effective limits, template variables/unknown
+  variables and errors); `isis-report lint` checks a template against a payload.
 - Custom templates: layer files with `--template-dir`; the bundled
   `components.jinja` provides `cover`, `signature_block`, `disclaimer` and
   `kpi_grid` macros.
@@ -110,6 +112,8 @@ cat rows.jsonl | isis-report generate - --input-format jsonl --format csv -o -
 `render_chart`, `diff_payloads`, `validate_payload`, `export_xlsx` and
 `write_parquet`, plus the `isis-report://skill` and
 `isis-report://payload-schema` resources and the `render_report` prompt.
+`validate_payload` accepts optional `template_name`, `template_dir`, `max_rows`
+and `max_bytes` arguments and returns one consolidated JSON report.
 
 ## Guardrails
 
