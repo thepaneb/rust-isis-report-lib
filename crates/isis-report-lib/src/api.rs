@@ -283,11 +283,11 @@ pub fn generate_many(payloads: &[Value], max_concurrency: usize, limits: Option<
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .map_err(|error| Error::pdf(format!("Cannot start the PDF runtime: {error}")))?;
+            .map_err(|error| Error::pdf_field("runtime", format!("Cannot start the PDF runtime: {error}")))?;
         runtime.block_on(generate_many_async(&payloads, max_concurrency, None, None, "tabular.jinja", limits))
     })
     .join()
-    .map_err(|_| Error::pdf("PDF worker thread panicked"))?;
+    .map_err(|_| Error::pdf_field("worker", "PDF worker thread panicked"))?;
     outcome
 }
 
@@ -316,7 +316,7 @@ pub fn generate_many_with(
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .map_err(|error| Error::pdf(format!("Cannot start the PDF runtime: {error}")))?;
+            .map_err(|error| Error::pdf_field("runtime", format!("Cannot start the PDF runtime: {error}")))?;
         runtime.block_on(generate_many_async(
             &payloads,
             max_concurrency,
@@ -327,7 +327,7 @@ pub fn generate_many_with(
         ))
     })
     .join()
-    .map_err(|_| Error::pdf("PDF worker thread panicked"))?
+    .map_err(|_| Error::pdf_field("worker", "PDF worker thread panicked"))?
 }
 
 /// Async HTML render (parity alias).
@@ -553,9 +553,10 @@ pub(crate) fn render_diff_input(payload: &Value, format: &str, delimiter: char) 
         "markdown" => generate_markdown(payload, None),
         "json" => generate_json(payload, None),
         "jsonl" => generate_jsonl(payload, None),
-        other => Err(Error::option(format!(
-            "Unknown diff format: {other} (expected html, csv, text, markdown, json or jsonl)"
-        ))),
+        other => Err(Error::option_field(
+            "format",
+            format!("Unknown diff format: {other} (expected html, csv, text, markdown, json or jsonl)"),
+        )),
     }
 }
 

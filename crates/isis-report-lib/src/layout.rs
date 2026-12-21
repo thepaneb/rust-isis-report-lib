@@ -153,10 +153,10 @@ fn child_records(record: &Value, key: &str) -> Result<Vec<Value>> {
     let value = record.get(key);
     match value {
         None | Some(Value::Null) => Ok(Vec::new()),
-        Some(value) if value.is_object() || !value.is_array() => Err(Error::option(format!(
-            "Group field {key:?} must be a list of records, got {}",
-            type_name(value)
-        ))),
+        Some(value) if value.is_object() || !value.is_array() => Err(Error::option_field(
+            key,
+            format!("Group field {key:?} must be a list of records, got {}", type_name(value)),
+        )),
         Some(value) => Ok(value
             .as_array()
             .map(|rows| rows.iter().filter(|row| row.is_object()).cloned().collect())
@@ -477,7 +477,7 @@ pub fn convert_data(data_raw: &[Value], layout_raw: &IndexMap<String, Value>) ->
     let mut items = Vec::new();
     for record in data_raw {
         let Some(record) = record.as_object() else {
-            return Err(Error::option("Invalid data record (must be an object)"));
+            return Err(Error::option_field("data", "Invalid data record (must be an object)"));
         };
         let mut fields = IndexMap::new();
         let mut groups = Vec::new();
@@ -911,10 +911,13 @@ fn build_layout(node: &IndexMap<String, Value>, rows: &[Value]) -> Result<Value>
         let (sub_fields, _, sub_options) = split_layout_node(sub);
         if let Some(title) = sub_options.get("title") {
             let Some(title) = title.as_str().map(str::trim).filter(|title| !title.is_empty()) else {
-                return Err(Error::option(format!(
-                    "Invalid $title for detail list {group_key:?} (must be a non-empty string): {}",
-                    pyops::py_str(title)
-                )));
+                return Err(Error::option_field(
+                    "$title",
+                    format!(
+                        "Invalid $title for detail list {group_key:?} (must be a non-empty string): {}",
+                        pyops::py_str(title)
+                    ),
+                ));
             };
             detail_titles.insert(group_key.clone(), Value::String(title.to_string()));
         }
@@ -943,10 +946,10 @@ fn build_layout(node: &IndexMap<String, Value>, rows: &[Value]) -> Result<Value>
         let value = match page_break.as_str() {
             Some(value @ ("before" | "after")) => value,
             _ => {
-                return Err(Error::option(format!(
-                    "Invalid $page_break (expected before|after): {}",
-                    pyops::py_str(page_break)
-                )))
+                return Err(Error::option_field(
+                    "$page_break",
+                    format!("Invalid $page_break (expected before|after): {}", pyops::py_str(page_break)),
+                ))
             }
         };
         fragment.insert("page_break".to_string(), Value::String(value.to_string()));

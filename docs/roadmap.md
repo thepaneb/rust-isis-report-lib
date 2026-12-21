@@ -95,8 +95,9 @@ Updated after the `2.0.0` release.
 
 - Move the Chromium backend into `isis-report-pdf` once that crate is
   published: the `PdfRenderer` port already isolates it from the service.
-- The 2.0 `*_field` migration is complete in production paths; remaining
-  test-only call sites are optional hygiene.
+- The 2.0 `*_field` migration is complete across production paths and examples;
+  only the `error.rs` tests that exercise the legacy convenience constructors
+  call them directly.
 
 ### Python parity
 

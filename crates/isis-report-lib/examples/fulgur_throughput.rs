@@ -30,7 +30,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         match mode.as_str() {
             "chromium" => service.generate_pdf_prepared(&prepared, &options),
             "fulgur" => service.render_pdf_prepared_with_profile(&prepared, &options, &profile, &FulgurRenderer),
-            other => Err(isis_report_lib::Error::option(format!("unknown mode {other} (chromium|fulgur)"))),
+            other => Err(isis_report_lib::Error::option_field(
+                "mode",
+                format!("unknown mode {other} (chromium|fulgur)"),
+            )),
         }
     };
 

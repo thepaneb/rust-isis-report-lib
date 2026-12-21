@@ -104,6 +104,9 @@ Atualizado após a release `1.3.0`.
 - No 2.0, trocar os payloads `String` das variantes de `Error` por campos
   tipados: `ErrorKind` e as variantes de adaptador com `source` já chegaram na
   1.x.
+- A migração 2.0 `*_field` está completa em produção e nos exemplos; apenas os
+  testes de `error.rs` que exercitam os construtores legados os chamam
+  diretamente.
 
 ### Paridade com o Python
 

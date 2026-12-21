@@ -83,7 +83,7 @@ fn icu_locale(normalized: &str) -> Result<Locale> {
 fn decimal_formatter(normalized: &str) -> Result<Arc<DecimalFormatter>> {
     if let Some(formatter) = DECIMAL_CACHE
         .lock()
-        .map_err(|_| Error::option("Locale formatter cache is poisoned"))?
+        .map_err(|_| Error::option_field("locale", "Locale formatter cache is poisoned"))?
         .get(normalized)
         .cloned()
     {
@@ -95,7 +95,7 @@ fn decimal_formatter(normalized: &str) -> Result<Arc<DecimalFormatter>> {
     let formatter = Arc::new(formatter);
     DECIMAL_CACHE
         .lock()
-        .map_err(|_| Error::option("Locale formatter cache is poisoned"))?
+        .map_err(|_| Error::option_field("locale", "Locale formatter cache is poisoned"))?
         .insert(normalized.to_string(), formatter.clone());
     Ok(formatter)
 }
@@ -464,7 +464,7 @@ where
     }
     let mut registry = custom_masks()
         .write()
-        .map_err(|_| Error::option("Custom mask registry is poisoned"))?;
+        .map_err(|_| Error::option_field("mask", "Custom mask registry is poisoned"))?;
     registry.insert(clean.to_string(), Arc::new(formatter));
     CUSTOM_MASK_COUNT.fetch_add(1, Ordering::Release);
     Ok(())
@@ -1475,11 +1475,14 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
     );
     if let Some(value) = field_def.get("aggregate") {
         let Some(aggregate) = value.as_str().filter(|aggregate| crate::layout::AGGREGATIONS.contains(aggregate)) else {
-            return Err(Error::option(format!(
-                "Invalid aggregate for field {name:?} (expected one of {:?}): {}",
-                crate::layout::AGGREGATIONS,
-                pyops::py_repr(value)
-            )));
+            return Err(Error::option_field(
+                name,
+                format!(
+                    "Invalid aggregate for field {name:?} (expected one of {:?}): {}",
+                    crate::layout::AGGREGATIONS,
+                    pyops::py_repr(value)
+                ),
+            ));
         };
         out.insert("aggregate".to_string(), Value::String(aggregate.to_string()));
     }
@@ -1508,9 +1511,10 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
     }
     if let Some(value) = field_def.get("data_bar") {
         let Some(flag) = value.as_bool() else {
-            return Err(Error::option(format!(
-                "Invalid data_bar for field {name:?} (must be true/false): {value:?}"
-            )));
+            return Err(Error::option_field(
+                name,
+                format!("Invalid data_bar for field {name:?} (must be true/false): {value:?}"),
+            ));
         };
         out.insert("data_bar".to_string(), Value::Bool(flag));
     }
@@ -1526,49 +1530,59 @@ pub fn format_field(name: &str, field_def: &IndexMap<String, Value>) -> Result<V
     }
     if let Some(value) = field_def.get("spanner") {
         let Some(spanner) = value.as_str().map(str::trim).filter(|spanner| !spanner.is_empty()) else {
-            return Err(Error::option(format!(
-                "Invalid spanner for field {name:?} (must be a non-empty string): {}",
-                pyops::py_repr(value)
-            )));
+            return Err(Error::option_field(
+                name,
+                format!(
+                    "Invalid spanner for field {name:?} (must be a non-empty string): {}",
+                    pyops::py_repr(value)
+                ),
+            ));
         };
         out.insert("spanner".to_string(), Value::String(spanner.to_string()));
     }
     for key in ["tooltip", "tooltip_field"] {
         if let Some(value) = field_def.get(key) {
             let Some(tooltip) = value.as_str().map(str::trim).filter(|tooltip| !tooltip.is_empty()) else {
-                return Err(Error::option(format!(
-                    "Invalid {key} for field {name:?} (must be a non-empty string): {}",
-                    pyops::py_repr(value)
-                )));
+                return Err(Error::option_field(
+                    name,
+                    format!(
+                        "Invalid {key} for field {name:?} (must be a non-empty string): {}",
+                        pyops::py_repr(value)
+                    ),
+                ));
             };
             out.insert(key.to_string(), Value::String(tooltip.to_string()));
         }
     }
     if let Some(value) = field_def.get("spark_native") {
         let Some(flag) = value.as_bool() else {
-            return Err(Error::option(format!(
-                "Invalid spark_native for field {name:?} (must be true/false): {value:?}"
-            )));
+            return Err(Error::option_field(
+                name,
+                format!("Invalid spark_native for field {name:?} (must be true/false): {value:?}"),
+            ));
         };
         out.insert("spark_native".to_string(), Value::Bool(flag));
     }
     for key in ["markdown", "hide_if_missing", "decimal"] {
         if let Some(value) = field_def.get(key) {
             let Some(flag) = value.as_bool() else {
-                return Err(Error::option(format!(
-                    "Invalid {key} for field {name:?} (must be true/false): {}",
-                    pyops::py_repr(value)
-                )));
+                return Err(Error::option_field(
+                    name,
+                    format!("Invalid {key} for field {name:?} (must be true/false): {}", pyops::py_repr(value)),
+                ));
             };
             out.insert(key.to_string(), Value::Bool(flag));
         }
     }
     if let Some(value) = field_def.get("rounding") {
         let Some(mode) = value.as_str().filter(|mode| ROUNDING_MODES.contains(mode)) else {
-            return Err(Error::option(format!(
-                "Invalid rounding for field {name:?} (expected one of {ROUNDING_MODES:?}): {}",
-                pyops::py_repr(value)
-            )));
+            return Err(Error::option_field(
+                name,
+                format!(
+                    "Invalid rounding for field {name:?} (expected one of {ROUNDING_MODES:?}): {}",
+                    pyops::py_repr(value)
+                ),
+            ));
         };
         out.insert("rounding".to_string(), Value::String(mode.to_string()));
     }
@@ -1928,9 +1942,10 @@ pub fn normalize_column_width(spec: &Value, context: &str) -> Result<String> {
 
 fn width_percentage(number: f64, context: &str) -> Result<String> {
     if !(number > 0.0 && number <= 100.0) {
-        return Err(Error::option(format!(
-            "Invalid {context} (percentage must be between 0 and 100): {number}"
-        )));
+        return Err(Error::option_field(
+            context,
+            format!("Invalid {context} (percentage must be between 0 and 100): {number}"),
+        ));
     }
     Ok(format!("{}%", py_g(number)))
 }

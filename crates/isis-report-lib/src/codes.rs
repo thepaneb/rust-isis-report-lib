@@ -24,23 +24,31 @@ fn valid_color(color: &str) -> bool {
 /// unescaped in your own template or save it as an SVG file.
 pub fn qr_code(value: &Value, scale: u32, border: u32, dark: &str, light: &str, error: &str) -> Result<String> {
     if scale < 1 {
-        return Err(Error::option(format!("Invalid QR scale (must be a positive integer): {scale:?}")));
+        return Err(Error::option_field(
+            "scale",
+            format!("Invalid QR scale (must be a positive integer): {scale:?}"),
+        ));
     }
     let level = match error {
         "l" => EcLevel::L,
         "m" => EcLevel::M,
         "q" => EcLevel::Q,
         "h" => EcLevel::H,
-        other => return Err(Error::option(format!("Invalid QR error level (expected l|m|q|h): {other:?}"))),
+        other => {
+            return Err(Error::option_field(
+                "error",
+                format!("Invalid QR error level (expected l|m|q|h): {other:?}"),
+            ))
+        }
     };
     for (label, color) in [("dark", dark), ("light", light)] {
         if !valid_color(color) {
-            return Err(Error::option(format!("Invalid QR {label} color: {color:?}")));
+            return Err(Error::option_field(label, format!("Invalid QR {label} color: {color:?}")));
         }
     }
     let text = pyops::py_str(value);
     let code = QrCode::with_error_correction_level(text.as_bytes(), level)
-        .map_err(|error| Error::option(format!("Cannot build the QR code: {error}")))?;
+        .map_err(|error| Error::option_field("value", format!("Cannot build the QR code: {error}")))?;
     let modules = code.width() as u32;
     let total = (modules + 2 * border) * scale;
     let colors = code.to_colors();

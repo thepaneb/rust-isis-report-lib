@@ -358,19 +358,19 @@ fn call_tool(params: &Value) -> Result<String> {
         let spec = match arguments.get("spec").cloned().unwrap_or(Value::Null) {
             Value::String(text) => Value::from_json(
                 serde_json::from_str::<serde_json::Value>(&text)
-                    .map_err(|error| Error::option(format!("Invalid chart spec JSON: {error}")))?,
+                    .map_err(|error| Error::option_field("spec", format!("Invalid chart spec JSON: {error}")))?,
             ),
             other => other,
         };
         let object = spec
             .as_object()
-            .ok_or_else(|| Error::option("Missing chart spec (a JSON object is required)"))?;
+            .ok_or_else(|| Error::option_field("spec", "Missing chart spec (a JSON object is required)"))?;
         return crate::charts::build_chart(object);
     }
     #[cfg(feature = "barcode")]
     if name == "qr_code" {
         let value = match arguments.get("value") {
-            Some(Value::Null) | None => return Err(Error::option("Missing QR value (a value is required)")),
+            Some(Value::Null) | None => return Err(Error::option_field("value", "Missing QR value (a value is required)")),
             Some(value) => value.clone(),
         };
         let scale = optional_u32_argument(&arguments, "scale", 4)?;
@@ -387,9 +387,10 @@ fn call_tool(params: &Value) -> Result<String> {
         let format = match format {
             "html" | "csv" | "text" | "markdown" | "json" | "jsonl" => format,
             other => {
-                return Err(Error::option(format!(
-                    "Unknown diff format: {other} (expected html, csv, text, markdown, json or jsonl)"
-                )))
+                return Err(Error::option_field(
+                    "format",
+                    format!("Unknown diff format: {other} (expected html, csv, text, markdown, json or jsonl)"),
+                ))
             }
         };
         let left = crate::api::render_diff_input(&left, format, ',')?;
@@ -448,7 +449,7 @@ fn call_tool(params: &Value) -> Result<String> {
             let bytes = crate::api::generate_parquet(&payload, table, None)?;
             Ok(base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes))
         }
-        other => Err(Error::option(format!("Unknown tool: {other:?}"))),
+        other => Err(Error::option_field("name", format!("Unknown tool: {other:?}"))),
     }
 }
 
@@ -478,7 +479,7 @@ fn optional_u32_argument(arguments: &Value, name: &str, default: u32) -> Result<
 /// Build a payload value from a JSON string.
 pub fn parse_payload(text: &str) -> Result<Value> {
     if text.trim().is_empty() {
-        return Err(Error::option("Missing payload (a JSON document is required)"));
+        return Err(Error::option_field("payload", "Missing payload (a JSON document is required)"));
     }
     crate::inputs::from_json_str(text, None, None)
 }

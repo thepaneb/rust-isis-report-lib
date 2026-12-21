@@ -98,10 +98,13 @@ fn field_def(spec: &Value, kind: &str) -> Result<Value> {
         }
         Value::Object(object) => {
             let Some(field) = object.get("field").and_then(Value::as_str) else {
-                return Err(Error::option(format!(
-                    "Invalid crosstab {kind} (need a field name or {{field, ...}}): {}",
-                    pyops::py_str(spec)
-                )));
+                return Err(Error::option_field(
+                    kind,
+                    format!(
+                        "Invalid crosstab {kind} (need a field name or {{field, ...}}): {}",
+                        pyops::py_str(spec)
+                    ),
+                ));
             };
             let mut out = IndexMap::new();
             out.insert("field".to_string(), Value::String(field.to_string()));
@@ -124,18 +127,22 @@ fn field_def(spec: &Value, kind: &str) -> Result<Value> {
             }
             if let Some(data_bar) = object.get("data_bar") {
                 let Some(flag) = data_bar.as_bool() else {
-                    return Err(Error::option(format!(
-                        "Invalid data_bar for crosstab {kind} {field:?} (must be true/false): {data_bar:?}"
-                    )));
+                    return Err(Error::option_field(
+                        format!("{kind}.data_bar"),
+                        format!("Invalid data_bar for crosstab {kind} {field:?} (must be true/false): {data_bar:?}"),
+                    ));
                 };
                 out.insert("data_bar".to_string(), Value::Bool(flag));
             }
             Ok(Value::Object(out))
         }
-        _ => Err(Error::option(format!(
-            "Invalid crosstab {kind} (need a field name or {{field, ...}}): {}",
-            pyops::py_str(spec)
-        ))),
+        _ => Err(Error::option_field(
+            kind,
+            format!(
+                "Invalid crosstab {kind} (need a field name or {{field, ...}}): {}",
+                pyops::py_str(spec)
+            ),
+        )),
     }
 }
 
@@ -193,28 +200,29 @@ fn field_name(field: &Value) -> Result<&str> {
     field
         .get("field")
         .and_then(Value::as_str)
-        .ok_or_else(|| Error::option("Crosstab field is missing a field name"))
+        .ok_or_else(|| Error::option_field("field", "Crosstab field is missing a field name"))
 }
 
 /// Build a crosstab from raw records and a `rows`/`columns`/measure spec.
 pub fn build_crosstab(data: &[Value], spec: &Value) -> Result<Crosstab> {
     let Some(spec) = spec.as_object() else {
-        return Err(Error::option(format!(
-            "Invalid crosstab spec (must be an object): {}",
-            pyops::py_str(spec)
-        )));
+        return Err(Error::option_field(
+            "spec",
+            format!("Invalid crosstab spec (must be an object): {}", pyops::py_str(spec)),
+        ));
     };
     let row_def = field_def(spec.get("rows").unwrap_or(&Value::Null), "rows")?;
     let col_def = field_def(spec.get("columns").unwrap_or(&Value::Null), "columns")?;
     let func = spec.get("function").and_then(Value::as_str).unwrap_or("sum");
     if !FUNCTIONS.contains(&func) {
-        return Err(Error::option(format!(
-            "Unknown crosstab function: {func:?} (expected one of {FUNCTIONS:?})"
-        )));
+        return Err(Error::option_field(
+            "function",
+            format!("Unknown crosstab function: {func:?} (expected one of {FUNCTIONS:?})"),
+        ));
     }
     let measure = spec.get("measure").filter(|value| !value.is_null());
     if measure.is_none() && func != "count" {
-        return Err(Error::option(format!("Crosstab {func:?} needs a measure field")));
+        return Err(Error::option_field("measure", format!("Crosstab {func:?} needs a measure field")));
     }
     let measure_def = match measure {
         Some(measure) => field_def(measure, "measure")?,
@@ -233,7 +241,10 @@ pub fn build_crosstab(data: &[Value], spec: &Value) -> Result<Crosstab> {
 
     let totals = spec.get("totals").cloned().unwrap_or(Value::Bool(true));
     let Some(totals) = totals.as_bool() else {
-        return Err(Error::option(format!("Invalid crosstab totals (must be true/false): {totals:?}")));
+        return Err(Error::option_field(
+            "totals",
+            format!("Invalid crosstab totals (must be true/false): {totals:?}"),
+        ));
     };
 
     let rows: Vec<&Value> = data.iter().filter(|row| row.is_object()).collect();
@@ -328,10 +339,10 @@ pub fn build_crosstab(data: &[Value], spec: &Value) -> Result<Crosstab> {
         Value::Null => String::new(),
         Value::String(text) => text,
         other => {
-            return Err(Error::option(format!(
-                "Invalid crosstab empty_text (must be a string): {}",
-                type_name(&other)
-            )))
+            return Err(Error::option_field(
+                "empty_text",
+                format!("Invalid crosstab empty_text (must be a string): {}", type_name(&other)),
+            ))
         }
     };
 

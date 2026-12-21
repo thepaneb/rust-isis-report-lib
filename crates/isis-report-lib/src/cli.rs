@@ -562,16 +562,17 @@ where
 fn run_attachments(cli: AttachmentsCli) -> Result<()> {
     match cli.command {
         AttachmentsCommand::List(args) => {
-            let pdf = std::fs::read(&args.input).map_err(|error| Error::option(format!("Cannot read PDF {:?}: {error}", args.input)))?;
+            let pdf = std::fs::read(&args.input)
+                .map_err(|error| Error::option_field("input", format!("Cannot read PDF {:?}: {error}", args.input)))?;
             let password = match args.password_env.as_deref() {
                 Some(variable) => Some(read_env_password(variable, "attachments")?),
                 None => None,
             };
-            let attachments =
-                crate::list_pdf_attachments_with_password(&pdf, password.as_deref()).map_err(|error| Error::pdf(error.to_string()))?;
+            let attachments = crate::list_pdf_attachments_with_password(&pdf, password.as_deref())
+                .map_err(|error| Error::pdf_field("pdf", error.to_string()))?;
             if args.json {
                 let text = serde_json::to_string_pretty(&attachments)
-                    .map_err(|error| Error::option(format!("Cannot encode attachments as JSON: {error}")))?;
+                    .map_err(|error| Error::option_field("json", format!("Cannot encode attachments as JSON: {error}")))?;
                 println!("{text}");
             } else {
                 for attachment in attachments {
@@ -586,20 +587,21 @@ fn run_attachments(cli: AttachmentsCli) -> Result<()> {
             }
         }
         AttachmentsCommand::Extract(args) => {
-            let pdf = std::fs::read(&args.input).map_err(|error| Error::option(format!("Cannot read PDF {:?}: {error}", args.input)))?;
+            let pdf = std::fs::read(&args.input)
+                .map_err(|error| Error::option_field("input", format!("Cannot read PDF {:?}: {error}", args.input)))?;
             let password = match args.password_env.as_deref() {
                 Some(variable) => Some(read_env_password(variable, "attachments")?),
                 None => None,
             };
             let bytes = crate::extract_pdf_attachment_with_password(&pdf, &args.name, password.as_deref())
-                .map_err(|error| Error::pdf(error.to_string()))?;
+                .map_err(|error| Error::pdf_field("pdf", error.to_string()))?;
             match args.output.as_deref() {
                 Some(path) if is_stdio(path) => write_stdout(&bytes)?,
                 Some(path) => std::fs::write(path, &bytes)?,
                 None => {
                     let name = Path::new(&args.name)
                         .file_name()
-                        .ok_or_else(|| Error::option("Cannot derive an output file name; pass --output"))?;
+                        .ok_or_else(|| Error::option_field("output", "Cannot derive an output file name; pass --output"))?;
                     std::fs::write(name, &bytes)?;
                 }
             }
@@ -889,7 +891,8 @@ pub struct DiffArgs {
 
 fn detect_input_format(path: &Path, explicit: &InputFormat) -> Result<&'static str> {
     if path == Path::new("-") && matches!(explicit, InputFormat::Auto) {
-        return Err(Error::option(
+        return Err(Error::option_field(
+            "input_format",
             "stdin requires an explicit --input-format (json, jsonl, toon, csv or markdown)",
         ));
     }
@@ -906,9 +909,10 @@ fn detect_input_format(path: &Path, explicit: &InputFormat) -> Result<&'static s
             "toon" => Ok("toon"),
             "csv" => Ok("csv"),
             "md" | "markdown" => Ok("markdown"),
-            other => Err(Error::option(format!(
-                "Cannot guess input format from extension {other:?}; use --input-format."
-            ))),
+            other => Err(Error::option_field(
+                "input_format",
+                format!("Cannot guess input format from extension {other:?}; use --input-format."),
+            )),
         },
         InputFormat::Json => Ok("json"),
         InputFormat::Jsonl => Ok("jsonl"),
@@ -919,11 +923,11 @@ fn detect_input_format(path: &Path, explicit: &InputFormat) -> Result<&'static s
 }
 
 fn read_text(path: &Path, label: &str) -> Result<String> {
-    std::fs::read_to_string(path).map_err(|error| Error::option(format!("Cannot read {label} file {path:?}: {error}")))
+    std::fs::read_to_string(path).map_err(|error| Error::option_field("path", format!("Cannot read {label} file {path:?}: {error}")))
 }
 
 fn read_attachment(path: &Path) -> Result<PdfAttachment> {
-    let data = std::fs::read(path).map_err(|error| Error::option(format!("Cannot read attachment {path:?}: {error}")))?;
+    let data = std::fs::read(path).map_err(|error| Error::option_field("path", format!("Cannot read attachment {path:?}: {error}")))?;
     let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("attachment").to_string();
     Ok(PdfAttachment::new(name, mime_type_for_path(path), data))
 }
@@ -945,7 +949,10 @@ fn encryption_from_options(options: &PdfCliOptions) -> Result<Option<PdfEncrypti
         None => String::new(),
     };
     if user.is_empty() && owner.is_empty() {
-        return Err(Error::option("encryption requires --user-password-env or --owner-password-env"));
+        return Err(Error::option_field(
+            "encryption",
+            "encryption requires --user-password-env or --owner-password-env",
+        ));
     }
     let permissions = match options.permissions.as_deref() {
         Some(value) => parse_permissions(value)?,
@@ -959,24 +966,28 @@ fn encryption_from_options(options: &PdfCliOptions) -> Result<Option<PdfEncrypti
 }
 
 fn read_env_password(variable: &str, label: &str) -> Result<String> {
+    let field = format!("{}_password_env", label.to_lowercase());
     match std::env::var(variable) {
         Ok(value) if !value.is_empty() => Ok(value),
-        Ok(_) => Err(Error::option(format!(
-            "{label} password environment variable {variable:?} is empty"
-        ))),
-        Err(std::env::VarError::NotPresent) => Err(Error::option(format!(
-            "{label} password environment variable {variable:?} is not set"
-        ))),
-        Err(std::env::VarError::NotUnicode(_)) => Err(Error::option(format!(
-            "{label} password environment variable {variable:?} is not valid Unicode"
-        ))),
+        Ok(_) => Err(Error::option_field(
+            field,
+            format!("{label} password environment variable {variable:?} is empty"),
+        )),
+        Err(std::env::VarError::NotPresent) => Err(Error::option_field(
+            field,
+            format!("{label} password environment variable {variable:?} is not set"),
+        )),
+        Err(std::env::VarError::NotUnicode(_)) => Err(Error::option_field(
+            field,
+            format!("{label} password environment variable {variable:?} is not valid Unicode"),
+        )),
     }
 }
 
 fn parse_permissions(value: &str) -> Result<PdfPermissions> {
     let value = value.trim();
     if value.is_empty() {
-        return Err(Error::option("--permissions cannot be empty"));
+        return Err(Error::option_field("permissions", "--permissions cannot be empty"));
     }
     if value.eq_ignore_ascii_case("all") {
         return Ok(PdfPermissions::all());
@@ -996,9 +1007,12 @@ fn parse_permissions(value: &str) -> Result<PdfPermissions> {
             "fill-forms" | "fill" => permissions = permissions.with_fill_forms(true),
             "assemble" => permissions = permissions.with_assemble(true),
             other => {
-                return Err(Error::option(format!(
-                    "unknown permission {other:?} (expected all, none, print, high-quality-print, modify, copy, annotate, fill-forms or assemble)"
-                )));
+                return Err(Error::option_field(
+                    "permissions",
+                    format!(
+                        "unknown permission {other:?} (expected all, none, print, high-quality-print, modify, copy, annotate, fill-forms or assemble)"
+                    ),
+                ));
             }
         }
     }
@@ -1035,7 +1049,7 @@ fn load_payload_reader<R: Read>(reader: R, format: &str, delimiter: char, limits
         "json" => from_json_reader_with_options(reader, None, None, options),
         "toon" => from_toon_reader_with_options(reader, None, None, options),
         "markdown" => from_markdown_reader_with_options(reader, None, None, 0, true, options),
-        other => Err(Error::option(format!("Unknown input format: {other}"))),
+        other => Err(Error::option_field("input_format", format!("Unknown input format: {other}"))),
     }
 }
 
@@ -1044,7 +1058,8 @@ fn load_payload_with_limits(path: &Path, format: &str, delimiter: char, limits: 
         let stdin = std::io::stdin();
         return load_payload_reader(stdin.lock(), format, delimiter, limits);
     }
-    let file = std::fs::File::open(path).map_err(|error| Error::option(format!("Input file not found: {:?} ({error})", path)))?;
+    let file =
+        std::fs::File::open(path).map_err(|error| Error::option_field("input", format!("Input file not found: {:?} ({error})", path)))?;
     load_payload_reader(file, format, delimiter, limits)
 }
 
@@ -1067,7 +1082,10 @@ fn apply_locale(payload: &mut Value, locale: Option<&str>) {
 fn limits_from_args(unlimited: bool, max_rows: Option<usize>, max_bytes: Option<usize>) -> Result<Option<Limits>> {
     if unlimited {
         if max_rows.is_some() || max_bytes.is_some() {
-            return Err(Error::option("--unlimited cannot be combined with --max-rows/--max-bytes"));
+            return Err(Error::option_field(
+                "unlimited",
+                "--unlimited cannot be combined with --max-rows/--max-bytes",
+            ));
         }
         return Ok(Some(Limits::none()));
     }
@@ -1115,9 +1133,10 @@ fn detect_output_format(explicit: &OutputFormat, output: Option<&Path>, default:
             "json" => Ok("json".to_string()),
             "jsonl" => Ok("jsonl".to_string()),
             "parquet" => Ok("parquet".to_string()),
-            _ => Err(Error::option(format!(
-                "Cannot guess output format from extension {extension:?}; use --format."
-            ))),
+            _ => Err(Error::option_field(
+                "format",
+                format!("Cannot guess output format from extension {extension:?}; use --format."),
+            )),
         };
     }
     Ok(default.to_string())
@@ -1126,10 +1145,16 @@ fn detect_output_format(explicit: &OutputFormat, output: Option<&Path>, default:
 fn first_delimiter(delimiter: &str) -> Result<char> {
     let mut chars = delimiter.chars();
     let Some(ch) = chars.next() else {
-        return Err(Error::option("Invalid CSV delimiter (must be a single character)"));
+        return Err(Error::option_field(
+            "delimiter",
+            "Invalid CSV delimiter (must be a single character)",
+        ));
     };
     if chars.next().is_some() {
-        return Err(Error::option("Invalid CSV delimiter (must be a single character)"));
+        return Err(Error::option_field(
+            "delimiter",
+            "Invalid CSV delimiter (must be a single character)",
+        ));
     }
     Ok(ch)
 }
@@ -1142,9 +1167,10 @@ fn is_stdio(path: &Path) -> bool {
 fn output_writer(path: &Path, format: &str) -> Result<Box<dyn Write>> {
     if is_stdio(path) {
         if matches!(format, "pdf" | "xlsx") {
-            return Err(Error::option(format!(
-                "{format} output requires a file path; '-' is only supported for csv, text and html"
-            )));
+            return Err(Error::option_field(
+                "output",
+                format!("{format} output requires a file path; '-' is only supported for csv, text and html"),
+            ));
         }
         return Ok(Box::new(std::io::stdout().lock()));
     }
@@ -1167,16 +1193,17 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
     apply_locale(&mut payload, args.locale.as_deref());
     let output_format = detect_output_format(&args.format, args.output.as_deref(), "pdf")?;
     if args.debug_dir.is_some() && output_format != "pdf" {
-        return Err(Error::option("--debug-dir only applies to PDF output"));
+        return Err(Error::option_field("debug_dir", "--debug-dir only applies to PDF output"));
     }
     if pdf.factur_x.is_none() && pdf.factur_x_level.is_some() {
-        return Err(Error::option("--factur-x-level requires --factur-x"));
+        return Err(Error::option_field("factur_x_level", "--factur-x-level requires --factur-x"));
     }
     if args.reproducible && output_format != "xlsx" {
-        return Err(Error::option("--reproducible only applies to XLSX output"));
+        return Err(Error::option_field("reproducible", "--reproducible only applies to XLSX output"));
     }
     if (args.excel_table || args.totals_formula || args.merge_title || args.native_sparklines) && output_format != "xlsx" {
-        return Err(Error::option(
+        return Err(Error::option_field(
+            "format",
             "--excel-table/--totals-formula/--merge-title/--native-sparklines only apply to XLSX output",
         ));
     }
@@ -1190,7 +1217,10 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
             || pdf.factur_x.is_some()
             || !pdf.attachments.is_empty())
     {
-        return Err(Error::option("--pdf-ua/--author/--subject/--keywords only apply to PDF output"));
+        return Err(Error::option_field(
+            "format",
+            "--pdf-ua/--author/--subject/--keywords only apply to PDF output",
+        ));
     }
     let output = args.output.unwrap_or_else(|| {
         if is_stdio(&args.input) {
@@ -1205,9 +1235,10 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
         }
     });
     if is_stdio(&output) && matches!(output_format.as_str(), "pdf" | "xlsx") {
-        return Err(Error::option(format!(
-            "{output_format} output requires a file path; '-' is only supported for csv, text and html"
-        )));
+        return Err(Error::option_field(
+            "output",
+            format!("{output_format} output requires a file path; '-' is only supported for csv, text and html"),
+        ));
     }
     match output_format.as_str() {
         "pdf" => {
@@ -1225,7 +1256,7 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
             options.format = args
                 .page_format
                 .parse::<PageFormat>()
-                .map_err(|error| Error::option(error.to_string()))?;
+                .map_err(|error| Error::option_field("page_format", error.to_string()))?;
             if let Some(path) = args.header_template.as_deref() {
                 options.header_template = Some(read_text(path, "Header template")?);
             }
@@ -1255,7 +1286,8 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
             }
             if !pdf.attachments.is_empty() {
                 if matches!(pdf.pdf_a, Some(PdfAConformance::A2b) | Some(PdfAConformance::A4)) {
-                    return Err(Error::option(
+                    return Err(Error::option_field(
+                        "pdf_a",
                         "--attach requires PDF/A-3b, PDF/A-4e, PDF/A-4f or no PDF/A profile; PDF/A-2b and PDF/A-4 base do not allow embedded files",
                     ));
                 }
@@ -1265,7 +1297,10 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
             }
             if let Some(path) = &pdf.factur_x {
                 if pdf.pdf_a.is_some_and(|pdf_a| pdf_a != PdfAConformance::A3b) {
-                    return Err(Error::option("--factur-x requires PDF/A-3b; omit --pdf-a or use --pdf-a 3b"));
+                    return Err(Error::option_field(
+                        "factur_x",
+                        "--factur-x requires PDF/A-3b; omit --pdf-a or use --pdf-a 3b",
+                    ));
                 }
                 let xml = read_text(path, "Factur-X XML")?;
                 let mut invoice = FacturX::new(xml);
@@ -1282,7 +1317,7 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
             }
             if let Some(encryption) = encryption_from_options(&pdf)? {
                 if pdf.pdf_a.is_some() {
-                    return Err(Error::option("PDF/A does not allow encryption"));
+                    return Err(Error::option_field("encryption", "PDF/A does not allow encryption"));
                 }
                 profile = profile.with_encryption(encryption);
             }
@@ -1339,7 +1374,7 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
             let bytes = generate_parquet(&payload, None, limits)?;
             write_output(&output, &bytes, "parquet")?;
         }
-        other => return Err(Error::option(format!("Unknown output format: {other}"))),
+        other => return Err(Error::option_field("format", format!("Unknown output format: {other}"))),
     }
     if !is_stdio(&output) {
         println!("{}", output.display());
@@ -1366,7 +1401,12 @@ fn run_render(args: RenderArgs) -> Result<()> {
             };
             Report::from_value(payload.clone())?.render_html(&options)?
         }
-        other => return Err(Error::option(format!("Unknown render format: {other} (expected html|text)"))),
+        other => {
+            return Err(Error::option_field(
+                "format",
+                format!("Unknown render format: {other} (expected html|text)"),
+            ))
+        }
     };
     let output = args.output.unwrap_or_else(|| PathBuf::from("-"));
     write_output(&output, result.as_bytes(), &output_format)?;
@@ -1377,15 +1417,15 @@ fn run_render(args: RenderArgs) -> Result<()> {
 }
 
 fn run_structure(input: &Path, password_env: Option<&str>, json: bool) -> Result<()> {
-    let pdf = std::fs::read(input).map_err(|error| Error::option(format!("Cannot read PDF {input:?}: {error}")))?;
+    let pdf = std::fs::read(input).map_err(|error| Error::option_field("input", format!("Cannot read PDF {input:?}: {error}")))?;
     let password = match password_env {
         Some(variable) => Some(read_env_password(variable, "PDF")?),
         None => None,
     };
-    let tree = crate::inspect_pdf_structure(&pdf, password.as_deref()).map_err(|error| Error::pdf(error.to_string()))?;
+    let tree = crate::inspect_pdf_structure(&pdf, password.as_deref()).map_err(|error| Error::pdf_field("pdf", error.to_string()))?;
     if json {
         let text = serde_json::to_string_pretty(&tree.to_json())
-            .map_err(|error| Error::option(format!("Cannot encode the structure as JSON: {error}")))?;
+            .map_err(|error| Error::option_field("json", format!("Cannot encode the structure as JSON: {error}")))?;
         println!("{text}");
     } else {
         print!("{}", crate::structure_text(&tree));
@@ -1412,7 +1452,7 @@ fn run_skill(output: Option<&Path>) -> Result<()> {
 
 fn validation_json(report: &Value) -> Result<String> {
     serde_json::to_string_pretty(&report.to_json())
-        .map_err(|error| Error::option(format!("Cannot encode the validation report as JSON: {error}")))
+        .map_err(|error| Error::option_field("json", format!("Cannot encode the validation report as JSON: {error}")))
 }
 
 fn print_validation_text(summary: &Value) {
@@ -1515,10 +1555,12 @@ fn run_chart(input: &Path, output: Option<&Path>) -> Result<()> {
     } else {
         read_text(input, "chart spec")?
     };
-    let spec =
-        serde_json::from_str::<serde_json::Value>(&text).map_err(|error| Error::option(format!("Invalid chart spec JSON: {error}")))?;
+    let spec = serde_json::from_str::<serde_json::Value>(&text)
+        .map_err(|error| Error::option_field("spec", format!("Invalid chart spec JSON: {error}")))?;
     let spec = Value::from_json(spec);
-    let object = spec.as_object().ok_or_else(|| Error::option("Chart spec must be a JSON object"))?;
+    let object = spec
+        .as_object()
+        .ok_or_else(|| Error::option_field("spec", "Chart spec must be a JSON object"))?;
     let svg = crate::charts::build_chart(object)?;
     match output {
         Some(path) => std::fs::write(path, svg.as_bytes()).map_err(Error::from)?,
@@ -1585,9 +1627,10 @@ fn run_diff(args: DiffArgs) -> Result<bool> {
         OutputFormat::Json => "json",
         OutputFormat::Jsonl => "jsonl",
         other => {
-            return Err(Error::option(format!(
-                "--format {other:?} is not supported by diff (expected html, csv, text, markdown, json or jsonl)"
-            )))
+            return Err(Error::option_field(
+                "format",
+                format!("--format {other:?} is not supported by diff (expected html, csv, text, markdown, json or jsonl)"),
+            ))
         }
     };
     let mut left = load_payload_with_limits(&args.left, detect_input_format(&args.left, &InputFormat::Auto)?, delimiter, None)?;
@@ -1800,7 +1843,10 @@ fn run_init(args: InitArgs) -> Result<()> {
         .map(|(path, _)| path.display().to_string())
         .collect();
     if !existing.is_empty() && !args.force {
-        return Err(Error::option(format!("already exists (use --force): {}", existing.join(", "))));
+        return Err(Error::option_field(
+            "directory",
+            format!("already exists (use --force): {}", existing.join(", ")),
+        ));
     }
     for (path, content) in &files {
         if let Some(parent) = path.parent() {
@@ -1817,10 +1863,10 @@ fn run_serve(args: ServeArgs) -> Result<()> {
     use std::net::TcpListener;
 
     let listener = TcpListener::bind((args.host.as_str(), args.port))
-        .map_err(|error| Error::option(format!("Cannot listen on {}:{}: {error}", args.host, args.port)))?;
+        .map_err(|error| Error::option_field("host", format!("Cannot listen on {}:{}: {error}", args.host, args.port)))?;
     let port = listener
         .local_addr()
-        .map_err(|error| Error::option(format!("Cannot read the server address: {error}")))?
+        .map_err(|error| Error::option_field("host", format!("Cannot read the server address: {error}")))?
         .port();
     let url = format!("http://{}:{port}/", args.host);
     println!("serving {} at {url} (Ctrl+C to stop)", args.input.display());
@@ -1949,14 +1995,15 @@ fn escape_html(value: &str) -> String {
 }
 
 fn read_key_file(path: &Path, require_permissions: bool) -> Result<Vec<u8>> {
-    let data = std::fs::read(path).map_err(|error| Error::option(format!("Cannot read key file {path:?}: {error}")))?;
+    let data = std::fs::read(path).map_err(|error| Error::option_field("key_file", format!("Cannot read key file {path:?}: {error}")))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         if let Ok(metadata) = std::fs::metadata(path) {
             if metadata.permissions().mode() & 0o077 != 0 {
                 if require_permissions {
-                    return Err(Error::option(
+                    return Err(Error::option_field(
+                        "key_file",
                         "Key file is readable by group/others; chmod 600 or omit --require-key-permissions.",
                     ));
                 }
@@ -1975,7 +2022,7 @@ fn run_keygen(kind: KeyKind, output: &Path, public_out: Option<&Path>) -> Result
     match kind {
         KeyKind::Hmac => {
             if public_out.is_some() {
-                return Err(Error::option("--public-out only applies to ed25519"));
+                return Err(Error::option_field("public_out", "--public-out only applies to ed25519"));
             }
             std::fs::write(output, generate_hmac_key(32)?)?;
         }
@@ -1999,7 +2046,7 @@ fn run_sign(
     require_permissions: bool,
     output: Option<&Path>,
 ) -> Result<()> {
-    let pdf = std::fs::read(input).map_err(|error| Error::option(format!("Cannot read PDF {input:?}: {error}")))?;
+    let pdf = std::fs::read(input).map_err(|error| Error::option_field("input", format!("Cannot read PDF {input:?}: {error}")))?;
     let key = read_key_file(key_file, require_permissions)?;
     let signed = sign_pdf(&pdf, &key, alg.into(), key_id, None)?;
     let output = output.map(Path::to_path_buf).unwrap_or_else(|| {
@@ -2014,7 +2061,7 @@ fn run_sign(
 }
 
 fn run_verify(input: &Path, key_files: &[PathBuf], alg: AlgArg, json: bool, require_permissions: bool) -> Result<bool> {
-    let signed = std::fs::read(input).map_err(|error| Error::option(format!("Cannot read PDF {input:?}: {error}")))?;
+    let signed = std::fs::read(input).map_err(|error| Error::option_field("input", format!("Cannot read PDF {input:?}: {error}")))?;
     let keys: Vec<Vec<u8>> = key_files
         .iter()
         .map(|path| read_key_file(path, require_permissions))
@@ -2043,15 +2090,15 @@ fn run_verify(input: &Path, key_files: &[PathBuf], alg: AlgArg, json: bool, requ
 }
 
 fn run_inspect(input: &Path, password_env: Option<&str>, json: bool) -> Result<()> {
-    let pdf = std::fs::read(input).map_err(|error| Error::option(format!("Cannot read PDF {input:?}: {error}")))?;
+    let pdf = std::fs::read(input).map_err(|error| Error::option_field("input", format!("Cannot read PDF {input:?}: {error}")))?;
     let password = match password_env {
         Some(variable) => Some(read_env_password(variable, "PDF")?),
         None => None,
     };
-    let info = crate::inspect_pdf_security(&pdf, password.as_deref()).map_err(|error| Error::pdf(error.to_string()))?;
+    let info = crate::inspect_pdf_security(&pdf, password.as_deref()).map_err(|error| Error::pdf_field("pdf", error.to_string()))?;
     if json {
         let text = serde_json::to_string_pretty(&info)
-            .map_err(|error| Error::option(format!("Cannot encode the security info as JSON: {error}")))?;
+            .map_err(|error| Error::option_field("json", format!("Cannot encode the security info as JSON: {error}")))?;
         println!("{text}");
     } else if info.encrypted {
         let key = info

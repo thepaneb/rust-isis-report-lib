@@ -13,7 +13,7 @@ fn sign_with(pdf: &[u8], signer: &underskrift::SoftwareSigner) -> Result<Vec<u8>
             .options(underskrift::SigningOptions::default())
             .sign(pdf, signer),
     )
-    .map_err(|error| Error::signature(format!("PAdES signing failed: {error}")))?;
+    .map_err(|error| Error::signature_field("pdf", format!("PAdES signing failed: {error}")))?;
     Ok(signed)
 }
 
@@ -27,7 +27,7 @@ fn sign_with(pdf: &[u8], signer: &underskrift::SoftwareSigner) -> Result<Vec<u8>
 /// [`sign_pdf_pades_with_key`] for DER key material.
 pub fn sign_pdf_pades(pdf: &[u8], identity: &[u8], password: &str) -> Result<Vec<u8>> {
     let signer = underskrift::SoftwareSigner::from_pkcs12_data(identity, password)
-        .map_err(|error| Error::signature(format!("Invalid PKCS#12 identity: {error}")))?;
+        .map_err(|error| Error::signature_field("identity", format!("Invalid PKCS#12 identity: {error}")))?;
     sign_with(pdf, &signer)
 }
 
@@ -40,7 +40,7 @@ pub fn sign_pdf_pades_with_key(
 ) -> Result<Vec<u8>> {
     let chain: Vec<Vec<u8>> = certificate_chain.into_iter().map(Into::into).collect();
     let signer = underskrift::SoftwareSigner::from_rsa_der(key_der, chain)
-        .map_err(|error| Error::signature(format!("Invalid RSA key or certificate: {error}")))?;
+        .map_err(|error| Error::signature_field("key", format!("Invalid RSA key or certificate: {error}")))?;
     sign_with(pdf, &signer)
 }
 
@@ -57,7 +57,7 @@ pub fn sign_pdf_pades_with_timestamp(
 ) -> Result<Vec<u8>> {
     let chain: Vec<Vec<u8>> = certificate_chain.into_iter().map(Into::into).collect();
     let signer = underskrift::SoftwareSigner::from_rsa_der(key_der, chain)
-        .map_err(|error| Error::signature(format!("Invalid RSA key or certificate: {error}")))?;
+        .map_err(|error| Error::signature_field("key", format!("Invalid RSA key or certificate: {error}")))?;
     let options = underskrift::SigningOptions {
         pades_level: underskrift::PadesLevel::BT,
         tsa_url: Some(tsa_url.to_string()),
@@ -66,7 +66,7 @@ pub fn sign_pdf_pades_with_timestamp(
         ..underskrift::SigningOptions::default()
     };
     let signed = futures::executor::block_on(underskrift::PdfSigner::new().options(options).sign(pdf, &signer))
-        .map_err(|error| Error::signature(format!("PAdES B-T signing failed: {error}")))?;
+        .map_err(|error| Error::signature_field("pdf", format!("PAdES B-T signing failed: {error}")))?;
     Ok(signed)
 }
 

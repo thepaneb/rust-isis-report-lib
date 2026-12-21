@@ -1195,16 +1195,16 @@ pub fn heatmap_chart(
         };
         let mut row = Vec::with_capacity(items.len());
         for value in items {
-            row.push(pyops::py_float(value).map_err(|_| Error::option("Heatmap values must be numeric rows"))?);
+            row.push(pyops::py_float(value).map_err(|_| Error::option_field("values", "Heatmap values must be numeric rows"))?);
         }
         matrix.push(row);
     }
     if row_labels.is_empty() || matrix.is_empty() {
-        return Err(Error::option("Heatmap needs non-empty rows and values."));
+        return Err(Error::option_field("values", "Heatmap needs non-empty rows and values."));
     }
     let columns = matrix[0].len();
     if columns == 0 || matrix.iter().any(|row| row.len() != columns) {
-        return Err(Error::option("Heatmap rows must have the same non-zero length."));
+        return Err(Error::option_field("values", "Heatmap rows must have the same non-zero length."));
     }
     let numbers: Vec<f64> = matrix.iter().flatten().copied().collect();
     let lo = numbers.iter().copied().fold(f64::INFINITY, f64::min);
@@ -1270,7 +1270,7 @@ pub fn radar_chart(labels: &[Value], values: &[Value], width: u32, height: u32, 
     let color = escape_attr(color);
     let (labels, numbers) = check_series(labels, values)?;
     if numbers.len() < 3 {
-        return Err(Error::option("Radar chart needs at least three axes."));
+        return Err(Error::option_field("labels", "Radar chart needs at least three axes."));
     }
     let cx = width as f64 / 2.0;
     let cy = height as f64 / 2.0;
@@ -1416,7 +1416,7 @@ fn color_scale_fill(value: f64, low: f64, high: f64, min_color: &str, max_color:
 fn parse_hex_color(value: &str, name: &str) -> Result<(i64, i64, i64)> {
     let text = value.trim().trim_start_matches('#');
     if text.len() != 6 || !text.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(Error::option(format!("Invalid {name} (expected #rrggbb): {value:?}")));
+        return Err(Error::option_field(name, format!("Invalid {name} (expected #rrggbb): {value:?}")));
     }
     let channel = |range: std::ops::Range<usize>| i64::from_str_radix(&text[range], 16).unwrap_or(0);
     Ok((channel(0..2), channel(2..4), channel(4..6)))
@@ -1463,7 +1463,7 @@ pub fn build_chart(spec: &IndexMap<String, Value>) -> Result<String> {
         "scatter" => scatter_chart(&labels, &values, width, height, color),
         "gauge" => {
             let Some(first) = values.first() else {
-                return Err(Error::option("Gauge chart needs a value."));
+                return Err(Error::option_field("values", "Gauge chart needs a value."));
             };
             gauge_chart(
                 first,
@@ -1581,9 +1581,12 @@ pub fn build_chart(spec: &IndexMap<String, Value>) -> Result<String> {
             };
             histogram_chart(&values, width, height, color, bins)
         }
-        other => Err(Error::option(format!(
-            "Unknown chart kind: {other:?} (expected one of bar|line|area|scatter|gauge|stacked|heatmap|radar|waterfall|pie|donut|treemap|funnel|bullet|boxplot|histogram)"
-        ))),
+        other => Err(Error::option_field(
+            "kind",
+            format!(
+                "Unknown chart kind: {other:?} (expected one of bar|line|area|scatter|gauge|stacked|heatmap|radar|waterfall|pie|donut|treemap|funnel|bullet|boxplot|histogram)"
+            ),
+        )),
     }
 }
 

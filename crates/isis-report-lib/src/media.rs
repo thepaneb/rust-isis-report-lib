@@ -48,9 +48,10 @@ pub fn normalize_image_src(value: &Value, field: &str) -> Result<String> {
         ));
     }
     let Some(captures) = IMAGE_RE.captures(text) else {
-        return Err(Error::option(format!(
-            "Invalid {field} (expected data:image/png|jpeg|webp|gif;base64,...)"
-        )));
+        return Err(Error::option_field(
+            field,
+            format!("Invalid {field} (expected data:image/png|jpeg|webp|gif;base64,...)"),
+        ));
     };
     let mime = captures.get(1).map(|m| m.as_str()).unwrap_or_default();
     let payload = captures.get(2).map(|m| m.as_str()).unwrap_or_default();
@@ -58,10 +59,10 @@ pub fn normalize_image_src(value: &Value, field: &str) -> Result<String> {
         .decode(payload)
         .map_err(|_| Error::option_field(field, format!("Invalid {field} (base64 payload is malformed)")))?;
     if raw.len() > MAX_IMAGE_BYTES {
-        return Err(Error::option(format!(
-            "Invalid {field} ({} decoded bytes; max {MAX_IMAGE_BYTES})",
-            raw.len()
-        )));
+        return Err(Error::option_field(
+            field,
+            format!("Invalid {field} ({} decoded bytes; max {MAX_IMAGE_BYTES})", raw.len()),
+        ));
     }
     if !magic_ok(mime, &raw) {
         return Err(Error::option_field(
@@ -107,9 +108,10 @@ fn number(value: &Value, field: &str, minimum: f64, maximum: f64) -> Result<f64>
         Value::UInt(value) => *value as f64,
         Value::Float(value) => *value,
         _ => {
-            return Err(Error::option(format!(
-                "Invalid {field} (must be a number between {minimum} and {maximum})"
-            )))
+            return Err(Error::option_field(
+                field,
+                format!("Invalid {field} (must be a number between {minimum} and {maximum})"),
+            ))
         }
     };
     if !(minimum..=maximum).contains(&number) || number.is_nan() {

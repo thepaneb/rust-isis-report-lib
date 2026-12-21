@@ -764,7 +764,9 @@ impl ReportService {
         if let Some(explicit) = &self.pdf_options {
             options = explicit.clone();
         }
-        options.backend = options.resolve_backend().map_err(|error| Error::pdf(error.to_string()))?;
+        options.backend = options
+            .resolve_backend()
+            .map_err(|error| Error::pdf_field("backend", error.to_string()))?;
 
         if options.backend != PdfBackend::ExternalWeasyPrint && options.display_header_footer && options.footer_template.is_none() {
             options.footer_template = Some(default_footer(meta.printed_at_text().as_deref(), &meta.locale()));
@@ -791,13 +793,19 @@ impl ReportService {
     fn resolve_render_metadata(profile: &PdfProfile, options: &PdfOptions, meta: &Meta) -> Result<PdfMetadata> {
         if options.backend == PdfBackend::ExternalWeasyPrint {
             if profile.metadata.as_ref().is_some_and(|metadata| !metadata.is_empty()) {
-                return Err(Error::pdf("WeasyPrint backend does not support PDF metadata overrides"));
+                return Err(Error::pdf_field(
+                    "metadata",
+                    "WeasyPrint backend does not support PDF metadata overrides",
+                ));
             }
             if !profile.attachments.is_empty() {
-                return Err(Error::pdf("WeasyPrint backend does not support PDF attachments"));
+                return Err(Error::pdf_field(
+                    "attachments",
+                    "WeasyPrint backend does not support PDF attachments",
+                ));
             }
             if profile.encryption.is_some() {
-                return Err(Error::pdf("WeasyPrint backend does not support PDF encryption"));
+                return Err(Error::pdf_field("encryption", "WeasyPrint backend does not support PDF encryption"));
             }
             return Ok(PdfMetadata::default());
         }
@@ -897,8 +905,8 @@ impl ReportService {
                 })
                 .join()
         })
-        .map_err(|_| Error::pdf("PDF worker thread panicked"))?
-        .map_err(Error::pdf)
+        .map_err(|_| Error::pdf_field("worker", "PDF worker thread panicked"))?
+        .map_err(|message| Error::pdf_field("pdf", message))
     }
 
     /// Render a PDF from an already prepared report without blocking, with an
@@ -932,7 +940,10 @@ impl ReportService {
             toc: &toc_titles,
             encryption: profile.encryption.as_ref(),
         };
-        renderer.render_async(request).await.map_err(|error| Error::pdf(error.to_string()))
+        renderer
+            .render_async(request)
+            .await
+            .map_err(|error| Error::pdf_field("backend", error.to_string()))
     }
 
     /// Validate and shape a payload with this service's quotas.

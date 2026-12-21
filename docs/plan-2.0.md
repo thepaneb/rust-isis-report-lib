@@ -133,5 +133,6 @@ pub enum Error {
       migrations in formatting, service, media, payload, layout, rendering,
       export, inputs, toon, api, charts and signing.
 - [x] `docs/upgrade-2.0.md` and the `[2.0.0]` changelog section.
-- [ ] More call sites can adopt `*_field` incrementally, and the PR runs the
-      full CI.
+- [x] Every production and example call site uses the `*_field` constructors;
+      only the legacy-constructor tests in `error.rs` call `Error::payload`,
+      `Error::option`, etc. directly, and the PR runs the full CI.

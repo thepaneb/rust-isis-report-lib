@@ -351,11 +351,15 @@ pub struct Payload {
 #[derive(Default)]
 struct Problems {
     messages: Vec<String>,
+    first_field: Option<String>,
     total: usize,
 }
 
 impl Problems {
     fn push(&mut self, path: &str, message: &str) {
+        if self.first_field.is_none() {
+            self.first_field = Some(path.to_string());
+        }
         self.total += 1;
         if self.messages.len() < 3 {
             self.messages.push(format!("{path}: {message}"));
@@ -372,11 +376,11 @@ impl Problems {
             String::new()
         };
         let problems = if self.total == 1 { "problem" } else { "problems" };
-        Err(Error::payload(format!(
-            "Invalid payload ({} {problems}): {}{more}",
-            self.total,
-            self.messages.join("; ")
-        )))
+        let field = self.first_field.unwrap_or_else(|| "payload".to_string());
+        Err(Error::payload_field(
+            field,
+            format!("Invalid payload ({} {problems}): {}{more}", self.total, self.messages.join("; ")),
+        ))
     }
 }
 
@@ -452,10 +456,10 @@ fn validate_meta(meta: &Value, problems: &mut Problems) {
 /// Validate the top-level envelope against the ReportPayload model.
 pub fn validate_payload_shape(payload: &Value) -> Result<()> {
     let Some(object) = payload.as_object() else {
-        return Err(Error::payload(format!(
-            "Invalid payload (must be an object): {}",
-            type_name(payload)
-        )));
+        return Err(Error::payload_field(
+            "payload",
+            format!("Invalid payload (must be an object): {}", type_name(payload)),
+        ));
     };
     let mut problems = Problems::default();
     for key in object.keys() {
@@ -500,7 +504,8 @@ pub fn with_meta_defaults(meta: Option<&Value>) -> Result<Meta> {
         Some(Value::Object(object)) => object.clone(),
         Some(Value::Null) | None => IndexMap::new(),
         Some(_) => {
-            return Err(Error::payload(
+            return Err(Error::payload_field(
+                "meta",
                 "Invalid payload (1 problem): meta: Input should be a valid dictionary or instance of MetaInfo",
             ))
         }
@@ -697,7 +702,7 @@ pub fn check_quotas(payload: &Value, limits: Limits) -> Result<()> {
         // measured.
         let mut counter = ByteCounter::default();
         serde_json::to_writer(&mut counter, payload)
-            .map_err(|error| Error::payload(format!("Payload is nested too deeply to measure its size: {error}")))?;
+            .map_err(|error| Error::payload_field("payload", format!("Payload is nested too deeply to measure its size: {error}")))?;
         if counter.0 > max_bytes {
             return Err(Error::option_field(
                 "max_bytes",

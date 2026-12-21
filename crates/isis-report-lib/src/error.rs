@@ -361,12 +361,29 @@ mod tests {
             other => panic!("unexpected {other:?}"),
         }
         assert_eq!(Error::payload("plain").to_string(), "plain");
-        assert_eq!(Error::layout_field("groups", "bad shape").to_string(), "bad shape");
+        let error = Error::layout_field("groups", "bad shape");
+        assert_eq!(error.to_string(), "bad shape");
+        match error {
+            Error::Layout(detail) => assert_eq!(detail.field.as_deref(), Some("groups")),
+            other => panic!("unexpected {other:?}"),
+        }
         assert_eq!(Error::option_field("page", "invalid").kind(), ErrorKind::Option);
         assert_eq!(Error::pdf_field("pdf", "bad").kind(), ErrorKind::Pdf);
         assert_eq!(Error::pdf_field("pdf", "bad").to_string(), "PDF error: bad");
+        match Error::template_field("tpl", "bad") {
+            Error::Template(detail) => assert_eq!(detail.field.as_deref(), Some("tpl")),
+            other => panic!("unexpected {other:?}"),
+        }
         assert_eq!(Error::template_field("tpl", "bad").kind(), ErrorKind::Template);
+        match Error::signature_field("sig", "bad") {
+            Error::Signature(detail) => assert_eq!(detail.field.as_deref(), Some("sig")),
+            other => panic!("unexpected {other:?}"),
+        }
         assert_eq!(Error::signature_field("sig", "bad").kind(), ErrorKind::Signature);
+        match Error::pdf_field("pdf", "bad") {
+            Error::Pdf(detail) => assert_eq!(detail.field.as_deref(), Some("pdf")),
+            other => panic!("unexpected {other:?}"),
+        }
         let mut csv = csv::Reader::from_reader("a,b\n1\n".as_bytes());
         let error = csv.records().find_map(|record| record.err()).unwrap();
         assert_eq!(Error::from(error).kind(), ErrorKind::Csv);
