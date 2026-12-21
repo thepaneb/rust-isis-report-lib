@@ -60,7 +60,7 @@ pub enum Command {
     Lint(LintArgs),
     /// Compare the rendered output of two payloads.
     Diff(DiffArgs),
-    /// Validate a report payload and print a summary.
+    /// Validate a report payload and its template and print a summary.
     Validate {
         /// Input file (.json, .jsonl, .toon, .csv or .md).
         input: PathBuf,
@@ -82,6 +82,12 @@ pub enum Command {
         /// Disable operator caps.
         #[arg(long)]
         unlimited: bool,
+        /// Custom template directory layered over the bundled templates.
+        #[arg(long)]
+        template_dir: Option<PathBuf>,
+        /// Template name to validate (sections payloads use sections.jinja when the default is kept).
+        #[arg(long, default_value = "tabular.jinja")]
+        template_name: String,
     },
     /// Render a chart spec as an SVG file.
     Chart {
@@ -1367,27 +1373,17 @@ fn run_skill(output: Option<&Path>) -> Result<()> {
     Ok(())
 }
 
-fn run_validate(
-    input: &Path,
-    input_format: &InputFormat,
-    delimiter: &str,
-    json: bool,
-    max_rows: Option<usize>,
-    max_bytes: Option<usize>,
-    unlimited: bool,
-) -> Result<()> {
-    let format = detect_input_format(input, input_format)?;
-    let delimiter = first_delimiter(delimiter)?;
-    let limits = limits_from_args(unlimited, max_rows, max_bytes)?;
-    let payload = load_payload_with_limits(input, format, delimiter, limits)?;
-    let summary = crate::service::validate_payload_summary(&payload, limits)?;
-    if json {
-        let text = serde_json::to_string_pretty(&summary.to_json())
-            .map_err(|error| Error::option(format!("Cannot encode the validation summary as JSON: {error}")))?;
-        println!("{text}");
-        return Ok(());
+fn validation_json(report: &Value) -> Result<String> {
+    serde_json::to_string_pretty(&report.to_json())
+        .map_err(|error| Error::option(format!("Cannot encode the validation report as JSON: {error}")))
+}
+
+fn print_validation_text(summary: &Value) {
+    if summary.get("valid").and_then(Value::as_bool).unwrap_or(true) {
+        println!("valid");
+    } else {
+        println!("invalid");
     }
-    println!("valid");
     if let Some(title) = summary.get("title").and_then(Value::as_str).filter(|title| !title.is_empty()) {
         println!("title: {title}");
     }
@@ -1405,7 +1401,73 @@ fn run_validate(
     }
     println!("summary: {}", summary.get("summary").and_then(Value::as_i64).unwrap_or(0));
     println!("sections: {}", summary.get("sections").and_then(Value::as_i64).unwrap_or(0));
-    Ok(())
+    if let Some(template) = summary.get("template") {
+        let name = template.get("name").and_then(Value::as_str).unwrap_or_default();
+        println!("template: {name}");
+        let variables = template
+            .get("variables")
+            .and_then(Value::as_array)
+            .map(|items| items.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
+            .unwrap_or_default();
+        println!("template variables: {variables}");
+        let unknown = template
+            .get("unknown_variables")
+            .and_then(Value::as_array)
+            .map(|items| items.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
+            .unwrap_or_default();
+        if unknown.is_empty() {
+            println!("template unknown: none");
+        } else {
+            println!("template unknown: {unknown}");
+        }
+    }
+    if let Some(errors) = summary.get("errors").and_then(Value::as_array) {
+        for error in errors {
+            println!("error: {}", error.get("message").and_then(Value::as_str).unwrap_or_default());
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)] // keeps the CLI flags explicit at both dispatch sites
+fn run_validate(
+    input: &Path,
+    input_format: &InputFormat,
+    delimiter: &str,
+    json: bool,
+    max_rows: Option<usize>,
+    max_bytes: Option<usize>,
+    unlimited: bool,
+    template_dir: Option<&Path>,
+    template_name: &str,
+) -> Result<bool> {
+    let format = detect_input_format(input, input_format)?;
+    let delimiter = first_delimiter(delimiter)?;
+    let limits = limits_from_args(unlimited, max_rows, max_bytes)?;
+    let payload = match load_payload_with_limits(input, format, delimiter, limits) {
+        Ok(payload) => payload,
+        Err(error) if json => {
+            let report = crate::service::validation_failure_report(None, &error, limits, template_name, template_dir);
+            println!("{}", validation_json(&report)?);
+            return Ok(false);
+        }
+        Err(error) => return Err(error),
+    };
+    let summary = match crate::service::validate_project_summary(&payload, limits, template_name, template_dir) {
+        Ok(summary) => summary,
+        Err(error) if json => {
+            let report = crate::service::validation_failure_report(Some(&payload), &error, limits, template_name, template_dir);
+            println!("{}", validation_json(&report)?);
+            return Ok(false);
+        }
+        Err(error) => return Err(error),
+    };
+    let valid = summary.get("valid").and_then(Value::as_bool).unwrap_or(true);
+    if json {
+        println!("{}", validation_json(&summary)?);
+        return Ok(valid);
+    }
+    print_validation_text(&summary);
+    Ok(valid)
 }
 
 fn run_chart(input: &Path, output: Option<&Path>) -> Result<()> {
@@ -1846,7 +1908,19 @@ pub fn main() -> std::process::ExitCode {
             max_rows,
             max_bytes,
             unlimited,
-        } => run_validate(&input, &input_format, &delimiter, json, max_rows, max_bytes, unlimited).map(|_| true),
+            template_dir,
+            template_name,
+        } => run_validate(
+            &input,
+            &input_format,
+            &delimiter,
+            json,
+            max_rows,
+            max_bytes,
+            unlimited,
+            template_dir.as_deref(),
+            &template_name,
+        ),
         Command::Chart { input, output } => run_chart(&input, output.as_deref()).map(|_| true),
         Command::Lint(args) => run_lint(args),
         Command::Schema { output } => {
@@ -1943,7 +2017,19 @@ pub fn run_with_args(args: &[&str]) -> i32 {
             max_rows,
             max_bytes,
             unlimited,
-        } => run_validate(&input, &input_format, &delimiter, json, max_rows, max_bytes, unlimited).map(|_| true),
+            template_dir,
+            template_name,
+        } => run_validate(
+            &input,
+            &input_format,
+            &delimiter,
+            json,
+            max_rows,
+            max_bytes,
+            unlimited,
+            template_dir.as_deref(),
+            &template_name,
+        ),
         Command::Chart { input, output } => run_chart(&input, output.as_deref()).map(|_| true),
         Command::Lint(args) => run_lint(args),
         Command::Schema { output } => {
@@ -3236,6 +3322,79 @@ mod extra_tests {
             run_with_args(&["isis-report", "validate", input.to_str().unwrap(), "--max-rows", "1"]),
             2
         );
+    }
+
+    #[test]
+    fn validate_command_checks_templates_and_json_exit_codes() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(
+            &input,
+            r#"{"meta":{"title":"T"},"layout":{"a":{"label":"A"}},"data":[{"a":1},{"a":2}]}"#,
+        )
+        .unwrap();
+        let templates = directory.path().join("templates");
+        std::fs::create_dir_all(&templates).unwrap();
+        std::fs::write(templates.join("good.jinja"), "{{ dataset.groups | length }}").unwrap();
+        std::fs::write(templates.join("bad.jinja"), "{{ mystery }}{{ dataset.groups }}").unwrap();
+        std::fs::write(templates.join("broken.jinja"), "{% if %}").unwrap();
+        let input_path = input.to_str().unwrap();
+        let template_dir = templates.to_str().unwrap();
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "validate",
+                input_path,
+                "--template-dir",
+                template_dir,
+                "--template-name",
+                "good.jinja"
+            ]),
+            0
+        );
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "validate",
+                input_path,
+                "--template-dir",
+                template_dir,
+                "--template-name",
+                "bad.jinja"
+            ]),
+            1
+        );
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "validate",
+                input_path,
+                "--template-dir",
+                template_dir,
+                "--template-name",
+                "bad.jinja",
+                "--json"
+            ]),
+            1
+        );
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "validate",
+                input_path,
+                "--template-dir",
+                template_dir,
+                "--template-name",
+                "broken.jinja",
+                "--json"
+            ]),
+            1
+        );
+
+        let invalid = directory.path().join("invalid.json");
+        std::fs::write(&invalid, r#"{"data":"nope"}"#).unwrap();
+        assert_eq!(run_with_args(&["isis-report", "validate", invalid.to_str().unwrap(), "--json"]), 1);
+        assert_eq!(run_with_args(&["isis-report", "validate", invalid.to_str().unwrap()]), 2);
     }
 
     #[cfg(feature = "parquet")]

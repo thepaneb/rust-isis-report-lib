@@ -228,10 +228,10 @@ pub(crate) fn render_report_html_with_accessibility(
 }
 
 /// Variables the renderer provides to every template.
-pub const TEMPLATE_CONTEXT: &[&str] = &["dataset", "layout", "meta", "accessible"];
+pub const TEMPLATE_CONTEXT: &[&str] = &["dataset", "layout", "meta", "accessible", "interactive"];
 
 /// Names the renderer registers as template functions.
-const TEMPLATE_FUNCTIONS: &[&str] = &["fmt", "cellstyle", "text_align", "zip"];
+const TEMPLATE_FUNCTIONS: &[&str] = &["fmt", "cellstyle", "text_align", "partstyle", "rowstyle", "zip"];
 
 /// Result of [`lint_template`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

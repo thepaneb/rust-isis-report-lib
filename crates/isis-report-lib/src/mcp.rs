@@ -298,8 +298,14 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "validate_payload",
-            "Validate a JSON payload and summarize its tables, columns, summary and sections.",
-            &payload,
+            "Validate a JSON payload and its template and return one JSON report with the payload summary, effective limits, template variables/unknown variables and errors.",
+            &[
+                ("payload", "string", true),
+                ("template_name", "string", false),
+                ("template_dir", "string", false),
+                ("max_rows", "integer", false),
+                ("max_bytes", "integer", false),
+            ],
             &["payload"],
         ),
         tool(
@@ -376,7 +382,33 @@ fn call_tool(params: &Value) -> Result<String> {
         "generate_json" => crate::api::generate_json(&payload, None),
         "generate_jsonl" => crate::api::generate_jsonl(&payload, None),
         "validate_payload" => {
-            let summary = crate::service::validate_payload_summary(&payload, None)?;
+            let template_name = arguments
+                .get("template_name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .unwrap_or("tabular.jinja");
+            let template_dir = arguments
+                .get("template_dir")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|directory| !directory.is_empty());
+            let max_rows = optional_limit_argument(&arguments, "max_rows")?;
+            let max_bytes = optional_limit_argument(&arguments, "max_bytes")?;
+            let limits = if max_rows.is_some() || max_bytes.is_some() {
+                let mut limits = crate::payload::Limits::defaults();
+                if let Some(rows) = max_rows {
+                    limits = limits.with_max_rows(rows);
+                }
+                if let Some(bytes) = max_bytes {
+                    limits = limits.with_max_bytes(bytes);
+                }
+                Some(limits)
+            } else {
+                None
+            };
+            let summary =
+                crate::service::validate_project_summary(&payload, limits, template_name, template_dir.map(std::path::Path::new))?;
             serde_json::to_string_pretty(&summary.to_json())
                 .map_err(|error| Error::message(format!("Cannot serialize the validation summary: {error}")))
         }
@@ -391,6 +423,18 @@ fn call_tool(params: &Value) -> Result<String> {
         }
         other => Err(Error::option(format!("Unknown tool: {other:?}"))),
     }
+}
+
+fn optional_limit_argument(arguments: &Value, name: &str) -> Result<Option<usize>> {
+    let Some(value) = arguments.get(name).filter(|value| !value.is_null()) else {
+        return Ok(None);
+    };
+    let number = crate::pyops::py_int(value)
+        .ok()
+        .and_then(|value| usize::try_from(value).ok())
+        .filter(|value| *value > 0)
+        .ok_or_else(|| Error::option_field(name, format!("Invalid {name} (expected a positive integer)")))?;
+    Ok(Some(number))
 }
 
 /// Build a payload value from a JSON string.
@@ -641,12 +685,103 @@ mod tests {
         assert_eq!(summary["valid"], true);
         assert_eq!(summary["title"], "Hi");
         assert_eq!(summary["tables"][0]["rows"], 2);
+        assert_eq!(summary["template"]["name"], "tabular.jinja");
+        assert_eq!(summary["template"]["valid"], true);
+        assert!(summary["errors"].as_array().unwrap().is_empty());
+        assert_eq!(summary["limits"]["max_rows"], 1_000_000);
 
         let response = handle(&value(json!({
             "jsonrpc": "2.0",
             "id": 21,
             "method": "tools/call",
             "params": {"name": "validate_payload", "arguments": {"payload": "{\"data\":\"nope\"}"}}
+        })))
+        .unwrap();
+        assert_eq!(
+            response
+                .get("result")
+                .and_then(|result| result.get("isError"))
+                .and_then(Value::as_bool),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn validate_payload_tool_checks_template_and_limits() {
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::write(directory.path().join("bad.jinja"), "{{ mystery }}{{ dataset.groups }}").unwrap();
+        std::fs::write(directory.path().join("good.jinja"), "{{ dataset.groups | length }}").unwrap();
+        let template_dir = directory.path().to_str().unwrap().to_string();
+        let payload = json!({"meta": {"title": "Hi"}, "layout": {"a": {"label": "A"}}, "data": [{"a": 1}]}).to_string();
+
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 22,
+            "method": "tools/call",
+            "params": {
+                "name": "validate_payload",
+                "arguments": {
+                    "payload": payload,
+                    "template_name": "bad.jinja",
+                    "template_dir": template_dir,
+                    "max_rows": 10,
+                    "max_bytes": 4096
+                }
+            }
+        })))
+        .unwrap();
+        let result = response.get("result").unwrap();
+        assert_eq!(result.get("isError").and_then(Value::as_bool), Some(false));
+        let text = result
+            .get("content")
+            .and_then(Value::as_array)
+            .and_then(|items| items[0].get("text"))
+            .and_then(Value::as_str)
+            .unwrap();
+        let summary: serde_json::Value = serde_json::from_str(text).unwrap();
+        assert_eq!(summary["valid"], false);
+        assert_eq!(summary["title"], "Hi");
+        assert_eq!(summary["limits"]["max_rows"], 10);
+        assert_eq!(summary["limits"]["max_bytes"], 4096);
+        assert_eq!(summary["template"]["name"], "bad.jinja");
+        assert_eq!(summary["template"]["unknown_variables"][0], "mystery");
+        assert_eq!(summary["errors"][0]["kind"], "template");
+
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 23,
+            "method": "tools/call",
+            "params": {
+                "name": "validate_payload",
+                "arguments": {
+                    "payload": payload,
+                    "template_name": "good.jinja",
+                    "template_dir": template_dir
+                }
+            }
+        })))
+        .unwrap();
+        let result = response.get("result").unwrap();
+        assert_eq!(result.get("isError").and_then(Value::as_bool), Some(false));
+        let text = result
+            .get("content")
+            .and_then(Value::as_array)
+            .and_then(|items| items[0].get("text"))
+            .and_then(Value::as_str)
+            .unwrap();
+        let summary: serde_json::Value = serde_json::from_str(text).unwrap();
+        assert_eq!(summary["valid"], true);
+        assert_eq!(summary["template"]["name"], "good.jinja");
+
+        let two_rows = json!({"meta": {"title": "Hi"}, "layout": {"a": {"label": "A"}}, "data": [{"a": 1}, {"a": 2}]}).to_string();
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 24,
+            "method": "tools/call",
+            "params": {
+                "name": "validate_payload",
+                "arguments": {"payload": two_rows, "max_rows": 1}
+            }
         })))
         .unwrap();
         assert_eq!(
