@@ -83,7 +83,10 @@ fn render_fulgur(request: PdfRenderRequest<'_>) -> Result<Vec<u8>, PdfError> {
         .landscape(options.landscape)
         .bookmarks(options.outline)
         .tagged(tagged)
-        .pdf_ua(request.pdf_ua);
+        // PDF/UA conformance is applied by the shared post-processing; fulgur's
+        // own UA validator rejects some valid report structures (e.g. empty
+        // optional headings) before we can normalize them.
+        .pdf_ua(false);
     if let Some(title) = &metadata.title {
         builder = builder.title(title.clone());
     }

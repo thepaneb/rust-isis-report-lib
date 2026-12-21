@@ -133,7 +133,7 @@ Atualizado após a release `2.0.0`.
 
 ### Performance e determinismo
 
-- Fechar o gap de conformidade do fulgur (o PDF/UA-1 do board pack passa no veraPDF após pós-processamento compartilhado de artefatos/metadata; PDF/A, PDF/UA-2, anexos e criptografia seguem sem suporte) e adotá-lo como backend alternativo oficial.
+- Fechar o gap de conformidade do fulgur (PDF/UA-1 board pack/RTL/long/media/notes passam no veraPDF após pós-processamento compartilhado de artefatos/metadata; o validador UA do próprio fulgur é contornado porque rejeita headings opcionais vazios; PDF/A, PDF/UA-2, anexos e criptografia seguem sem suporte) e adotá-lo como backend alternativo oficial.
 
 ### Documentação e comunidade
 

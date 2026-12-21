@@ -118,7 +118,7 @@ Updated after the `2.0.0` release.
 
 ### Performance and determinism
 
-- Close the fulgur conformance gap (PDF/UA-1 board pack now passes veraPDF after shared artifact/metadata post-processing; PDF/A, PDF/UA-2, attachments and encryption remain unsupported) and adopt it as the official alternative backend.
+- Close the fulgur conformance gap (PDF/UA-1 board pack/RTL/long/media/notes pass veraPDF after shared artifact/metadata post-processing; fulgur's own UA validator is bypassed because it rejects valid optional headings; PDF/A, PDF/UA-2, attachments and encryption remain unsupported) and adopt it as the official alternative backend.
 
 ### Documentation and community
 
