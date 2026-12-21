@@ -363,5 +363,16 @@ mod tests {
         assert_eq!(Error::payload("plain").to_string(), "plain");
         assert_eq!(Error::layout_field("groups", "bad shape").to_string(), "bad shape");
         assert_eq!(Error::option_field("page", "invalid").kind(), ErrorKind::Option);
+        assert_eq!(Error::pdf_field("pdf", "bad").kind(), ErrorKind::Pdf);
+        assert_eq!(Error::pdf_field("pdf", "bad").to_string(), "PDF error: bad");
+        assert_eq!(Error::template_field("tpl", "bad").kind(), ErrorKind::Template);
+        assert_eq!(Error::signature_field("sig", "bad").kind(), ErrorKind::Signature);
+        let mut csv = csv::Reader::from_reader("a,b\n1\n".as_bytes());
+        let error = csv.records().find_map(|record| record.err()).unwrap();
+        assert_eq!(Error::from(error).kind(), ErrorKind::Csv);
+        #[cfg(feature = "duckdb")]
+        assert_eq!(Error::from(duckdb::Error::InvalidQuery).kind(), ErrorKind::DuckDb);
+        #[cfg(feature = "sqlite")]
+        assert_eq!(Error::from(rusqlite::Error::InvalidQuery).kind(), ErrorKind::Sqlite);
     }
 }

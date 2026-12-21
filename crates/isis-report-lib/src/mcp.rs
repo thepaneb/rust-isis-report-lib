@@ -522,6 +522,82 @@ mod tests {
     }
 
     #[test]
+    fn serve_handles_blank_lines_parse_errors_and_notifications() {
+        let input = "\nnot-json\n{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}\n{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n";
+        let mut output = Vec::new();
+        serve(std::io::Cursor::new(input), &mut output).unwrap();
+        let text = String::from_utf8(output).unwrap();
+        assert_eq!(text.lines().count(), 2, "{text}");
+        assert!(text.contains("\"code\":-32700"), "{text}");
+        assert!(text.contains("\"tools\""), "{text}");
+    }
+
+    #[test]
+    fn schema_chart_and_invalid_tool_errors_are_reported() {
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "payload_schema", "arguments": {}}
+        })))
+        .unwrap();
+        let schema = response
+            .get("result")
+            .and_then(|result| result.get("content"))
+            .and_then(Value::as_array)
+            .and_then(|items| items[0].get("text"))
+            .and_then(Value::as_str)
+            .unwrap();
+        assert!(schema.contains("ReportPayload"), "{schema}");
+
+        let spec = serde_json::json!({"kind": "bar", "labels": ["A"], "values": [1]}).to_string();
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": "render_chart", "arguments": {"spec": spec}}
+        })))
+        .unwrap();
+        let result = response.get("result").unwrap();
+        assert_eq!(result.get("isError").and_then(Value::as_bool), Some(false));
+        let svg = result
+            .get("content")
+            .and_then(Value::as_array)
+            .and_then(|items| items[0].get("text"))
+            .and_then(Value::as_str)
+            .unwrap();
+        assert!(svg.contains("<svg"), "{svg}");
+
+        for arguments in [json!({"spec": "{"}), json!({}), json!({"spec": 5})] {
+            let response = handle(&value(json!({
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {"name": "render_chart", "arguments": arguments}
+            })))
+            .unwrap();
+            let result = response.get("result").unwrap();
+            assert_eq!(result.get("isError").and_then(Value::as_bool), Some(true), "{result:?}");
+        }
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {"name": "unknown_tool", "arguments": {"payload": "{\"data\": []}"}}
+        })))
+        .unwrap();
+        let text = response
+            .get("result")
+            .and_then(|result| result.get("content"))
+            .and_then(Value::as_array)
+            .and_then(|items| items[0].get("text"))
+            .and_then(Value::as_str)
+            .unwrap();
+        assert!(text.contains("Unknown tool"), "{text}");
+        assert!(parse_payload("   ").is_err());
+    }
+
+    #[test]
     fn initialize_reports_the_protocol_and_tools() {
         let response = handle(&value(
             json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}),

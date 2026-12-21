@@ -572,5 +572,17 @@ mod extra_tests {
         .unwrap();
         assert_eq!(ct.grand_total.as_i64(), Some(3));
         assert!(build_crosstab(&[Value::Int(1)], &value(json!({"rows": "r", "columns": "c", "function": "count"}))).is_ok());
+        assert!(build_crosstab(&data(), &value(json!(5))).is_err());
+        assert!(build_crosstab(&data(), &value(json!({"rows": 5, "columns": "c", "function": "count"}))).is_err());
+        let ordering = [
+            (BucketKey::Null, BucketKey::Null, std::cmp::Ordering::Equal),
+            (BucketKey::Null, BucketKey::Number(1.0), std::cmp::Ordering::Greater),
+            (BucketKey::Number(1.0), BucketKey::Null, std::cmp::Ordering::Less),
+            (BucketKey::Number(1.0), BucketKey::Text("a".into()), std::cmp::Ordering::Less),
+            (BucketKey::Text("a".into()), BucketKey::Number(1.0), std::cmp::Ordering::Greater),
+        ];
+        for (left, right, expected) in ordering {
+            assert_eq!(left.cmp(&right), expected);
+        }
     }
 }

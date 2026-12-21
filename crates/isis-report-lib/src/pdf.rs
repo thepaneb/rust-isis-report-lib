@@ -1362,4 +1362,47 @@ mod tests {
         assert_eq!(footer_labels("nl-NL"), ("Afgedrukt op", "Pagina", "van"));
         assert_eq!(footer_labels("ja-JP"), ("Printed on", "Page", "of"));
     }
+
+    #[test]
+    fn facturx_permissions_and_metadata_builders_cover_all_variants() {
+        for (level, expected) in [
+            (FacturXLevel::Minimum, "MINIMUM"),
+            (FacturXLevel::BasicWl, "BASIC WL"),
+            (FacturXLevel::Basic, "BASIC"),
+            (FacturXLevel::En16931, "EN16931"),
+            (FacturXLevel::Extended, "EXTENDED"),
+        ] {
+            assert_eq!(level.as_str(), expected);
+        }
+        let invoice = FacturX::new("<xml/>")
+            .with_file_name("custom.xml")
+            .with_version("2.0")
+            .with_level(FacturXLevel::Extended);
+        assert_eq!(invoice.file_name, "custom.xml");
+        assert_eq!(invoice.version, "2.0");
+        assert_eq!(invoice.level, FacturXLevel::Extended);
+        assert_eq!(invoice.attachment().name, "custom.xml");
+
+        assert_eq!(PdfPermissions::default(), PdfPermissions::all());
+        assert_eq!(PdfPermissions::none(), PdfPermissions::none());
+        let permissions = PdfPermissions::none()
+            .with_high_quality_print(true)
+            .with_modify(true)
+            .with_copy(true)
+            .with_annotate(true)
+            .with_fill_forms(true)
+            .with_assemble(true);
+        assert!(permissions.print && permissions.print_high_quality);
+        assert!(!permissions.with_print(false).print_high_quality);
+
+        let base = PdfMetadata::new().with_title("Base");
+        let merged = base.with_overrides(&PdfMetadata::new().with_factur_x(invoice));
+        assert_eq!(merged.title.as_deref(), Some("Base"));
+        assert!(merged.factur_x.is_some());
+        let options = PdfOptions::default()
+            .with_weasyprint_footer_left("left")
+            .with_footer_template("<footer/>");
+        assert_eq!(options.weasyprint_footer_left.as_deref(), Some("left"));
+        assert_eq!(options.footer_template.as_deref(), Some("<footer/>"));
+    }
 }

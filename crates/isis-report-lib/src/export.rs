@@ -2804,6 +2804,259 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("Unknown table"));
+
+        let empty = Table::new("empty", vec![Column::new("a", "A")]);
+        let mut bytes = Vec::new();
+        assert!(write_parquet(&[empty], None, &mut bytes).is_ok());
+        let no_columns = Table::new("none", Vec::new());
+        let mut bytes = Vec::new();
+        assert!(write_parquet(&[no_columns], None, &mut bytes)
+            .unwrap_err()
+            .to_string()
+            .contains("no columns"));
+
+        let mut mixed = Table::new(
+            "mixed",
+            vec![
+                Column::new("flag", "Flag"),
+                Column::new("big", "Big"),
+                Column::new("mix", "Mix"),
+                Column::new("amount", "Amount"),
+                Column::new("empty", "Empty"),
+            ],
+        );
+        for values in [
+            (
+                Value::Bool(true),
+                Value::UInt(u64::MAX),
+                Value::Bool(true),
+                Value::Decimal(rust_decimal::Decimal::new(125, 2)),
+                Value::Null,
+            ),
+            (Value::Bool(false), Value::Null, Value::Int(2), Value::Int(3), Value::Null),
+        ] {
+            let mut row = IndexMap::new();
+            row.insert("flag".to_string(), values.0);
+            row.insert("big".to_string(), values.1);
+            row.insert("mix".to_string(), values.2);
+            row.insert("amount".to_string(), values.3);
+            row.insert("empty".to_string(), values.4);
+            mixed.rows.push(row);
+        }
+        let mut bytes = Vec::new();
+        write_parquet(&[mixed], None, &mut bytes).unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("mixed.parquet");
+        std::fs::write(&path, &bytes).unwrap();
+        let payload = crate::inputs::from_parquet(&path, None, None).unwrap();
+        let rows = payload.get("data").and_then(Value::as_array).unwrap();
+        assert_eq!(rows[0].get("flag"), Some(&Value::Bool(true)));
+        assert_eq!(rows[0].get("big").and_then(Value::as_f64), Some(u64::MAX as f64));
+        assert_eq!(rows[0].get("mix").and_then(Value::as_str), Some("True"));
+        assert_eq!(rows[0].get("amount").and_then(Value::as_f64), Some(1.25));
+        assert_eq!(rows[1].get("mix").and_then(Value::as_str), Some("2"));
+        assert_eq!(rows[0].get("empty"), Some(&Value::Null));
+        assert_eq!(rows[1].get("big"), Some(&Value::Null));
+
+        let mut branches = Table::new(
+            "branches",
+            vec![
+                Column::new("flag", "Flag"),
+                Column::new("count", "Count"),
+                Column::new("label", "Label"),
+            ],
+        );
+        let row = IndexMap::from([
+            ("flag".to_string(), Value::Bool(true)),
+            ("count".to_string(), Value::UInt(2)),
+            ("label".to_string(), Value::Int(3)),
+        ]);
+        branches.rows.push(row);
+        let row = IndexMap::from([
+            ("flag".to_string(), Value::String("true".to_string())),
+            ("count".to_string(), Value::Null),
+            ("label".to_string(), Value::String("text".to_string())),
+        ]);
+        branches.rows.push(row);
+        let mut bytes = Vec::new();
+        write_parquet(&[branches], None, &mut bytes).unwrap();
+        assert!(bytes.starts_with(b"PAR1"));
+    }
+
+    #[cfg(feature = "xlsx")]
+    #[test]
+    fn workbook_wrapper_and_rich_xlsx_features_cover_branches() {
+        use crate::options::XlsxOptions;
+
+        let mut table = Table::new(
+            "data",
+            vec![
+                {
+                    let mut column = Column::new("name", "Name");
+                    column.field = Value::from_json(json!({"substitutions": {"A": "Alpha"}}));
+                    column
+                },
+                Column::new("flag", "Flag"),
+                {
+                    let mut column = Column::new("spark", "Spark");
+                    column.mask = "sparkline".to_string();
+                    column
+                },
+                {
+                    let mut column = Column::new("score", "Score");
+                    column.mask = "float".to_string();
+                    column.field = Value::from_json(json!({
+                        "cell_rules": [{"lt": 50, "color": "#ff0000", "italic": true, "bold": true}],
+                        "validation": {"type": "number", "min": 0},
+                        "data_bar": true
+                    }));
+                    column
+                },
+                {
+                    let mut column = Column::new("kind", "Kind");
+                    column.field = Value::from_json(json!({"validation": {"type": "list", "values": ["a", "b"]}}));
+                    column
+                },
+                {
+                    let mut column = Column::new("optional", "Optional");
+                    column.field = Value::from_json(json!({"validation": {"type": "number", "max": 10}}));
+                    column
+                },
+                {
+                    let mut column = Column::new("empty_validation", "Empty");
+                    column.field = Value::from_json(json!({"validation": {"type": "number"}}));
+                    column
+                },
+            ],
+        );
+        table.rows.push(IndexMap::from([
+            ("name".to_string(), Value::String("A".to_string())),
+            ("flag".to_string(), Value::Bool(true)),
+            ("spark".to_string(), Value::from_json(json!([1, 2, 3]))),
+            ("score".to_string(), Value::Float(10.0)),
+            ("kind".to_string(), Value::String("a".to_string())),
+            ("optional".to_string(), Value::Float(2.0)),
+            ("empty_validation".to_string(), Value::Float(1.0)),
+        ]));
+        table.rows.push(IndexMap::from([
+            ("name".to_string(), Value::String("B".to_string())),
+            ("flag".to_string(), Value::Bool(false)),
+            ("spark".to_string(), Value::from_json(json!([3, 2]))),
+            ("score".to_string(), Value::Float(80.0)),
+            ("kind".to_string(), Value::String("b".to_string())),
+            ("optional".to_string(), Value::Float(3.0)),
+            ("empty_validation".to_string(), Value::Float(2.0)),
+        ]));
+        table.chart = Some(Value::from_json(json!({
+            "kind": "line", "color": "#123456", "title": "Trend"
+        })));
+        table.row_rules = vec![Value::from_json(json!({
+            "field": "name", "equals": "A", "color": "#0000ff", "background": "#eeeeee", "bold": true, "italic": true
+        }))];
+        let summaries = [
+            SummaryRow::new("Avg", Value::Float(45.0), "float"),
+            SummaryRow::new("Note", Value::String("text".to_string()), "str"),
+        ];
+        let meta = value(json!({
+            "title": "Rich",
+            "sub_title": "Sub",
+            "locale": "en-US",
+            "style": {"title": {"bold": true, "color": "#112233"}, "subtitle": {"italic": true}}
+        }));
+        let options = XlsxOptions::new()
+            .with_reproducible(true)
+            .with_merge_title(true)
+            .with_native_sparklines(true);
+        let mut bytes = Vec::new();
+        write_workbook_with_options(&[table.clone()], &summaries, Some(&meta), &options, &mut bytes).unwrap();
+        assert!(bytes.starts_with(b"PK"));
+
+        let mut default_bytes = Vec::new();
+        write_workbook(&[table.clone()], &summaries, Some(&meta), &mut default_bytes).unwrap();
+        assert!(default_bytes.starts_with(b"PK"));
+        for (kind, extra) in [
+            ("area", serde_json::json!({})),
+            ("scatter", serde_json::json!({})),
+            ("radar", serde_json::json!({})),
+            ("pie", serde_json::json!({})),
+            ("donut", serde_json::json!({})),
+            ("bar", serde_json::json!({"orientation": "horizontal"})),
+            ("column", serde_json::json!({})),
+            ("stacked", serde_json::json!({"orientation": "horizontal"})),
+            ("stacked", serde_json::json!({})),
+        ] {
+            let mut spec = serde_json::json!({"kind": kind, "color": "#123456"});
+            if let (Some(target), Some(extra)) = (spec.as_object_mut(), extra.as_object()) {
+                for (key, value) in extra {
+                    target.insert(key.clone(), value.clone());
+                }
+            }
+            let mut chart_table = table.clone();
+            chart_table.chart = Some(Value::from_json(spec));
+            let mut bytes = Vec::new();
+            write_workbook_with_options(
+                &[chart_table],
+                &[],
+                Some(&meta),
+                &XlsxOptions::new().with_reproducible(true),
+                &mut bytes,
+            )
+            .unwrap();
+            assert!(bytes.starts_with(b"PK"), "{kind}");
+        }
+
+        let mut aggregates = Table::new(
+            "agg",
+            [("sum", "sum"), ("avg", "avg"), ("count", "count"), ("min", "min"), ("max", "max")]
+                .into_iter()
+                .map(|(key, aggregate)| {
+                    let mut column = Column::new(key, key.to_uppercase());
+                    column.mask = "float".to_string();
+                    column.field = Value::from_json(json!({"aggregate": aggregate}));
+                    column
+                })
+                .collect(),
+        );
+        aggregates.rows.push(IndexMap::from([
+            ("sum".to_string(), Value::Float(1.0)),
+            ("avg".to_string(), Value::Float(1.0)),
+            ("count".to_string(), Value::Float(1.0)),
+            ("min".to_string(), Value::Float(1.0)),
+            ("max".to_string(), Value::Float(1.0)),
+        ]));
+        aggregates.rows.push(IndexMap::from([
+            ("sum".to_string(), Value::Float(2.0)),
+            ("avg".to_string(), Value::Float(2.0)),
+            ("count".to_string(), Value::Float(2.0)),
+            ("min".to_string(), Value::Float(2.0)),
+            ("max".to_string(), Value::Float(2.0)),
+        ]));
+        aggregates.total_rows.insert(1);
+        let mut bytes = Vec::new();
+        write_workbook_with_options(&[aggregates], &[], None, &XlsxOptions::new().with_totals_formula(true), &mut bytes).unwrap();
+        assert!(bytes.starts_with(b"PK"));
+    }
+
+    #[test]
+    fn markdown_escaping_notes_guards_and_csv_delimiter_errors() {
+        let mut table = Table::new("t", vec![Column::new("a", "A")]);
+        let mut row = IndexMap::new();
+        row.insert("a".to_string(), Value::String("=1+1\nline\\with|pipe".to_string()));
+        table.rows.push(row);
+        table.notes.push(("1".to_string(), "Note text".to_string()));
+        let markdown = render_markdown(&[table], &[], None).unwrap();
+        assert!(markdown.contains("| '=1+1 line\\\\with\\|pipe |"), "{markdown}");
+        assert!(markdown.contains("[1] Note text"), "{markdown}");
+
+        let mut empty = Table::new("empty", vec![Column::new("a", "A")]);
+        empty.note = "No rows".to_string();
+        let markdown = render_markdown(&[empty], &[], None).unwrap();
+        assert!(markdown.contains("_No rows_"), "{markdown}");
+
+        let mut output = Vec::new();
+        let error = write_csv(&[], &[], None, 'é', &mut output).unwrap_err();
+        assert!(error.to_string().contains("delimiter"), "{error}");
+        assert!(render_csv(&[], &[], None, 'é').is_err());
     }
 
     #[cfg(feature = "xlsx")]

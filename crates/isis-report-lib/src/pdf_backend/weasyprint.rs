@@ -81,7 +81,7 @@ fn percent_encode_svg(svg: &str) -> String {
     out
 }
 
-fn page_css_format(format: &PageFormat) -> Option<&'static str> {
+pub(super) fn page_css_format(format: &PageFormat) -> Option<&'static str> {
     match format {
         PageFormat::A0 => Some("A0"),
         PageFormat::A1 => Some("A1"),

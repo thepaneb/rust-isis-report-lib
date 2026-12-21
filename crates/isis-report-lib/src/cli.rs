@@ -2545,11 +2545,31 @@ mod tests {
     #[test]
     fn lint_command_accepts_the_bundled_template() {
         assert_eq!(run_with_args(&["isis-report", "lint", "tabular.jinja"]), 0);
+        let directory = tempfile::tempdir().unwrap();
+        let template = directory.path().join("custom.jinja");
+        std::fs::write(&template, "{{ meta.title }} {{ mystery }}").unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(&input, r#"{"meta": {"title": "T"}, "data": []}"#).unwrap();
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "lint",
+                "custom.jinja",
+                "--template-dir",
+                directory.path().to_str().unwrap(),
+                "--input",
+                input.to_str().unwrap()
+            ]),
+            1
+        );
     }
 
     #[test]
     fn completions_and_man_pages_are_generated() {
         assert_eq!(run_with_args(&["isis-report", "completions", "bash"]), 0);
+        for shell in ["zsh", "fish", "power-shell", "elvish"] {
+            assert_eq!(run_with_args(&["isis-report", "completions", shell]), 0, "{shell}");
+        }
         let parsed = parse_from(["isis-report", "completions", "zsh"]).unwrap();
         assert!(matches!(parsed.cli.command, Command::Completions { .. }));
         let parsed = parse_from(["isis-report", "man"]).unwrap();
@@ -3633,6 +3653,17 @@ mod extra_tests {
                 "{format}"
             );
         }
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "diff",
+                left.to_str().unwrap(),
+                right.to_str().unwrap(),
+                "--format",
+                "xlsx"
+            ]),
+            2
+        );
     }
 
     #[test]
@@ -3671,6 +3702,7 @@ mod extra_tests {
         let invalid = directory.path().join("invalid.json");
         std::fs::write(&invalid, r#"{"data":"nope"}"#).unwrap();
         assert_eq!(run_with_args(&["isis-report", "validate", invalid.to_str().unwrap()]), 2);
+        assert_eq!(run_with_args(&["isis-report", "validate", invalid.to_str().unwrap(), "--json"]), 1);
         assert_eq!(
             run_with_args(&["isis-report", "validate", input.to_str().unwrap(), "--max-rows", "1"]),
             2
@@ -3914,5 +3946,50 @@ mod extra_tests {
         let invalid = directory.path().join("invalid.json");
         std::fs::write(&invalid, r#"[1, 2, 3]"#).unwrap();
         assert_eq!(run_with_args(&["isis-report", "chart", invalid.to_str().unwrap()]), 2);
+        assert_eq!(run_with_args(&["isis-report", "chart", spec.to_str().unwrap()]), 0);
+        let broken = directory.path().join("broken.json");
+        std::fs::write(&broken, "{bad").unwrap();
+        assert_eq!(run_with_args(&["isis-report", "chart", broken.to_str().unwrap()]), 2);
+    }
+
+    #[test]
+    fn init_error_paths_and_readme_notes() {
+        let directory = tempfile::tempdir().unwrap();
+        let empty = directory.path().join("empty.csv");
+        std::fs::write(&empty, "name,total\n").unwrap();
+        let target = directory.path().join("empty-project");
+        assert_eq!(
+            run_with_args(&["isis-report", "init", target.to_str().unwrap(), "--from", empty.to_str().unwrap()]),
+            2
+        );
+        let unsupported = directory.path().join("data.txt");
+        std::fs::write(&unsupported, "a\n1\n").unwrap();
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "init",
+                target.to_str().unwrap(),
+                "--from",
+                unsupported.to_str().unwrap()
+            ]),
+            2
+        );
+        let csv = directory.path().join("rows.csv");
+        std::fs::write(&csv, "name,total\nA,1\n").unwrap();
+        let sample_target = directory.path().join("sample-project");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "init",
+                sample_target.to_str().unwrap(),
+                "--from",
+                csv.to_str().unwrap(),
+                "--sample-rows",
+                "0"
+            ]),
+            0
+        );
+        let readme = std::fs::read_to_string(sample_target.join("README.md")).unwrap();
+        assert!(readme.contains("layout inferred; no sample rows included"), "{readme}");
     }
 }

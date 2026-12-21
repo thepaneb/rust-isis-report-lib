@@ -715,3 +715,69 @@ fn block_diff(left_lines: &[&str], right_lines: &[&str], context: usize, left_na
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn toon_export_wrappers_match_canonical_outputs() {
+        let toon = "meta:\n  title: T\ndata[1]{a}:\n  1";
+        let parsed = parse_toon(toon).unwrap();
+        assert_eq!(
+            generate_markdown_from_toon(toon, None).unwrap(),
+            generate_markdown(&parsed, None).unwrap()
+        );
+        assert_eq!(generate_json_from_toon(toon, None).unwrap(), generate_json(&parsed, None).unwrap());
+        assert_eq!(
+            generate_jsonl_from_toon(toon, None).unwrap(),
+            generate_jsonl(&parsed, None).unwrap()
+        );
+        assert!(generate_markdown_from_toon("data[1]{a,b}:\n  1", None).is_err());
+        #[cfg(feature = "xlsx")]
+        {
+            let options = crate::options::XlsxOptions::new().with_reproducible(true);
+            assert_eq!(
+                generate_xlsx_from_toon_with_options(toon, None, &options).unwrap(),
+                generate_xlsx_with_options(&parsed, None, &options).unwrap()
+            );
+        }
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn async_many_alias_runs_empty_batches_and_validates_concurrency() {
+        use crate::pdf_backend::PdfOptions;
+
+        let empty = futures::executor::block_on(agenerate_many_with(&[], &PdfOptions::default(), 2, None, "tabular.jinja", None)).unwrap();
+        assert!(empty.is_empty());
+        let error =
+            futures::executor::block_on(agenerate_many_with(&[], &PdfOptions::default(), 0, None, "tabular.jinja", None)).unwrap_err();
+        assert!(error.to_string().contains("max_concurrency"), "{error}");
+    }
+
+    #[test]
+    fn unified_diff_handles_insert_delete_and_large_fallback() {
+        assert_eq!(unified_diff("a\nb\n", "a\nb\n", 3, "l", "r"), "");
+        let insert = unified_diff("a\nb\n", "a\nx\nb\n", 1, "l", "r");
+        assert!(insert.contains("+x"), "{insert}");
+        let delete = unified_diff("a\nx\nb\n", "a\nb\n", 1, "l", "r");
+        assert!(delete.contains("-x"), "{delete}");
+
+        let left: String = (0..1500).map(|index| format!("line{index}\n")).collect();
+        let right: String = (0..1500)
+            .map(|index| {
+                if index == 749 {
+                    "LINE749\n".to_string()
+                } else {
+                    format!("line{index}\n")
+                }
+            })
+            .collect();
+        let diff = unified_diff(&left, &right, 2, "left", "right");
+        assert!(diff.contains("--- left") && diff.contains("+++ right"), "{diff}");
+        assert_eq!(diff.matches("@@").count(), 2, "{diff}");
+        assert!(diff.contains("-line749") && diff.contains("+LINE749"), "{diff}");
+        assert_eq!(unified_diff(&left, &left, 2, "left", "right"), "");
+    }
+}

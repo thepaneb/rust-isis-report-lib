@@ -209,6 +209,7 @@ mod tests {
         assert!(normalize_theme(Some(&value(json!("unknown")))).is_err());
         assert!(normalize_theme(Some(&value(json!({"brand_color": "red"})))).is_err());
         assert!(normalize_theme(Some(&value(json!({"size": "big"})))).is_err());
+        assert!(normalize_theme(Some(&value(json!({"": "#fff"})))).is_err());
         assert!(normalize_theme(Some(&value(json!(42)))).is_err());
     }
 }

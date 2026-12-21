@@ -876,6 +876,22 @@ mod tests {
 
     #[cfg(feature = "pdf")]
     #[test]
+    fn async_export_rejects_weasyprint_rtl_without_a_browser() {
+        let report = Report::builder()
+            .title("RTL")
+            .direction("rtl")
+            .data(json!([{"a": 1}]))
+            .build()
+            .unwrap();
+        let options = crate::pdf_backend::PdfOptions::default()
+            .with_backend(crate::pdf_backend::PdfBackend::ExternalWeasyPrint)
+            .with_display_header_footer(false);
+        let error = futures::executor::block_on(report.export_pdf_with_async(&RenderOptions::default(), &options)).unwrap_err();
+        assert!(error.to_string().contains("right-to-left"), "{error}");
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
     #[ignore = "requires Chromium; veraPDF runs when VERAPDF is set"]
     fn pdf_ua_toc_links_have_contents() {
         let report = Report::builder()

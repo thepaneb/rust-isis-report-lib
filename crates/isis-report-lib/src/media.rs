@@ -295,6 +295,15 @@ mod extra_tests {
         assert_eq!(watermark.size, 200);
         let roundtrip = normalize_watermark(&watermark.to_value()).unwrap().unwrap();
         assert_eq!(roundtrip, watermark);
+        let watermark = normalize_watermark(&Value::from_json(json!({"text": "X", "opacity": 1})))
+            .unwrap()
+            .unwrap();
+        assert_eq!(watermark.opacity, 1.0);
+        let mut object = IndexMap::new();
+        object.insert("text".to_string(), Value::String("X".to_string()));
+        object.insert("opacity".to_string(), Value::UInt(1));
+        let watermark = normalize_watermark(&Value::Object(object)).unwrap().unwrap();
+        assert_eq!(watermark.opacity, 1.0);
 
         assert!(normalize_watermark(&Value::from_json(json!({"text": "x".repeat(MAX_WATERMARK_LENGTH + 1)}))).is_err());
         assert!(normalize_watermark(&Value::from_json(json!({"text": "x", "angle": 100}))).is_err());

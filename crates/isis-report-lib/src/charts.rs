@@ -2007,4 +2007,90 @@ mod extra_tests {
         ]))
         .is_err());
     }
+
+    #[test]
+    fn build_chart_covers_remaining_kinds_and_errors() {
+        use serde_json::json;
+
+        let spec = |value: serde_json::Value| Value::from_json(value).as_object().unwrap().clone();
+        let svg = build_chart(&spec(json!({
+            "kind": "gauge", "values": [42], "minimum": 0, "maximum": 100,
+            "label": "Score", "width": 300, "height": 170, "color": "#000"
+        })))
+        .unwrap();
+        assert!(svg.contains("Gauge: 42"), "{svg}");
+        assert!(build_chart(&spec(json!({"kind": "gauge", "values": []}))).is_err());
+
+        let svg = build_chart(&spec(json!({
+            "kind": "stacked", "labels": ["A", "B"], "series": [[1, 2], [2, 1]],
+            "colors": ["#111111", 5, "#222222"]
+        })))
+        .unwrap();
+        assert!(svg.contains("#111111") && svg.contains("#222222"), "{svg}");
+        assert!(build_chart(&spec(json!({"kind": "stacked", "labels": [], "values": [1]}))).is_err());
+        assert!(build_chart(&spec(json!({"kind": "stacked", "labels": ["A"], "series": ["bad"]}))).is_err());
+        assert!(build_chart(&spec(json!({"kind": "stacked", "labels": ["A"], "series": [[1, 2]]}))).is_err());
+
+        let svg = build_chart(&spec(json!({
+            "kind": "heatmap", "labels": ["A"], "values": [[1, 2]],
+            "col_labels": ["X", "Y"], "height": 120,
+            "min_color": "#000000", "max_color": "#ffffff"
+        })))
+        .unwrap();
+        assert!(svg.contains("X") && svg.contains("Y"), "{svg}");
+        assert!(build_chart(&spec(json!({"kind": "heatmap", "labels": ["A"], "values": [1]}))).is_err());
+        assert!(build_chart(&spec(json!({"kind": "heatmap", "labels": [], "values": []}))).is_err());
+        assert!(build_chart(&spec(json!({"kind": "heatmap", "labels": ["A", "B"], "values": [[1], [1, 2]]}))).is_err());
+
+        assert!(build_chart(&spec(json!({
+            "kind": "radar", "labels": ["A", "B", "C"], "values": [1, 2, 3], "width": 400, "height": 400
+        })))
+        .unwrap()
+        .contains("<polygon"));
+        let svg = build_chart(&spec(json!({
+            "kind": "waterfall", "labels": ["A", "B"], "values": [5, -2], "negative_color": "#ff0000"
+        })))
+        .unwrap();
+        assert!(svg.contains("#ff0000"), "{svg}");
+        for kind in ["pie", "treemap", "funnel"] {
+            let svg = build_chart(&spec(json!({
+                "kind": kind, "labels": ["A", "B"], "values": [1, 2], "colors": ["#111111", 3]
+            })))
+            .unwrap();
+            assert!(svg.contains("#111111"), "{kind}: {svg}");
+        }
+        let svg = build_chart(&spec(json!({
+            "kind": "bullet", "labels": ["A"], "values": [5], "targets": [10]
+        })))
+        .unwrap();
+        assert!(svg.contains("<svg"), "{svg}");
+
+        assert!(histogram_chart(&numbers(&[f64::NAN]), 300, 200, "#000", None).is_err());
+        assert!(box_plot_chart(&labels(&["A"]), &numbers(&[f64::INFINITY]), 300, 200, "#000", "#f00").is_err());
+        assert!(box_plot_chart(
+            &labels(&["A"]),
+            &[Value::Array(vec![Value::Float(f64::NAN)])],
+            300,
+            200,
+            "#000",
+            "#f00"
+        )
+        .is_err());
+        assert_eq!(format_g(f64::INFINITY), pyops::py_float_str(f64::INFINITY));
+        assert_eq!(fill_text_color("bad"), "#111111");
+        assert_eq!(color_scale_fill(5.0, 2.0, 2.0, "#000000", "#ffffff").unwrap(), "#808080");
+        assert!(color_scale_fill(1.0, 0.0, 1.0, "red", "#ffffff").is_err());
+
+        let svg = treemap_chart(
+            &labels(&["A", "B", "C", "D", "E"]),
+            &numbers(&[50.0, 30.0, 10.0, 5.0, 5.0]),
+            400,
+            200,
+            None,
+        )
+        .unwrap();
+        assert!(svg.contains("E"), "{svg}");
+        let one = box_plot_chart(&labels(&["Only"]), &numbers(&[7.0]), 300, 200, "#000", "#f00").unwrap();
+        assert!(one.contains("Only"), "{one}");
+    }
 }

@@ -2711,6 +2711,164 @@ mod tests {
         assert_eq!(field.get("format_mask").and_then(Value::as_str), Some("str"));
         assert_eq!(field.get("alignment").and_then(Value::as_str), Some("left"));
         assert!(format_field("v", &value(json!({"label": "V", "data_bar": "yes"})).as_object().unwrap().clone()).is_err());
+        for spec in [
+            json!({"label": "V", "aggregate": "bogus"}),
+            json!({"label": "V", "spark_native": "yes"}),
+            json!({"label": "V", "spanner": "  "}),
+            json!({"label": "V", "markdown": "yes"}),
+            json!({"label": "V", "width": 0}),
+            json!({"label": "V", "validation": {"type": "list", "values": []}}),
+            json!({"label": "V", "footnote": {"text": "T", "mark": 5}}),
+        ] {
+            assert!(
+                format_field("v", &value(spec).as_object().unwrap().clone()).is_err(),
+                "accepted invalid field"
+            );
+        }
+    }
+
+    #[test]
+    fn formatting_wrappers_patterns_and_footnote_edges() {
+        assert_eq!(format_percent(0.091, "pt-BR").unwrap(), "9,10%");
+        let date = chrono::NaiveDate::from_ymd_opt(2024, 12, 1).unwrap();
+        assert_eq!(format_date(date, "en-US").unwrap(), "Dec 1, 2024");
+        let datetime = chrono::DateTime::parse_from_rfc3339("2024-12-01T10:30:00+00:00").unwrap();
+        assert_eq!(format_datetime(&datetime, "en-US").unwrap(), "Dec 1, 2024");
+
+        assert!(normalize_footnote(&value(json!({"text": "T", "mark": 5})), "f").is_err());
+        assert!(normalize_footnote(&value(json!(5)), "f").is_err());
+        let mut fields = vec![
+            Value::Int(1),
+            value(json!({"footnote": {"text": ""}})),
+            value(json!({"footnote": {"text": "First"}})),
+            value(json!({"footnote": {"mark": "foo", "text": "Second"}})),
+        ];
+        let mut state = FootnoteState::default();
+        assign_footnote_marks(&mut fields, &mut state).unwrap();
+        assert_eq!(state.auto, 1);
+        let note = Footnote::new("T").with_mark("*");
+        assert_eq!(note.to_value().get("mark").and_then(Value::as_str), Some("*"));
+
+        assert_eq!(color_scale_fill(5.0, 2.0, 2.0, "#000000", "#FFFFFF"), "#808080");
+        assert_eq!(
+            format_value(&Value::Date(date), "yyyy-MM-dd MMM d", "en-US", None, None).unwrap(),
+            "2024-12-01 Dec 1"
+        );
+        assert_eq!(
+            format_value(&Value::DateTime(datetime), "yyyy-MM-dd HH:mm %", "en-US", None, None).unwrap(),
+            "2024-12-01 10:30 %"
+        );
+        let negative = format_value(&Value::Int(-1234), "#,##0.00;(#,##0.00)", "en-US", None, None).unwrap();
+        assert!(negative.contains("1,234.00") && negative.starts_with('('), "{negative}");
+        assert_eq!(format_value(&Value::Int(-5), "0.00", "en-US", None, None).unwrap(), "-5.00");
+        assert_eq!(format_value(&Value::UInt(5), "0", "en-US", None, None).unwrap(), "5");
+        assert_eq!(
+            format_value(&Value::Decimal(rust_decimal::Decimal::new(125, 2)), "0.00", "en-US", None, None).unwrap(),
+            "1.25"
+        );
+        assert!(format_value(&Value::Float(1.0), "float", "en-US", None, Some(&value(json!({"rounding": 5})))).is_err());
+        assert!(format_value(
+            &Value::Float(1.0),
+            "float",
+            "en-US",
+            None,
+            Some(&value(json!({"rounding": "nearest"})))
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn style_visibility_rule_and_match_errors() {
+        let field = value(json!({"cell_rules": [{"gte": 0, "color": "#123456", "italic": true}]}));
+        assert!(cell_style(&Value::Int(1), &field).unwrap().contains("font-style:italic"));
+        let rules = normalize_row_rules(
+            Some(&value(json!([{"field": "x", "gte": 1, "color": "#112233", "italic": true}]))),
+            "row_rules",
+        )
+        .unwrap();
+        let style = row_style(&value(json!({"x": 2})), &rules);
+        assert!(style.contains("color:#112233") && style.contains("font-style:italic"), "{style}");
+        assert!(field_visible(&value(json!({"visible_when": "bad"})), &[]).is_err());
+        assert!(field_text(&Value::String("x".into()), Some(&value(json!({"substitutions": ["A"]})))).is_err());
+        for spec in [
+            json!({"field": "x"}),
+            json!([{"field": "x", "gte": 1}]),
+            json!([{"field": "", "gte": 1, "bold": true}]),
+            json!([{"field": "x", "gte": 1, "bold": true, "extra": 1}]),
+            json!(["bad"]),
+        ] {
+            assert!(normalize_row_rules(Some(&value(spec)), "row_rules").is_err());
+        }
+        assert!(match_rule(&Value::Int(5), &IndexMap::from([("between".to_string(), Value::Int(10))])).is_err());
+        assert!(match_rule(
+            &Value::String("a".into()),
+            &IndexMap::from([("contains".to_string(), Value::Int(5))])
+        )
+        .is_err());
+        assert!(match_rule(&Value::String("a".into()), &IndexMap::from([("gt".to_string(), Value::Int(5))])).is_ok());
+    }
+
+    #[test]
+    fn width_validation_part_styles_and_non_finite_edges() {
+        assert!(parse_hex_color(&value(json!(5)), "f").is_err());
+        let scale = ColorScale::new("#000000", "#ffffff");
+        assert_eq!(scale.to_value().get("min").and_then(Value::as_str), Some("#000000"));
+        assert_eq!(localized_label("xx-YY", "bogus"), "");
+        assert_eq!(normalize_column_width(&value(json!(50u64)), "w").unwrap(), "50%");
+        assert_eq!(
+            normalize_column_width(&Value::Decimal(rust_decimal::Decimal::new(50, 0)), "w").unwrap(),
+            "50%"
+        );
+        assert!(normalize_column_width(&Value::Decimal(rust_decimal::Decimal::new(50, 1)), "w").is_ok());
+        assert!(normalize_column_width(&value(json!(0.0000001)), "w").is_ok());
+        assert!(normalize_column_width(&value(json!("0ch")), "w").is_err());
+        assert_eq!(normalize_column_width(&value(json!("3ch")), "w").unwrap(), "3ch");
+        assert!(normalize_part_styles(Some(&value(json!("bad")))).is_err());
+        assert!(normalize_part_styles(Some(&value(json!({"header": 5})))).is_err());
+        assert!(normalize_part_styles(Some(&value(json!({"header": {"color": 5}})))).is_err());
+        assert!(normalize_part_styles(Some(&value(json!({"header": null}))))
+            .unwrap()
+            .as_object()
+            .unwrap()
+            .is_empty());
+
+        assert!(normalize_validation(&value(json!("bad")), "v").is_err());
+        assert!(normalize_validation(&value(json!({"type": "list", "values": ["a,b"]})), "v").is_err());
+        assert!(normalize_validation(&value(json!({"type": "list", "values": ["a"]})), "v").is_ok());
+        assert!(normalize_validation(&value(json!({"type": "number", "min": true})), "v").is_err());
+        assert!(normalize_validation(&value(json!({"type": "number", "min": 5, "max": 1})), "v").is_err());
+        assert_eq!(
+            normalize_validation(&value(json!({"type": "number", "min": 1})), "v")
+                .unwrap()
+                .get("type")
+                .and_then(Value::as_str),
+            Some("number")
+        );
+        assert_eq!(format_value(&Value::String("x".into()), "yyyy", "en-US", None, None).unwrap(), "x");
+        assert_eq!(format_value(&Value::String("x".into()), "0.00", "en-US", None, None).unwrap(), "x");
+        let nan = format_value(
+            &Value::Float(f64::NAN),
+            "float",
+            "en-US",
+            None,
+            Some(&value(json!({"rounding": "half_up"}))),
+        )
+        .unwrap();
+        assert!(nan.to_lowercase().contains("nan"), "{nan}");
+        let infinite = format_value(
+            &Value::Float(f64::INFINITY),
+            "percent",
+            "en-US",
+            None,
+            Some(&value(json!({"rounding": "half_up"}))),
+        )
+        .unwrap();
+        assert!(infinite.contains('∞') || infinite.contains("inf"), "{infinite}");
+        assert!(
+            field_text(&Value::String("A".into()), Some(&value(json!({"substitutions": {"A": "Active"}}))))
+                .unwrap()
+                .is_some()
+        );
     }
 }
 

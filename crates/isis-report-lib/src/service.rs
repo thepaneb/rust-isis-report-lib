@@ -1157,9 +1157,13 @@ mod tests {
             let profile = PdfProfile::new().with_encryption(crate::pdf::PdfEncryption::new("user", "owner"));
             let error = ReportService::resolve_render_metadata(&profile, &resolved, &meta).unwrap_err();
             assert!(error.to_string().contains("encryption"), "{error}");
+            let profile = PdfProfile::new().with_attachment(crate::pdf::PdfAttachment::new("a.txt", "text/plain", b"x".to_vec()));
+            let error = ReportService::resolve_render_metadata(&profile, &resolved, &meta).unwrap_err();
+            assert!(error.to_string().contains("attachments"), "{error}");
             let profile = PdfProfile::new();
             let metadata = ReportService::resolve_render_metadata(&profile, &resolved, &meta).unwrap();
             assert!(metadata.is_empty());
+            assert!(ReportService::new().with_interactive(true).interactive);
         }
 
         #[cfg(feature = "pdf")]
@@ -1318,6 +1322,48 @@ mod tests {
         let prepared = prepare_report(&empty_text, Some(Limits::none())).unwrap();
         let sections = prepared.dataset.get("sections").and_then(Value::as_array).unwrap();
         assert_eq!(sections[0].get("empty_text").and_then(Value::as_str), Some("No rows"));
+
+        let with_source = value(json!({
+            "meta": {"title": "T"},
+            "sections": [{"type": "text", "title": "Body", "paragraphs": ["Hi"], "source": "ERP"}]
+        }));
+        let prepared = prepare_report(&with_source, Some(Limits::none())).unwrap();
+        let sections = prepared.dataset.get("sections").and_then(Value::as_array).unwrap();
+        assert_eq!(sections[0].get("source").and_then(Value::as_str), Some("ERP"));
+
+        let notes = crosstab_footnotes(&value(json!({
+            "row_field": {"footnote": {"mark": ""}},
+            "col_field": {"footnote": {"text": "no mark"}},
+            "measure_field": {"footnote": {"mark": "*", "text": "Measure"}}
+        })));
+        assert_eq!(notes, vec![("*".to_string(), "Measure".to_string())]);
+        let notes = item_footnotes(&[
+            value(json!({"footnote": {"mark": ""}})),
+            value(json!({"footnote": {"text": "no mark"}})),
+            value(json!({"footnote": {"mark": "#", "text": "Item"}})),
+        ]);
+        assert_eq!(notes, vec![("#".to_string(), "Item".to_string())]);
+        let entry = validation_error_entry(&Error::layout_field("layout.x", "bad layout"));
+        assert_eq!(entry.get("field").and_then(Value::as_str), Some("layout.x"));
+        let entry = validation_error_entry(&Error::pdf_field("pdf", "bad pdf"));
+        assert_eq!(entry.get("field").and_then(Value::as_str), Some("pdf"));
+        assert!(error_field(&Error::message("plain")).is_none());
+        #[cfg(feature = "pdf")]
+        {
+            assert_eq!(margin_value(Some(&Value::Null), "1in").unwrap(), "1in");
+            assert_eq!(margin_value(Some(&Value::UInt(2)), "1in").unwrap(), "2in");
+            let source = PreparedReport {
+                dataset: value(json!({"sections": [
+                    {"type": "chart", "title": "", "chart": {"title": "Spec title", "kind": "bar", "labels": ["A"], "values": [1]}},
+                    {"type": "kpi", "items": [{"label": "A", "value": 1}]},
+                    {"type": "table", "title": "T", "data": []}
+                ]})),
+                layout: Value::Null,
+                meta: Meta::new(),
+            };
+            let titles = ReportService::toc_titles(&source);
+            assert!(titles.is_empty());
+        }
     }
 
     #[test]

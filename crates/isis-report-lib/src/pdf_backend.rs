@@ -1711,6 +1711,98 @@ mod tests {
     }
 
     #[test]
+    fn pdfa_helpers_cover_cid_sets_and_validation_edges() {
+        use std::collections::HashSet;
+
+        assert_eq!(cid_set_bytes(&HashSet::new()), vec![0]);
+        let cids: HashSet<u16> = HashSet::from([0, 9, 17]);
+        let bytes = cid_set_bytes(&cids);
+        assert_eq!(bytes.len(), 3);
+        assert_eq!(bytes[0], 1 << 7);
+        assert_eq!(bytes[1], 1 << 6);
+        assert_eq!(bytes[2], 1 << 6);
+
+        let widths = Object::Array(vec![
+            Object::Integer(1),
+            Object::Array(vec![Object::Integer(500), Object::Integer(500)]),
+            Object::Integer(5),
+            Object::Integer(6),
+            Object::Name(b"bad".to_vec()),
+            Object::Integer(10),
+        ]);
+        let cids = width_cids(&widths);
+        assert!(cids.contains(&1) && cids.contains(&2) && cids.contains(&5) && cids.contains(&6));
+        assert!(width_cids(&Object::Integer(1)).is_empty());
+
+        let mut document = Document::load_mem(&minimal_pdf()).unwrap();
+        document.add_object(dictionary! {
+            "BM" => Object::Array(vec![Object::Name(b"Normal".to_vec()), Object::Name(b"Compatible".to_vec())])
+        });
+        assert!(validate_pdf_a1_features(&document).is_ok());
+        let mut bad = Document::load_mem(&minimal_pdf()).unwrap();
+        bad.add_object(dictionary! { "BM" => Object::Array(vec![Object::Name(b"Screen".to_vec())]) });
+        assert!(validate_pdf_a1_features(&bad).is_err());
+        let mut named_ca = Document::load_mem(&minimal_pdf()).unwrap();
+        named_ca.add_object(dictionary! { "CA" => Object::Name(b"One".to_vec()) });
+        assert!(validate_pdf_a1_features(&named_ca).is_ok());
+        let mut jpx = Document::load_mem(&minimal_pdf()).unwrap();
+        jpx.add_object(Stream::new(dictionary! { "Filter" => "JPXDecode" }, Vec::new()));
+        assert!(validate_pdf_a1_features(&jpx).is_err());
+
+        let mut document = Document::with_version("1.4");
+        let pages_id = document.new_object_id();
+        let content = Content {
+            operations: vec![
+                Operation::new("BT", Vec::new()),
+                Operation::new("Tf", vec![Object::Name(b"F1".to_vec()), Object::Integer(12)]),
+                Operation::new("Tj", vec![Object::String(vec![0, 1], lopdf::StringFormat::Literal)]),
+                Operation::new(
+                    "TJ",
+                    vec![Object::Array(vec![Object::String(vec![0, 5], lopdf::StringFormat::Literal)])],
+                ),
+                Operation::new("ET", Vec::new()),
+            ],
+        }
+        .encode()
+        .unwrap();
+        let content_id = document.add_object(Stream::new(dictionary! {}, content));
+        let descriptor = document.add_object(dictionary! { "Type" => "FontDescriptor" });
+        let descendant = document.add_object(dictionary! {
+            "Type" => "Font",
+            "FontDescriptor" => Object::Reference(descriptor),
+            "W" => Object::Array(vec![Object::Integer(9), Object::Integer(10)]),
+        });
+        let font_id = document.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type0",
+            "DescendantFonts" => vec![Object::Reference(descendant)],
+        });
+        let page_id = document.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 100.into(), 100.into()],
+            "Resources" => Object::Dictionary(dictionary! {
+                "Font" => Object::Dictionary(dictionary! { "F1" => Object::Reference(font_id) })
+            }),
+            "Contents" => Object::Reference(content_id),
+        });
+        document.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![Object::Reference(page_id)],
+                "Count" => 1,
+            }),
+        );
+        let catalog = document.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        document.trailer.set("Root", catalog);
+        add_cid_sets(&mut document).unwrap();
+        assert!(document.get_dictionary(descriptor).unwrap().has(b"CIDSet"));
+        let mut empty = Document::with_version("1.4");
+        assert!(add_cid_sets(&mut empty).is_ok());
+    }
+
+    #[test]
     fn rejects_transparency_and_jpx_for_pdfa1() {
         let document = Document::load_mem(&minimal_pdf()).unwrap();
         assert!(validate_pdf_a1_features(&document).is_ok());
@@ -2790,6 +2882,97 @@ mod tests {
         assert!(css.contains("margin: 1in 1in 1in 1in"), "{css}");
         assert!(!css.contains("bookmark-level: none"), "{css}");
         assert!(!css.contains("@bottom-left"), "{css}");
+
+        for (format, name) in [
+            (PageFormat::A0, "A0"),
+            (PageFormat::A1, "A1"),
+            (PageFormat::A2, "A2"),
+            (PageFormat::A3, "A3"),
+            (PageFormat::A4, "A4"),
+            (PageFormat::A5, "A5"),
+            (PageFormat::A6, "A6"),
+            (PageFormat::Legal, "Legal"),
+            (PageFormat::Tabloid, "Tabloid"),
+            (PageFormat::Ledger, "Ledger"),
+        ] {
+            let options = PdfOptions {
+                format,
+                ..PdfOptions::default()
+            };
+            assert!(weasyprint_page_css(&options).contains(&format!("size: {name}")), "{name}");
+        }
+        let custom = PdfOptions {
+            format: PageFormat::Custom {
+                width: "8in".to_string(),
+                height: "10in".to_string(),
+            },
+            ..PdfOptions::default()
+        };
+        assert!(weasyprint_page_css(&custom).contains("size: 8in 10in"));
+        assert!(page_css_format(&PageFormat::Custom {
+            width: "1in".to_string(),
+            height: "1in".to_string()
+        })
+        .is_none());
+    }
+
+    #[tokio::test]
+    async fn weasyprint_profile_features_are_rejected_before_rendering() {
+        let options = PdfOptions {
+            backend: PdfBackend::ExternalWeasyPrint,
+            display_header_footer: false,
+            ..PdfOptions::default()
+        };
+        let metadata = PdfMetadata::new().with_title("T");
+        let error = render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
+            "<html></html>",
+            &options,
+            &metadata,
+            false,
+            false,
+            None,
+            &[],
+            &BTreeMap::new(),
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert!(error.to_string().contains("metadata"), "{error}");
+
+        let attachment = PdfAttachment::new("a.txt", "text/plain", b"x".to_vec());
+        let error = render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
+            "<html></html>",
+            &options,
+            &PdfMetadata::default(),
+            false,
+            false,
+            None,
+            &[attachment],
+            &BTreeMap::new(),
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert!(error.to_string().contains("attachments"), "{error}");
+
+        let encryption = PdfEncryption::new("user", "owner");
+        let error = render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
+            "<html></html>",
+            &options,
+            &PdfMetadata::default(),
+            false,
+            false,
+            None,
+            &[],
+            &BTreeMap::new(),
+            Some(&encryption),
+        )
+        .await
+        .unwrap_err();
+        assert!(error.to_string().contains("encryption"), "{error}");
+
+        let error = render_html_to_pdf("<html dir=\"rtl\"></html>", &options).await.unwrap_err();
+        assert!(error.to_string().contains("right-to-left"), "{error}");
     }
 
     #[tokio::test]
@@ -2935,6 +3118,64 @@ mod tests {
         server.join().unwrap();
         assert!(allowed_hits.load(Ordering::SeqCst) > 0);
     }
+    #[test]
+    fn structure_inspection_handles_titles_alts_mcids_and_missing_roots() {
+        assert!(inspect_pdf_structure(&minimal_pdf(), None).unwrap().as_array().unwrap().is_empty());
+        let mut document = Document::with_version("1.7");
+        let grandchild = document.add_object(dictionary! {
+            "Type" => "StructElem", "S" => "Span", "K" => Object::Integer(7)
+        });
+        let child = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "P",
+            "T" => Object::String(vec![0xFE, 0xFF, 0x00, 0x41], lopdf::StringFormat::Literal),
+            "Alt" => Object::string_literal("alt text"),
+            "ActualText" => Object::string_literal("actual"),
+            "K" => Object::Array(vec![Object::Integer(0), Object::Reference(grandchild)]),
+        });
+        let nested = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Figure",
+            "K" => Object::Dictionary(dictionary! { "Type" => "MCR", "MCID" => 1 }),
+        });
+        let root = document.add_object(dictionary! {
+            "Type" => "StructTreeRoot",
+            "K" => Object::Array(vec![
+                Object::Reference(child),
+                Object::Reference(nested),
+                Object::Integer(2),
+                Object::Reference(child),
+            ]),
+        });
+        let catalog = document.add_object(dictionary! {
+            "Type" => "Catalog",
+            "StructTreeRoot" => Object::Reference(root),
+        });
+        document.trailer.set("Root", catalog);
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+        let tree = inspect_pdf_structure(&bytes, None).unwrap();
+        let items = tree.as_array().unwrap();
+        assert_eq!(items.len(), 3, "{tree:?}");
+        assert_eq!(items[0].get("role").and_then(Value::as_str), Some("P"));
+        assert_eq!(items[0].get("title").and_then(Value::as_str), Some("A"));
+        assert_eq!(items[0].get("alt").and_then(Value::as_str), Some("alt text"));
+        assert_eq!(items[0].get("actual_text").and_then(Value::as_str), Some("actual"));
+        let text = structure_text(&tree);
+        assert!(text.contains("P \"A\" alt=\"alt text\""), "{text}");
+        assert!(text.contains("MCID 7"), "{text}");
+        assert!(text.contains("MCID 2"), "{text}");
+
+        let mut invalid = Document::new();
+        let catalog = invalid.add_object(dictionary! { "Type" => "Catalog", "StructTreeRoot" => 1 });
+        invalid.trailer.set("Root", catalog);
+        let mut bytes = Vec::new();
+        invalid.save_to(&mut bytes).unwrap();
+        assert!(inspect_pdf_structure(&bytes, None).is_err());
+        assert_eq!(structure_text(&Value::Array(Vec::new())), "");
+        assert_eq!(structure_text(&Value::Int(1)), "");
+    }
+
     #[test]
     fn structure_inspection_reports_the_tree() {
         let pdf = std::fs::read("../../docs/assets/gallery/board_pack-ua.pdf").unwrap();

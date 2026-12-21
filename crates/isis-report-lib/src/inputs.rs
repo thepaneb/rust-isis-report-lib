@@ -2268,6 +2268,37 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "polars")]
+    #[test]
+    fn polars_any_value_conversion_covers_remaining_variants() {
+        use polars::prelude::{AnyValue, NamedFrom, Series, TimeUnit};
+        assert_eq!(
+            any_value_to_value(AnyValue::StringOwned("owned".into())),
+            Value::String("owned".into())
+        );
+        let series = Series::new("list".into(), &[1i32, 2]);
+        assert_eq!(
+            any_value_to_value(AnyValue::List(series)),
+            Value::Array(vec![Value::Int(1), Value::Int(2)])
+        );
+        assert!(matches!(
+            any_value_to_value(AnyValue::Datetime(0, TimeUnit::Nanoseconds, None)),
+            Value::DateTime(_)
+        ));
+        assert!(matches!(
+            any_value_to_value(AnyValue::Datetime(0, TimeUnit::Microseconds, None)),
+            Value::DateTime(_)
+        ));
+        assert_eq!(
+            any_value_to_value(AnyValue::Duration(1_500_000, TimeUnit::Microseconds)),
+            Value::Int(1_500)
+        );
+        assert_eq!(
+            any_value_to_value(AnyValue::Duration(1_500_000_000, TimeUnit::Nanoseconds)),
+            Value::Int(1_500)
+        );
+    }
+
     #[cfg(feature = "duckdb")]
     #[test]
     fn duckdb_connection_builds_payload() {
@@ -2401,5 +2432,66 @@ mod tests {
         let from_file = from_markdown(&path, None, None, 0, true).unwrap();
         assert_eq!(from_file.get("data").and_then(Value::as_array).map(Vec::len), Some(2));
         assert!(from_markdown(directory.path().join("missing.md"), None, None, 0, true).is_err());
+        let reader = from_markdown_reader(Cursor::new(text.as_bytes()), None, None, 0, true).unwrap();
+        assert_eq!(reader, from_file);
+    }
+
+    #[test]
+    fn reader_delimiters_byte_limits_and_xml_defaults_cover_edges() {
+        let directory = tempfile::tempdir().unwrap();
+        let csv_path = directory.path().join("data.csv");
+        std::fs::write(&csv_path, "a,b\n1,2\n").unwrap();
+        let error = from_csv(&csv_path, None, None, 'é').unwrap_err();
+        assert!(error.to_string().contains("delimiter"), "{error}");
+        assert!(from_csv_reader(Cursor::new(b"a,b\n1,2\n"), None, None, 'é').is_err());
+        let options = ReadOptions::new().with_limits(Limits {
+            max_rows: None,
+            max_bytes: Some(4),
+        });
+        let error = from_jsonl_reader_with_options(Cursor::new(b"{\"a\": 1}\n"), None, None, options).unwrap_err();
+        assert!(error.to_string().contains("max_bytes"), "{error}");
+        assert!(from_json_reader_with_options(Cursor::new(b"[{\"a\": 1}]"), None, None, ReadOptions::default()).is_ok());
+
+        #[cfg(feature = "xml")]
+        {
+            let xml = "<rows><row id=\"1\"><name>Pen</name></row></rows>";
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("data.xml");
+            std::fs::write(&path, xml).unwrap();
+            let payload = from_xml(&path, None, None, Some("row")).unwrap();
+            assert_eq!(payload.to_json(), json!({"data": [{"@id": 1, "name": "Pen"}]}));
+            let error = from_xml_reader_with_options(Cursor::new([0xff, 0xfe]), None, None, XmlOptions::default()).unwrap_err();
+            assert!(error.to_string().contains("UTF-8"), "{error}");
+            let error = from_xml_str_with_options(
+                "<rows><row><a>1</a></row></rows>",
+                None,
+                None,
+                XmlOptions::new().with_record_tag("missing"),
+            )
+            .unwrap();
+            assert_eq!(error.to_json(), json!({"data": []}));
+        }
+    }
+
+    #[cfg(all(feature = "excel", feature = "xlsx"))]
+    #[test]
+    fn excel_date_cells_and_short_data_rows() {
+        use rust_xlsxwriter::{ExcelDateTime, Format, Workbook};
+
+        let mut workbook = Workbook::new();
+        let sheet = workbook.add_worksheet();
+        sheet.write_string(0, 0, "name").unwrap();
+        sheet.write_string(0, 1, "when").unwrap();
+        sheet.write_string(1, 0, "Pen").unwrap();
+        let date_format = Format::new().set_num_format("yyyy-mm-dd");
+        sheet
+            .write_datetime_with_format(1, 1, ExcelDateTime::from_ymd(2024, 1, 2).unwrap(), &date_format)
+            .unwrap();
+        sheet.write_string(2, 0, "Short").unwrap();
+        let bytes = workbook.save_to_buffer().unwrap();
+        let payload = from_excel_reader(Cursor::new(bytes), None, None, None).unwrap();
+        let rows = payload.get("data").and_then(Value::as_array).unwrap();
+        assert!(matches!(rows[0].get("when"), Some(Value::DateTime(_))));
+        assert_eq!(rows[1].get("when"), Some(&Value::Null));
     }
 }

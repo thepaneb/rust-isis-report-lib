@@ -1533,4 +1533,57 @@ mod tests {
         assert_eq!(header[1].get("spanner_continue"), Some(&Value::Bool(true)));
         assert!(header[2].get("spanner_span").is_none());
     }
+
+    #[test]
+    fn ordering_aggregate_numeric_and_conversion_edges() {
+        let rows = [
+            value(json!({"v": 2})),
+            value(json!({"v": 1})),
+            value(json!({"v": null})),
+            Value::Int(1),
+        ];
+        let sorted = sort_rows(&rows, Some(&value(json!("v")))).unwrap();
+        assert_eq!(sorted[0].get("v"), Some(&Value::Int(1)));
+
+        let even = [
+            value(json!({"v": 1})),
+            value(json!({"v": 2})),
+            value(json!({"v": 3})),
+            value(json!({"v": 4})),
+        ];
+        assert_eq!(aggregate_values(&even, "v", "median").unwrap().as_f64(), Some(2.5));
+        let unsigned = [value(json!({"v": 1u64})), value(json!({"v": 2u64}))];
+        assert_eq!(aggregate_values(&unsigned, "v", "sum").unwrap().as_f64(), Some(3.0));
+        let decimals = [value(json!({"v": 1.5})), value(json!({"v": 2.5}))];
+        assert_eq!(aggregate_values(&decimals, "v", "sum").unwrap().as_f64(), Some(4.0));
+        let missing = [value(json!({"x": 1}))];
+        assert_eq!(aggregate_values(&missing, "v", "sum").unwrap(), Value::String(String::new()));
+        assert_eq!(aggregate_values(&missing, "v", "avg").unwrap(), Value::String(String::new()));
+        let distinct = [
+            value(json!({"v": null})),
+            value(json!({"v": 1})),
+            value(json!({"v": 1.0})),
+            value(json!({"v": 2})),
+            Value::Int(1),
+        ];
+        assert_eq!(aggregate_values(&distinct, "v", "distinct").unwrap(), Value::UInt(2));
+        assert_eq!(color_domain(&[Value::Decimal(rust_decimal::Decimal::new(15, 1))]), Some((1.5, 1.5)));
+
+        let layout = object(json!({
+            "g": {"a": {"label": "A"}},
+            "x": {"label": "X"}
+        }));
+        assert!(convert_data(&[value(json!(1))], &layout).is_err());
+        assert!(convert_data(&[value(json!({"g": 1}))], &layout).is_err());
+        assert!(convert_data(&[value(json!({"g": [{"a": 1}, 2], "x": 3}))], &layout).is_ok());
+
+        let bad_balance = object(json!({
+            "balance": {"label": "Balance", "format_mask": "float", "running_balance": {"of": "delta", "start": "bad"}}
+        }));
+        assert!(apply_running_balance(&[value(json!({"delta": 1}))], &bad_balance).is_err());
+        let null_balance = object(json!({
+            "balance": {"label": "Balance", "format_mask": "float", "running_balance": null}
+        }));
+        assert!(apply_running_balance(&[value(json!({"delta": 1}))], &null_balance).is_ok());
+    }
 }

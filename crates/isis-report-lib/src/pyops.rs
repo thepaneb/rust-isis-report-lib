@@ -678,8 +678,27 @@ mod extra_tests {
         assert!(py_eq(&Value::Decimal(Decimal::new(10, 1)), &Value::UInt(1)));
         assert!(py_eq(&Value::UInt(1), &Value::Decimal(Decimal::new(10, 1))));
         assert!(py_eq(&Value::Object(Value::object()), &Value::Object(Value::object())));
-        let date = Value::Date(NaiveDate::from_ymd_opt(2024, 1, 1).unwrap());
+        let date = Value::Date(chrono::NaiveDate::from_ymd_opt(2024, 1, 1).unwrap());
         assert_eq!(py_cmp(&date, &date), Some(Ordering::Equal));
+        assert!(py_eq(&Value::UInt(1), &Value::UInt(1)));
+        assert!(py_eq(&Value::Int(1), &Value::UInt(1)));
+        assert!(py_eq(&Value::UInt(1), &Value::Int(1)));
+        assert!(py_eq(&Value::Decimal(Decimal::new(10, 1)), &Value::Decimal(Decimal::new(10, 1))));
+        assert!(!py_eq(&Value::Int(-1), &Value::UInt(1)));
+        assert!(!py_eq(&Value::UInt(1), &Value::Int(-1)));
+        assert!(!py_eq(&Value::String("1".into()), &Value::Int(1)));
+        assert_eq!(
+            distinct_key(&Value::Decimal(Decimal::new(i64::MAX, 0))),
+            Some(format!("n:{}", i64::MAX))
+        );
+        assert!(py_membership(
+            &Value::String("key".into()),
+            &Value::Object(IndexMap::from([(String::from("key"), Value::Int(1))]))
+        )
+        .unwrap());
+        let beyond = Decimal::from_i128_with_scale(i128::from(i64::MAX) + 1, 0);
+        assert!(distinct_key(&Value::Decimal(beyond)).unwrap().starts_with("n:d:"));
+        assert!(py_membership(&Value::Int(1), &Value::Int(1)).is_err());
         assert_eq!(
             py_cmp(
                 &Value::DateTime(DateTime::parse_from_rfc3339("2024-01-02T03:04:05+00:00").unwrap()),
