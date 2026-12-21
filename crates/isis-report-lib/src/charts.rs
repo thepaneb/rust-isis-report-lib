@@ -641,6 +641,94 @@ pub fn bullet_chart(
     Ok(parts.concat())
 }
 
+/// Histogram chart as an inline SVG string.
+///
+/// `values` is a flat numeric series; `bins` defaults to `ceil(sqrt(n))`.
+pub fn histogram_chart(values: &[Value], width: u32, height: u32, color: &str, bins: Option<u32>) -> Result<String> {
+    let color = escape_attr(color);
+    let mut numbers = Vec::with_capacity(values.len());
+    for value in values {
+        let number = pyops::py_float(value).map_err(|_| Error::option_field("values", "Histogram values must be numeric"))?;
+        if !number.is_finite() {
+            return Err(Error::option_field("values", "Histogram values must be finite."));
+        }
+        numbers.push(number);
+    }
+    if numbers.is_empty() {
+        return Err(Error::option_field("values", "Histogram needs at least one value."));
+    }
+    let bin_count = match bins {
+        Some(0) => return Err(Error::option_field("bins", "Histogram bins must be positive.")),
+        Some(count) => count as usize,
+        None => ((numbers.len() as f64).sqrt().ceil() as usize).max(1),
+    };
+    let mut min = numbers.iter().copied().fold(f64::INFINITY, f64::min);
+    let mut max = numbers.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if (max - min).abs() < 1e-12 {
+        min -= 0.5;
+        max += 0.5;
+    }
+    let span = max - min;
+    let bin_width = span / bin_count as f64;
+    let mut counts = vec![0usize; bin_count];
+    for number in &numbers {
+        let index = (((number - min) / bin_width).floor() as isize).clamp(0, bin_count as isize - 1) as usize;
+        counts[index] += 1;
+    }
+    let max_count = counts.iter().copied().max().unwrap_or(0);
+    let label = escape_attr(&format!("Histogram chart: {} values, {bin_count} bins", numbers.len()));
+    let mut parts = vec![format!(
+        r##"<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}">"##
+    )];
+    let top = 24.0;
+    let bottom = (height as f64 - 32.0).max(top + 1.0);
+    let left = 42.0;
+    let right = (width as f64 - 12.0).max(left + 1.0);
+    let plot_width = right - left;
+    let plot_height = bottom - top;
+    let slot = plot_width / bin_count as f64;
+    let bar_width = (slot * 0.9).max(1.0);
+    parts.push(format!(
+        r##"<line x1="{left}" y1="{top}" x2="{left}" y2="{bottom}" stroke="#999"/>"##
+    ));
+    parts.push(format!(
+        r##"<line x1="{left}" y1="{bottom}" x2="{right}" y2="{bottom}" stroke="#999"/>"##
+    ));
+    for (index, count) in counts.iter().enumerate() {
+        if *count == 0 {
+            continue;
+        }
+        let lo = min + bin_width * index as f64;
+        let hi = lo + bin_width;
+        let bar_h = (*count as f64 / max_count as f64) * plot_height;
+        let x = left + slot * index as f64 + (slot - bar_width) / 2.0;
+        let y = bottom - bar_h;
+        parts.push(format!(
+            r##"<rect x="{x:.1}" y="{y:.1}" width="{bar_width:.1}" height="{bar_h:.1}" fill="{color}"><title>{} – {}: {count}</title></rect>"##,
+            format_g(lo),
+            format_g(hi)
+        ));
+    }
+    parts.push(format!(
+        r##"<text x="{:.1}" y="{}" font-size="10" fill="#555">{}</text>"##,
+        left - 4.0,
+        top + 4.0,
+        max_count
+    ));
+    parts.push(format!(
+        r##"<text x="{left:.1}" y="{}" text-anchor="middle" font-size="11">{}</text>"##,
+        height.saturating_sub(10),
+        escape_text(&format_g(min))
+    ));
+    parts.push(format!(
+        r##"<text x="{right:.1}" y="{}" text-anchor="middle" font-size="11">{}</text>"##,
+        height.saturating_sub(10),
+        escape_text(&format_g(max))
+    ));
+    parts.push("</svg>".to_string());
+    Ok(parts.concat())
+}
+
 fn quantile(sorted: &[f64], fraction: f64) -> f64 {
     if sorted.len() == 1 {
         return sorted[0];
@@ -1479,8 +1567,22 @@ pub fn build_chart(spec: &IndexMap<String, Value>) -> Result<String> {
             color,
             spec.get("outlier_color").and_then(Value::as_str).unwrap_or("#B03A3A"),
         ),
+        "histogram" => {
+            let bins = match spec.get("bins") {
+                None | Some(Value::Null) => None,
+                Some(value) => {
+                    let count = pyops::py_int(value)
+                        .ok()
+                        .and_then(|count| u32::try_from(count).ok())
+                        .filter(|count| *count > 0)
+                        .ok_or_else(|| Error::option_field("bins", "Invalid histogram bins (expected a positive integer)"))?;
+                    Some(count)
+                }
+            };
+            histogram_chart(&values, width, height, color, bins)
+        }
         other => Err(Error::option(format!(
-            "Unknown chart kind: {other:?} (expected one of bar|line|area|scatter|gauge|stacked|heatmap|radar|waterfall|pie|donut|treemap|funnel|bullet|boxplot)"
+            "Unknown chart kind: {other:?} (expected one of bar|line|area|scatter|gauge|stacked|heatmap|radar|waterfall|pie|donut|treemap|funnel|bullet|boxplot|histogram)"
         ))),
     }
 }
@@ -1874,5 +1976,35 @@ mod extra_tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("boxplot"), "{error}");
+    }
+
+    #[test]
+    fn histogram_chart_bins_values() {
+        use serde_json::json;
+
+        let svg = histogram_chart(&numbers(&[1.0, 2.0, 2.0, 3.0, 4.0]), 600, 300, "#0A2F46", Some(2)).unwrap();
+        assert!(svg.starts_with("<svg"));
+        assert_eq!(svg.matches("<rect").count(), 2);
+        assert!(svg.contains("Histogram chart: 5 values, 2 bins"), "{svg}");
+        assert!(svg.contains("<title>1 – 2.5: 3</title>"), "{svg}");
+        assert!(svg.contains("<title>2.5 – 4: 2</title>"), "{svg}");
+
+        let default_bins = histogram_chart(&numbers(&[1.0, 2.0, 3.0, 4.0]), 400, 200, "#000", None).unwrap();
+        assert_eq!(default_bins.matches("<rect").count(), 2);
+        let single = histogram_chart(&numbers(&[5.0]), 300, 150, "#000", Some(3)).unwrap();
+        assert_eq!(single.matches("<rect").count(), 1);
+
+        let spec = Value::from_json(json!({"kind": "histogram", "values": [1, 2, 2, 3, 4], "bins": 2}));
+        let built = build_chart(spec.as_object().unwrap()).unwrap();
+        assert!(built.contains("<rect") && built.contains("Histogram chart"), "{built}");
+        assert!(histogram_chart(&[], 300, 200, "#000", None).is_err());
+        assert!(histogram_chart(&[Value::String("x".into())], 300, 200, "#000", None).is_err());
+        assert!(histogram_chart(&numbers(&[1.0]), 300, 200, "#000", Some(0)).is_err());
+        assert!(build_chart(&IndexMap::from([
+            ("kind".to_string(), Value::String("histogram".to_string())),
+            ("values".to_string(), Value::from_json(json!([1, 2]))),
+            ("bins".to_string(), Value::from_json(json!(-1))),
+        ]))
+        .is_err());
     }
 }
