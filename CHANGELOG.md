@@ -9,8 +9,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - XML input (`xml` feature: `from_xml`, `from_xml_str`): records from the root's children, `@attribute` fields, DOCTYPE/entity rejection and the default size cap.
 - Themes: `meta.theme` accepts a built-in name (`default`, `mono`, `forest`,
-  `sunset`) or a token object (brand color, strips, header contrast, font),
-  applied through `normalize_theme`; `meta.accent_color` still wins.
+  `sunset`, `ocean`, `slate`, `midnight`) or a token object (brand color, strips, header contrast, font),
+  applied through `normalize_theme`; partial token objects merge over the default tokens, and `meta.accent_color` still wins.
 - Row-level style rules: `$row_rules` on a layout level match a row and apply `color`/`background`/`bold`/`italic` to the HTML table rows and the XLSX cells (`normalize_row_rules`, `match_row_rule`, `row_style`).
 - Field `tooltip` (static text) and `tooltip_field` (another field's value) render as `title` attributes on the HTML detail cells.
 - Field `spark_native`: sparkline columns are written as real Excel sparklines (with hidden helper columns) instead of block art.
