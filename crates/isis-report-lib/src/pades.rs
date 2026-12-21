@@ -46,8 +46,10 @@ pub fn sign_pdf_pades_with_key(
 
 /// Sign a PDF and timestamp the signature (PAdES B-T) with an RFC 3161 TSA.
 ///
-/// Requires the `pades-timestamp` feature. `underskrift` performs the HTTPS
-/// request itself, so the caller owns the TSA URL and its trust.
+/// Requires the `pades-timestamp` feature. `underskrift` 0.1 creates the
+/// PAdES B-B signature; this wrapper then requests a timestamp token over the
+/// signature value and embeds it as the CMS `signatureTimeStampToken` unsigned
+/// attribute. The caller owns the TSA URL and its trust.
 #[cfg(feature = "pades-timestamp")]
 pub fn sign_pdf_pades_with_timestamp(
     pdf: &[u8],
@@ -56,23 +58,254 @@ pub fn sign_pdf_pades_with_timestamp(
     tsa_url: &str,
 ) -> Result<Vec<u8>> {
     let chain: Vec<Vec<u8>> = certificate_chain.into_iter().map(Into::into).collect();
-    let signer = underskrift::SoftwareSigner::from_rsa_der(key_der, chain)
-        .map_err(|error| Error::signature_field("key", format!("Invalid RSA key or certificate: {error}")))?;
-    let options = underskrift::SigningOptions {
-        pades_level: underskrift::PadesLevel::BT,
-        tsa_url: Some(tsa_url.to_string()),
-        // A timestamp token does not fit in the default 8 KiB placeholder.
-        content_size: 16384,
-        ..underskrift::SigningOptions::default()
-    };
-    let signed = futures::executor::block_on(underskrift::PdfSigner::new().options(options).sign(pdf, &signer))
-        .map_err(|error| Error::signature_field("pdf", format!("PAdES B-T signing failed: {error}")))?;
-    Ok(signed)
+    timestamp::sign_with_timestamp(pdf, key_der, chain, tsa_url)
+}
+
+/// CMS timestamp attribute handling for PAdES B-T.
+#[cfg(feature = "pades-timestamp")]
+mod timestamp {
+    use super::{Error, Result};
+    use cms::content_info::ContentInfo;
+    use cms::signed_data::{SignedData, SignerInfos};
+    use der::asn1::{Any, ObjectIdentifier, SetOfVec};
+    use der::{Decode, Encode};
+    use sha2::{Digest, Sha256, Sha384, Sha512};
+    use x509_cert::attr::Attribute;
+
+    const ID_SIGNED_DATA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.7.2");
+    const ID_AA_SIGNATURE_TIMESTAMP_TOKEN: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.16.2.14");
+    pub(super) const ID_SHA_256: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.1");
+    pub(super) const ID_SHA_384: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.2");
+    pub(super) const ID_SHA_512: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.3");
+
+    pub(super) struct SignatureSlot {
+        pub(super) hex_start: usize,
+        pub(super) hex_end: usize,
+        pub(super) cms: Vec<u8>,
+    }
+
+    fn parse_signed_data(cms_der: &[u8]) -> Result<SignedData> {
+        let content_info = ContentInfo::from_der(cms_der)
+            .map_err(|error| Error::signature_field("pdf", format!("Cannot parse the signature CMS: {error}")))?;
+        if content_info.content_type != ID_SIGNED_DATA {
+            return Err(Error::signature_field(
+                "pdf",
+                "The signature CMS is not a SignedData structure".to_string(),
+            ));
+        }
+        content_info
+            .content
+            .decode_as()
+            .map_err(|error| Error::signature_field("pdf", format!("Cannot parse the signature SignedData: {error}")))
+    }
+
+    pub(super) fn signature_digest(oid: ObjectIdentifier, signature: &[u8]) -> Result<Vec<u8>> {
+        let digest = if oid == ID_SHA_256 {
+            Sha256::digest(signature).to_vec()
+        } else if oid == ID_SHA_384 {
+            Sha384::digest(signature).to_vec()
+        } else if oid == ID_SHA_512 {
+            Sha512::digest(signature).to_vec()
+        } else {
+            return Err(Error::signature_field(
+                "key",
+                format!("Unsupported digest algorithm for PAdES timestamping: {oid}"),
+            ));
+        };
+        Ok(digest)
+    }
+
+    pub(super) fn signature_imprint(cms_der: &[u8]) -> Result<Vec<u8>> {
+        let signed_data = parse_signed_data(cms_der)?;
+        let signer_info = signed_data
+            .signer_infos
+            .0
+            .iter()
+            .next()
+            .ok_or_else(|| Error::signature_field("pdf", "The signature CMS has no signer".to_string()))?;
+        signature_digest(signer_info.digest_alg.oid, signer_info.signature.as_bytes())
+    }
+
+    pub(super) fn embed_timestamp_attribute(cms_der: &[u8], token_der: &[u8]) -> Result<Vec<u8>> {
+        let mut signed_data = parse_signed_data(cms_der)?;
+        if signed_data.signer_infos.0.len() != 1 {
+            return Err(Error::signature_field(
+                "pdf",
+                "The signature CMS must have exactly one signer".to_string(),
+            ));
+        }
+        let mut signer_info = signed_data.signer_infos.0.iter().next().cloned().expect("checked length");
+        let token = Any::from_der(token_der)
+            .map_err(|error| Error::signature_field("tsa_url", format!("Invalid RFC 3161 timestamp token: {error}")))?;
+        let mut values = SetOfVec::new();
+        values
+            .insert(token)
+            .map_err(|error| Error::signature_field("tsa_url", format!("Cannot encode the timestamp token: {error}")))?;
+        let attribute = Attribute {
+            oid: ID_AA_SIGNATURE_TIMESTAMP_TOKEN,
+            values,
+        };
+        let mut unsigned = signer_info.unsigned_attrs.take().unwrap_or_default();
+        unsigned
+            .insert(attribute)
+            .map_err(|error| Error::signature_field("pdf", format!("Cannot add the timestamp attribute: {error}")))?;
+        signer_info.unsigned_attrs = Some(unsigned);
+        let mut signer_infos = SetOfVec::new();
+        signer_infos
+            .insert(signer_info)
+            .map_err(|error| Error::signature_field("pdf", format!("Cannot encode the signer info: {error}")))?;
+        signed_data.signer_infos = SignerInfos(signer_infos);
+        let signed_der = signed_data
+            .to_der()
+            .map_err(|error| Error::signature_field("pdf", format!("Cannot encode the signed data: {error}")))?;
+        let content =
+            Any::from_der(&signed_der).map_err(|error| Error::signature_field("pdf", format!("Cannot wrap the signed data: {error}")))?;
+        ContentInfo {
+            content_type: ID_SIGNED_DATA,
+            content,
+        }
+        .to_der()
+        .map_err(|error| Error::signature_field("pdf", format!("Cannot encode the timestamped CMS: {error}")))
+    }
+
+    pub(super) fn der_sequence_length(bytes: &[u8]) -> Option<usize> {
+        if bytes.first() != Some(&0x30) {
+            return None;
+        }
+        let first = *bytes.get(1)?;
+        let (header, length) = match first {
+            0..=0x7f => (2usize, first as usize),
+            0x81 => (3, *bytes.get(2)? as usize),
+            0x82 => (4, u16::from_be_bytes([*bytes.get(2)?, *bytes.get(3)?]) as usize),
+            0x83 => (
+                5,
+                ((*bytes.get(2)? as usize) << 16) | ((*bytes.get(3)? as usize) << 8) | *bytes.get(4)? as usize,
+            ),
+            0x84 => (
+                6,
+                u32::from_be_bytes([*bytes.get(2)?, *bytes.get(3)?, *bytes.get(4)?, *bytes.get(5)?]) as usize,
+            ),
+            _ => return None,
+        };
+        let total = header.checked_add(length)?;
+        (total <= bytes.len()).then_some(total)
+    }
+
+    pub(super) fn signature_slot(pdf: &[u8]) -> Result<SignatureSlot> {
+        let document = lopdf::Document::load_mem(pdf)
+            .map_err(|error| Error::signature_field("pdf", format!("Cannot parse the signed PDF: {error}")))?;
+        let mut byte_range = None;
+        for object in document.objects.values() {
+            let Ok(dictionary) = object.as_dict() else {
+                continue;
+            };
+            if dictionary.get(b"Type").and_then(lopdf::Object::as_name).ok() != Some(b"Sig") {
+                continue;
+            }
+            let Ok(values) = dictionary.get(b"ByteRange").and_then(lopdf::Object::as_array) else {
+                continue;
+            };
+            if values.len() != 4 {
+                continue;
+            }
+            let mut parsed = [0usize; 4];
+            let mut valid = true;
+            for (index, value) in values.iter().enumerate() {
+                match value.as_i64().ok().and_then(|value| usize::try_from(value).ok()) {
+                    Some(number) => parsed[index] = number,
+                    None => {
+                        valid = false;
+                        break;
+                    }
+                }
+            }
+            if valid {
+                byte_range = Some(parsed);
+                break;
+            }
+        }
+        let [_, first_end, second_start, _] =
+            byte_range.ok_or_else(|| Error::signature_field("pdf", "The signed PDF has no signature ByteRange".to_string()))?;
+        if first_end + 2 > second_start || second_start > pdf.len() {
+            return Err(Error::signature_field(
+                "pdf",
+                "The signed PDF has an invalid signature ByteRange".to_string(),
+            ));
+        }
+        let hex_start = first_end + 1;
+        let hex_end = second_start - 1;
+        if pdf.get(hex_start.wrapping_sub(1)) != Some(&b'<') || pdf.get(hex_end) != Some(&b'>') {
+            return Err(Error::signature_field(
+                "pdf",
+                "The signed PDF has no /Contents hex placeholder".to_string(),
+            ));
+        }
+        let hex_text = std::str::from_utf8(&pdf[hex_start..hex_end])
+            .map_err(|error| Error::signature_field("pdf", format!("Invalid /Contents hex string: {error}")))?;
+        let decoded =
+            hex::decode(hex_text).map_err(|error| Error::signature_field("pdf", format!("Invalid /Contents hex string: {error}")))?;
+        let length = der_sequence_length(&decoded)
+            .ok_or_else(|| Error::signature_field("pdf", "The signature CMS is not a DER SEQUENCE".to_string()))?;
+        Ok(SignatureSlot {
+            hex_start,
+            hex_end,
+            cms: decoded[..length].to_vec(),
+        })
+    }
+
+    pub(super) fn replace_signature_cms(pdf: &[u8], slot: &SignatureSlot, cms: &[u8]) -> Result<Vec<u8>> {
+        let capacity = (slot.hex_end - slot.hex_start) / 2;
+        if cms.len() > capacity {
+            return Err(Error::signature_field(
+                "tsa_url",
+                format!(
+                    "The timestamped signature CMS ({} bytes) exceeds the placeholder ({capacity} bytes)",
+                    cms.len()
+                ),
+            ));
+        }
+        let mut encoded = hex::encode_upper(cms).into_bytes();
+        encoded.resize(slot.hex_end - slot.hex_start, b'0');
+        let mut output = pdf.to_vec();
+        output[slot.hex_start..slot.hex_end].copy_from_slice(&encoded);
+        Ok(output)
+    }
+
+    pub(super) fn apply_signature_timestamp(pdf: &[u8], slot: &SignatureSlot, token: &[u8]) -> Result<Vec<u8>> {
+        let cms = embed_timestamp_attribute(&slot.cms, token)?;
+        replace_signature_cms(pdf, slot, &cms)
+    }
+
+    pub(super) fn sign_with_timestamp(pdf: &[u8], key_der: &[u8], chain: Vec<Vec<u8>>, tsa_url: &str) -> Result<Vec<u8>> {
+        let signer = underskrift::SoftwareSigner::from_rsa_der(key_der, chain)
+            .map_err(|error| Error::signature_field("key", format!("Invalid RSA key or certificate: {error}")))?;
+        let options = underskrift::SigningOptions {
+            pades_level: underskrift::PadesLevel::BT,
+            tsa_url: Some(tsa_url.to_string()),
+            // A timestamp token plus CMS overhead fits comfortably in 16 KiB.
+            content_size: 16384,
+            ..underskrift::SigningOptions::default()
+        };
+        let signed = futures::executor::block_on(underskrift::PdfSigner::new().options(options).sign(pdf, &signer))
+            .map_err(|error| Error::signature_field("pdf", format!("PAdES signing failed: {error}")))?;
+        let slot = signature_slot(&signed)?;
+        let imprint = signature_imprint(&slot.cms)?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|error| Error::signature_field("tsa_url", format!("Cannot start the timestamp runtime: {error}")))?;
+        let token = runtime
+            .block_on(underskrift::tsp::TsaClient::new(tsa_url).timestamp(&imprint))
+            .map_err(|error| Error::signature_field("tsa_url", format!("PAdES timestamp request failed: {error}")))?;
+        drop(runtime);
+        apply_signature_timestamp(&signed, &slot, &token)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lopdf::dictionary;
 
     // Synthetic self-signed identity (CN=isis-report test signing).
     const KEY: &[u8] = include_bytes!("../tests/fixtures/pades-key.der");
@@ -118,12 +351,125 @@ mod tests {
 
     #[cfg(feature = "pades-timestamp")]
     #[test]
-    fn timestamp_signing_rejects_invalid_key_and_signs_with_valid_key() {
+    fn timestamp_signing_rejects_invalid_key_and_tsa_url() {
         let pdf = std::fs::read("../../docs/assets/gallery/board_pack-2u.pdf").unwrap();
         let error = sign_pdf_pades_with_timestamp(&pdf, b"not a key", [CERT], "https://tsa.invalid").unwrap_err();
         assert!(error.to_string().contains("RSA key"), "{error}");
-        let signed = sign_pdf_pades_with_timestamp(&pdf, KEY, [CERT], "https://tsa.invalid").unwrap();
-        assert!(signed.len() > pdf.len());
+        let error = sign_pdf_pades_with_timestamp(&pdf, KEY, [CERT], "not a valid tsa url").unwrap_err();
+        assert!(error.to_string().contains("timestamp"), "{error}");
+    }
+
+    #[cfg(feature = "pades-timestamp")]
+    #[test]
+    fn embeds_a_signature_timestamp_attribute_and_replaces_the_cms() {
+        let pdf = std::fs::read("../../docs/assets/gallery/board_pack-2u.pdf").unwrap();
+        let signed = sign_pdf_pades_with_key(&pdf, KEY, [CERT]).unwrap();
+        let slot = timestamp::signature_slot(&signed).unwrap();
+        assert!(timestamp::der_sequence_length(&slot.cms).is_some());
+        assert!(timestamp::signature_imprint(&slot.cms).is_ok());
+
+        // DER SEQUENCE { INTEGER 7 }: any DER value can stand in as the token.
+        let fake_token = [0x30u8, 0x03, 0x02, 0x01, 0x07];
+        let updated_cms = timestamp::embed_timestamp_attribute(&slot.cms, &fake_token).unwrap();
+        let oid_der = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x10, 0x02, 0x0e];
+        assert!(updated_cms.windows(oid_der.len()).any(|window| window == oid_der));
+        assert!(updated_cms.len() > slot.cms.len());
+
+        let updated_pdf = timestamp::apply_signature_timestamp(&signed, &slot, &fake_token).unwrap();
+        assert_eq!(updated_pdf.len(), signed.len());
+        assert_eq!(
+            &updated_pdf[..slot.hex_start - 1],
+            &signed[..slot.hex_start - 1],
+            "the signed byte range prefix stays intact"
+        );
+        assert_eq!(
+            &updated_pdf[slot.hex_end..],
+            &signed[slot.hex_end..],
+            "the signed byte range suffix stays intact"
+        );
+        let reparsed = timestamp::signature_slot(&updated_pdf).unwrap();
+        assert!(reparsed.cms.windows(oid_der.len()).any(|window| window == oid_der));
+    }
+
+    #[cfg(feature = "pades-timestamp")]
+    #[test]
+    fn signature_slot_rejects_malformed_inputs() {
+        fn pdf_with_object(object: lopdf::Object) -> Vec<u8> {
+            use lopdf::dictionary;
+            let mut document = lopdf::Document::with_version("1.7");
+            let pages = document.new_object_id();
+            let page = document.add_object(dictionary! {
+                "Type" => "Page",
+                "Parent" => pages,
+                "MediaBox" => vec![0.into(), 0.into(), 10.into(), 10.into()],
+            });
+            document.objects.insert(
+                pages,
+                lopdf::Object::Dictionary(dictionary! {
+                    "Type" => "Pages",
+                    "Kids" => vec![lopdf::Object::Reference(page)],
+                    "Count" => 1,
+                }),
+            );
+            let catalog = document.add_object(dictionary! {
+                "Type" => "Catalog",
+                "Pages" => pages,
+            });
+            document.trailer.set("Root", catalog);
+            document.add_object(object);
+            let mut bytes = Vec::new();
+            document.save_to(&mut bytes).unwrap();
+            bytes
+        }
+
+        assert!(timestamp::signature_slot(b"not a pdf").is_err());
+        let unsigned = std::fs::read("../../docs/assets/gallery/board_pack-2u.pdf").unwrap();
+        assert!(timestamp::signature_slot(&unsigned).is_err());
+        let non_integer = pdf_with_object(lopdf::Object::Dictionary(dictionary! {
+            "Type" => "Sig",
+            "ByteRange" => vec![0.into(), lopdf::Object::string_literal("x"), 2.into(), 0.into()],
+        }));
+        assert!(timestamp::signature_slot(&non_integer).is_err());
+        let invalid_range = pdf_with_object(lopdf::Object::Dictionary(dictionary! {
+            "Type" => "Sig",
+            "ByteRange" => vec![0.into(), 1.into(), 2.into(), 0.into()],
+        }));
+        assert!(timestamp::signature_slot(&invalid_range).is_err());
+        let missing_placeholder = pdf_with_object(lopdf::Object::Dictionary(dictionary! {
+            "Type" => "Sig",
+            "ByteRange" => vec![0.into(), 4.into(), 8.into(), 0.into()],
+        }));
+        assert!(timestamp::signature_slot(&missing_placeholder).is_err());
+
+        assert!(timestamp::der_sequence_length(&[0x31, 0x00]).is_none());
+        assert!(timestamp::der_sequence_length(&[0x30, 0x82, 0x00]).is_none());
+        assert!(timestamp::der_sequence_length(&[0x30, 0x05, 0x00]).is_none());
+        assert_eq!(timestamp::der_sequence_length(&[0x30, 0x05, 0, 0, 0, 0, 0]), Some(7));
+        assert_eq!(timestamp::der_sequence_length(&[0x30, 0x81, 0x02, 0, 0]), Some(5));
+        assert_eq!(timestamp::der_sequence_length(&[0x30, 0x83, 0, 0, 1, 0]), Some(6));
+        assert_eq!(timestamp::der_sequence_length(&[0x30, 0x84, 0, 0, 0, 1, 0]), Some(7));
+        assert!(timestamp::der_sequence_length(&[0x30, 0x85, 0, 0, 0, 0, 1]).is_none());
+
+        let fake_token = [0x30u8, 0x03, 0x02, 0x01, 0x07];
+        assert!(timestamp::embed_timestamp_attribute(b"not a CMS", &fake_token).is_err());
+
+        let slot = timestamp::SignatureSlot {
+            hex_start: 2,
+            hex_end: 4,
+            cms: vec![0x30, 0x00],
+        };
+        assert!(timestamp::replace_signature_cms(b"<00>", &slot, &[0x30, 0x00, 0x00]).is_err());
+    }
+
+    #[cfg(feature = "pades-timestamp")]
+    #[test]
+    fn signature_digest_handles_all_supported_algorithms() {
+        assert_eq!(timestamp::signature_digest(timestamp::ID_SHA_256, b"data").unwrap().len(), 32);
+        assert_eq!(timestamp::signature_digest(timestamp::ID_SHA_384, b"data").unwrap().len(), 48);
+        assert_eq!(timestamp::signature_digest(timestamp::ID_SHA_512, b"data").unwrap().len(), 64);
+        let unsupported = der::asn1::ObjectIdentifier::new_unwrap("1.2.3.4");
+        let error = timestamp::signature_digest(unsupported, b"data").unwrap_err();
+        assert!(error.to_string().contains("Unsupported digest algorithm"), "{error}");
     }
 
     #[cfg(feature = "pades-timestamp")]
@@ -137,5 +483,11 @@ mod tests {
         let pdf = std::fs::read("../../docs/assets/gallery/board_pack-2u.pdf").unwrap();
         let signed = sign_pdf_pades_with_timestamp(&pdf, KEY, [CERT], &tsa).unwrap();
         assert!(signed.len() > pdf.len());
+        let slot = timestamp::signature_slot(&signed).unwrap();
+        let oid_der = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x10, 0x02, 0x0e];
+        assert!(
+            slot.cms.windows(oid_der.len()).any(|window| window == oid_der),
+            "expected the signature timestamp attribute in the CMS"
+        );
     }
 }

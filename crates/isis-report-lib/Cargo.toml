@@ -113,7 +113,7 @@ python = ["dep:pyo3", "schema"]
 weasyprint-cli = ["pdf"]
 fulgur = ["pdf", "dep:fulgur"]
 pades = ["pdf", "dep:underskrift"]
-pades-timestamp = ["pades", "underskrift/tsp"]
+pades-timestamp = ["pades", "underskrift/tsp", "dep:cms", "dep:der", "dep:x509-cert"]
 cli = ["dep:clap", "dep:clap_complete", "dep:clap_mangen", "pdf", "xlsx", "email", "sign", "schema", "barcode"]
 
 [dependencies]
@@ -161,6 +161,9 @@ duckdb = { version = "1.20001", optional = true }
 rusqlite = { version = "0.43", features = ["bundled"], optional = true }
 fulgur = { version = "0.41", optional = true }
 underskrift = { version = "0.1", default-features = false, optional = true }
+cms = { version = "0.2", optional = true }
+der = { version = "0.7", optional = true }
+x509-cert = { version = "0.2", default-features = false, optional = true }
 pyo3 = { version = "0.30", features = ["abi3-py311"], optional = true }
 env_logger = { version = "0.11", optional = true }
 

@@ -95,6 +95,13 @@ sign a gallery PDF with a synthetic self-signed identity
 original bytes are preserved and the signature dictionary is appended.
 
 B-T (a timestamp on the signature) is `sign_pdf_pades_with_timestamp` behind
-the `pades-timestamp` feature: it uses `underskrift`'s RFC 3161 client, so the
-caller passes the TSA URL and the network stack is only compiled when the
-feature is enabled. Its test is ignored unless `TSA_URL` is set.
+the `pades-timestamp` feature. `underskrift` 0.1 only creates the B-B
+signature and ignores its own `pades_level`/`tsa_url` options, so the wrapper
+computes the RFC 3161 message imprint over the CMS signature value, requests
+the token with `underskrift`'s TSA client and embeds it as the
+`signatureTimeStampToken` unsigned attribute (1.2.840.113549.1.9.16.2.14),
+keeping the `/ByteRange` unchanged and zero-padding the 16 KiB `/Contents`
+placeholder. Invalid keys or TSA URLs fail closed with typed signature errors.
+The tests cover B-B signing with DER and PKCS#12 identities, the CMS rewrite
+with a synthetic token, and the live TSA request is ignored unless `TSA_URL`
+is set.

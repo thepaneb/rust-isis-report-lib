@@ -96,6 +96,13 @@ testes assinam um PDF da galeria com uma identidade autoassinada sintética
 originais são preservados e o dicionário de assinatura é anexado.
 
 O B-T (timestamp na assinatura) é `sign_pdf_pades_with_timestamp`, atrás da
-feature `pades-timestamp`: usa o cliente RFC 3161 do `underskrift`, então o
-chamador informa a URL da TSA e a stack de rede só é compilada quando a feature
-está habilitada. O teste dele é ignorado a menos que `TSA_URL` esteja definido.
+feature `pades-timestamp`. O `underskrift` 0.1 só cria a assinatura B-B e ignora
+as próprias opções `pades_level`/`tsa_url`; por isso o wrapper calcula o
+message imprint RFC 3161 sobre o valor da assinatura do CMS, pede o token com o
+cliente TSA do `underskrift` e o embute no atributo não assinado
+`signatureTimeStampToken` (1.2.840.113549.1.9.16.2.14), mantendo o `/ByteRange`
+inalterado e preenchendo com zeros o placeholder de 16 KiB de `/Contents`.
+Chaves ou URLs de TSA inválidas falham fechado com erros de assinatura tipados.
+Os testes cobrem a assinatura B-B com identidades DER e PKCS#12, a reescrita do
+CMS com um token sintético, e a requisição a uma TSA real fica ignorada a menos
+que `TSA_URL` esteja definido.

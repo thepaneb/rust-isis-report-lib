@@ -3483,9 +3483,11 @@ dependencies = [
  "clap",
  "clap_complete",
  "clap_mangen",
+ "cms",
  "criterion",
  "css-inline",
  "csv",
+ "der 0.7.10",
  "duckdb",
  "ed25519-dalek 3.0.0",
  "env_logger",
@@ -3524,6 +3526,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-test",
  "writeable",
+ "x509-cert",
  "zip",
 ]
 
