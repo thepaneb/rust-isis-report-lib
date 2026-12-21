@@ -29,7 +29,7 @@ ausentes, enforcement de quotas, validação fail-closed) faz parte do contrato 
 
 Os re-exports da raiz do crate são a superfície curada: estão documentados
 neste livro e são usados pelos exemplos. Todo o resto alcançável por um módulo
-`pub` segue as mesmas regras 1.x (sem remoção dentro da 1.x), mas não é curado:
+`pub` segue as mesmas regras 2.x (sem remoção dentro da 2.x), mas não é curado:
 é revisado no próximo major e pode ser escondido ou movido.
 
 `parity/public-api.txt` registra cada item público do crate, e a CI falha
@@ -110,7 +110,7 @@ feature isolada e `--all-features`.
 
 ## MSRV
 
-Rust 1.89 é a MSRV da linha `1.x`. Ela pode subir em release minor e é
+Rust 1.89 é a MSRV da linha `2.x`. Ela pode subir em release minor e é
 anunciada no changelog. Releases patch mantêm a MSRV atual.
 
 ## Depreciação

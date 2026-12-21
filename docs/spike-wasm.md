@@ -75,7 +75,8 @@ The `wasm` feature now ships the wrapper in `src/wasm.rs` (compiled only for
 Errors are thrown as JS exceptions with the error message. The crate builds a
 valid `cdylib` for the target (77 KB debug on the first build) and the CI job
 `wasm32 check` keeps it compiling and runs the `wasm-bindgen-test` suite under
-Node (`wasm-pack test --node`), which covers the four bindings and the schema.
-`wasm-pack build --target web --features wasm` produces the JS package; the
+Node (`wasm-pack test --node`), which covers the HTML/text/CSV/Markdown/JSON/
+JSONL bindings and the schema. `playground/build.sh` (or
+`wasm-pack build --target web --features wasm`) produces the JS package; the
 consuming page still needs the `getrandom`/`chrono` JavaScript shims described
 above.

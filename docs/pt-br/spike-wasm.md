@@ -67,13 +67,16 @@ A feature `wasm` agora entrega o wrapper em `src/wasm.rs` (compilado apenas para
 | `renderHtml` | `wasm::render_html` | HTML intermediário |
 | `renderText` | `wasm::render_text` | texto visível, sanitizado |
 | `generateCsv` | `wasm::generate_csv` | texto CSV (`delimiter`, `bom`) |
+| `generateMarkdown` | `wasm::generate_markdown` | texto Markdown no estilo GitHub |
+| `generateJson` | `wasm::generate_json` | documento JSON do dataset |
+| `generateJsonl` | `wasm::generate_jsonl` | linhas JSON Lines |
 | `generateXlsx` | `wasm::generate_xlsx` | bytes XLSX (com a feature `xlsx`) |
 | `payloadSchema` | `wasm::payload_schema` | JSON Schema do payload |
 
 Erros são lançados como exceções JS com a mensagem de erro. O crate gera um
 `cdylib` válido para o alvo (77 KB em debug no primeiro build) e o job
 `wasm32 check` da CI mantém a compilação e roda a suíte `wasm-bindgen-test` no
-Node (`wasm-pack test --node`), que cobre os quatro bindings e o schema.
-`wasm-pack build --target web --features wasm` produz o pacote JS; a página
-consumidora ainda precisa dos shims JavaScript de `getrandom`/`chrono`
-descritos acima.
+Node (`wasm-pack test --node`), que cobre os bindings de HTML/texto/CSV/
+Markdown/JSON/JSONL e o schema. `playground/build.sh` (ou `wasm-pack build
+--target web --features wasm`) produz o pacote JS; a página consumidora ainda
+precisa dos shims JavaScript de `getrandom`/`chrono` descritos acima.

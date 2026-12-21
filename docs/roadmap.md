@@ -48,6 +48,8 @@ Updated after the `2.0.0` release.
 - PDF/UA-2 hardening on `main`: merged-cell tables with `ColSpan`/`RowSpan`,
   list-item `LBody` wrapping, caption ordering, ParentTree-backed structure
   destinations and an edge-case veraPDF corpus.
+- PAdES B-T: `sign_pdf_pades_with_timestamp` embeds the RFC 3161
+  `signatureTimeStampToken` unsigned attribute.
 - `1.2.0` shipped the PDF/UA-2 corpus hardening (`LBody` under `LI`, fallback `Figure` alt text), a counting-writer quota check that avoids a full JSON buffer, large HTML/text and concurrent PDF budgets, and `audit_pdf_fonts_with_password` for encrypted documents.
 - `1.1.0` shipped PDF/UA-2 behind `--pdf-ua-2` (PDF 2.0 namespace,
   structure-tree repairs, structure destinations), PDF/A-1b with CIDSet

@@ -12,11 +12,11 @@ releases minor somam API sem remover.
 
 | Série | Situação | Correções |
 | --- | --- | --- |
-| `1.3.x` | Suportada | Bugs e segurança |
-| `1.2.x` | Só correções de segurança | Correções de segurança |
-| `1.1.x` e anteriores | Sem suporte | Nenhuma |
+| `2.0.x` | Suportada | Bugs e segurança |
+| `1.3.x` | Só correções de segurança | Correções de segurança |
+| `1.2.x` e anteriores | Sem suporte | Nenhuma |
 
-As duas últimas releases minor da série `1.x` recebem correções. Uma release
+As duas últimas releases minor da série `2.x` recebem correções. Uma release
 sai do suporte quando um terceiro minor é publicado; a mudança é anunciada no
 changelog.
 
@@ -29,7 +29,7 @@ pronto.
 
 ## MSRV
 
-A MSRV é Rust **1.89** na linha `1.x`. É testada na CI a cada push e pull
+A MSRV é Rust **1.89** na linha `2.x`. É testada na CI a cada push e pull
 request. Subi-la exige um release minor e uma entrada no changelog; releases
 patch mantêm a MSRV atual.
 
