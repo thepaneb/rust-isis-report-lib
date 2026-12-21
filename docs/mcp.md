@@ -14,6 +14,7 @@ wraps the library so an agent can render reports without spawning the CLI:
 | `generate_jsonl` | `payload` | JSON Lines rows |
 | `render_chart` | `spec` (chart spec object) | the chart SVG |
 | `validate_payload` | `payload` | JSON summary (validity, tables, columns, summary, sections) |
+| `diff_payloads` | `left`, `right`, optional `format` | unified diff of the rendered outputs (or `identical`) |
 | `export_xlsx` | `payload` | base64-encoded `.xlsx` workbook (`xlsx` feature) |
 | `write_parquet` | `payload`, optional `table` | base64-encoded Parquet file (`parquet` feature) |
 | `payload_schema` | - | the payload JSON Schema |
