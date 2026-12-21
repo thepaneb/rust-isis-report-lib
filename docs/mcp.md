@@ -18,8 +18,21 @@ wraps the library so an agent can render reports without spawning the CLI:
 | `payload_schema` | - | the payload JSON Schema |
 
 The transport is newline-delimited JSON-RPC on stdin/stdout: one message per
-line. The server implements `initialize`, `ping`, `tools/list` and `tools/call`;
-unknown methods return a `-32601` error.
+line. The server implements `initialize`, `ping`, `tools/list`, `tools/call`,
+`resources/list`, `resources/read`, `prompts/list` and `prompts/get`; unknown
+methods return a `-32601` error and unknown resources/prompts `-32602`.
+`initialize` advertises the `tools`, `resources` and `prompts` capabilities.
+
+## Resources and prompts
+
+| Resource URI | Contents |
+| --- | --- |
+| `isis-report://skill` | the bundled agent skill (`SKILL.md`, Markdown) |
+| `isis-report://payload-schema` | the report payload JSON Schema |
+
+| Prompt | Arguments | Purpose |
+| --- | --- | --- |
+| `render_report` | `format` (optional, default `html`) | guides an agent to read the skill/schema, build a payload and call the matching tool |
 
 ## Install and configure
 
