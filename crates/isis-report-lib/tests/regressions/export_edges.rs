@@ -156,13 +156,17 @@ fn native_charts_match_the_requested_kind() {
     let cases = [
         ("bar", "<c:barChart>"),
         ("line", "<c:lineChart>"),
+        ("area", "<c:areaChart>"),
+        ("scatter", "<c:scatterChart>"),
+        ("radar", "<c:radarChart>"),
         ("pie", "<c:pieChart>"),
         ("donut", "<c:doughnutChart>"),
+        ("stacked", "<c:barChart>"),
     ];
     for (kind, tag) in cases {
         let payload = Value::from_json(json!({
             "meta": {"title": "T"},
-            "sections": [{"type": "chart", "title": "C", "chart": {"kind": kind, "labels": ["A"], "values": [1]}}]
+            "sections": [{"type": "chart", "title": "C", "chart": {"kind": kind, "labels": ["A", "B", "C"], "values": [1, 2, 3]}}]
         }));
         let bytes = isis_report_lib::generate_xlsx(&payload, None).unwrap();
         let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
@@ -180,6 +184,29 @@ fn native_charts_match_the_requested_kind() {
     let mut chart = String::new();
     archive.by_name("xl/charts/chart1.xml").unwrap().read_to_string(&mut chart).unwrap();
     assert!(chart.contains("<c:barDir val=\"bar\"/>"), "{chart}");
+
+    let payload = Value::from_json(json!({
+        "meta": {"title": "T"},
+        "sections": [{
+            "type": "chart",
+            "title": "C",
+            "chart": {
+                "kind": "radar",
+                "labels": ["A", "B", "C"],
+                "values": [1, 2, 3],
+                "color": "#FF0000",
+                "x_title": "Stage",
+                "y_title": "Score"
+            }
+        }]
+    }));
+    let bytes = isis_report_lib::generate_xlsx(&payload, None).unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut chart = String::new();
+    archive.by_name("xl/charts/chart1.xml").unwrap().read_to_string(&mut chart).unwrap();
+    assert!(chart.contains("<c:radarChart>"), "{chart}");
+    assert!(chart.contains("FF0000"), "{chart}");
+    assert!(chart.contains("Stage") && chart.contains("Score"), "{chart}");
 }
 
 #[test]

@@ -541,6 +541,11 @@ fn collect_inner(dataset: &Value, layout: &Value, meta: Option<&Value>, default_
                         chart.insert("title".to_string(), Value::String(key.clone()));
                         chart.insert("color".to_string(), spec.get("color").cloned().unwrap_or(Value::Null));
                         chart.insert("orientation".to_string(), spec.get("orientation").cloned().unwrap_or(Value::Null));
+                        for key in ["x_title", "y_title"] {
+                            if let Some(value) = spec.get(key) {
+                                chart.insert(key.to_string(), value.clone());
+                            }
+                        }
                         table.chart = Some(Value::Object(chart));
                         attach_notes(&mut table, section_notes(&Value::Object(section.clone())));
                         by_key.insert(key, table);
@@ -1721,8 +1726,13 @@ mod xlsx_impl {
         let horizontal = spec.get("orientation").and_then(Value::as_str) == Some("horizontal");
         let chart_type = match kind {
             "line" => ChartType::Line,
+            "area" => ChartType::Area,
+            "scatter" => ChartType::Scatter,
+            "radar" => ChartType::Radar,
             "pie" => ChartType::Pie,
             "donut" | "doughnut" => ChartType::Doughnut,
+            "stacked" if horizontal => ChartType::BarStacked,
+            "stacked" => ChartType::ColumnStacked,
             _ if horizontal => ChartType::Bar,
             _ => ChartType::Column,
         };
@@ -1738,12 +1748,12 @@ mod xlsx_impl {
                 let color = rgb(color);
                 let mut format = ChartFormat::new();
                 match kind {
-                    "line" => {
+                    "line" | "scatter" | "radar" => {
                         let mut line = ChartLine::new();
                         line.set_color(color).set_width(2.25);
                         format.set_line(&line);
                     }
-                    "bar" => {
+                    "bar" | "column" | "stacked" | "area" => {
                         let mut fill = ChartSolidFill::new();
                         fill.set_color(color);
                         format.set_solid_fill(&fill);
@@ -1762,6 +1772,12 @@ mod xlsx_impl {
         }
         let title = spec.get("title").and_then(Value::as_str).unwrap_or(&table.key);
         chart.title().set_name(title);
+        if let Some(x_title) = spec.get("x_title").and_then(Value::as_str).filter(|title| !title.is_empty()) {
+            chart.x_axis().set_name(x_title);
+        }
+        if let Some(y_title) = spec.get("y_title").and_then(Value::as_str).filter(|title| !title.is_empty()) {
+            chart.y_axis().set_name(y_title);
+        }
         chart.set_style(10).set_width(600).set_height(300);
         sheet.insert_chart(header_row, 3, &chart)?;
         Ok(())
