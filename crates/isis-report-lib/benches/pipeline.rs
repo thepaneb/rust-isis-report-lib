@@ -8,7 +8,8 @@ use std::hint::black_box;
 
 use criterion::{criterion_group, criterion_main, Criterion};
 use isis_report_lib::{
-    build_workbook, collect_tables, generate_csv, generate_xlsx, parse_toon, prepare_report, render_csv, render_report_html, Value,
+    build_workbook, collect_tables, generate_csv, generate_json, generate_jsonl, generate_markdown, generate_xlsx, parse_toon,
+    prepare_report, render_csv, render_report_html, render_text, validate_payload_shape, Value,
 };
 use serde_json::json;
 
@@ -86,9 +87,31 @@ fn bench_pipeline(c: &mut Criterion) {
     group.bench_function("generate_csv", |b| {
         b.iter(|| black_box(generate_csv(black_box(&payload), ',', false, None).expect("csv")));
     });
+    group.bench_function("generate_markdown", |b| {
+        b.iter(|| black_box(generate_markdown(black_box(&payload), None).expect("markdown")));
+    });
+    group.bench_function("generate_json", |b| {
+        b.iter(|| black_box(generate_json(black_box(&payload), None).expect("json")));
+    });
+    group.bench_function("generate_jsonl", |b| {
+        b.iter(|| black_box(generate_jsonl(black_box(&payload), None).expect("jsonl")));
+    });
+    group.bench_function("render_text", |b| {
+        b.iter(|| black_box(render_text(black_box(&payload), true, None).expect("text")));
+    });
+    group.bench_function("validate_payload_shape", |b| {
+        b.iter(|| black_box(validate_payload_shape(black_box(&payload)).is_ok()));
+    });
     group.bench_function("generate_xlsx", |b| {
         b.iter(|| black_box(generate_xlsx(black_box(&payload), None).expect("xlsx")));
     });
+    #[cfg(feature = "barcode")]
+    {
+        let qr_value = Value::String("https://example.com/order/42?token=isis-report".to_string());
+        group.bench_function("qr_code", |b| {
+            b.iter(|| black_box(isis_report_lib::qr_code(black_box(&qr_value), 4, 2, "#0A2F46", "#ffffff", "m").expect("qr")));
+        });
+    }
     group.bench_function("collect_tables+build_workbook", |b| {
         b.iter(|| {
             let (tables, summaries) = collect_tables(black_box(&prepared.dataset), black_box(&prepared.layout), Some(&meta));

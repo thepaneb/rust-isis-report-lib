@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use std::io::Write;
 
 use indexmap::IndexMap;
+use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 
 use crate::error::{Error, Result};
 use crate::formatting::{format_value, sparkline_text};
@@ -659,12 +660,16 @@ pub fn collect_tables(dataset: &Value, layout: &Value, meta: Option<&Value>) -> 
     collect_inner(dataset, layout, meta, "data")
 }
 
-fn guard_formula(value: &str, raw: &Value) -> String {
+fn needs_formula_guard(value: &str, raw: &Value) -> bool {
     let numeric = matches!(
         raw,
         Value::Int(_) | Value::UInt(_) | Value::Float(_) | Value::Decimal(_) | Value::Bool(_)
     );
-    if !numeric && value.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+    !numeric && value.starts_with(['=', '+', '-', '@', '\t', '\r'])
+}
+
+fn guard_formula(value: &str, raw: &Value) -> String {
+    if needs_formula_guard(value, raw) {
         format!("'{value}")
     } else {
         value.to_string()
@@ -755,139 +760,301 @@ pub fn render_csv(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Valu
     String::from_utf8(bytes).map_err(|error| Error::message(format!("CSV is not UTF-8: {error}")))
 }
 
-fn markdown_escape(text: &str) -> String {
-    text.replace('\\', "\\\\").replace('|', "\\|").replace(['\r', '\n'], " ")
-}
-
-fn markdown_row(values: &[String]) -> String {
-    format!("| {} |", values.join(" | "))
+fn push_markdown_escaped(out: &mut String, text: &str) {
+    if !text.contains(['\\', '|', '\r', '\n']) {
+        out.push_str(text);
+        return;
+    }
+    for ch in text.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '|' => out.push_str("\\|"),
+            '\r' | '\n' => out.push(' '),
+            _ => out.push(ch),
+        }
+    }
 }
 
 /// Render tables + summary as GitHub-flavored Markdown text.
 pub fn render_markdown(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>) -> Result<String> {
-    let mut lines: Vec<String> = Vec::new();
+    let mut out = String::new();
     if let Some(title) = meta.and_then(|meta| meta.get("title")).and_then(Value::as_str) {
-        lines.push(format!("# {title}"));
-        lines.push(String::new());
+        out.push_str("# ");
+        out.push_str(title);
+        out.push_str("\n\n");
     }
     if let Some(sub_title) = meta.and_then(|meta| meta.get("sub_title")).and_then(Value::as_str) {
-        lines.push(format!("_{sub_title}_"));
-        lines.push(String::new());
+        out.push('_');
+        out.push_str(sub_title);
+        out.push_str("_\n\n");
     }
     if let Some(source_note) = meta.and_then(|meta| meta.get("source_note")).and_then(Value::as_str) {
-        lines.push(format!("> {source_note}"));
-        lines.push(String::new());
+        out.push_str("> ");
+        out.push_str(source_note);
+        out.push_str("\n\n");
     }
+    let null = Value::Null;
     for table in tables {
-        lines.push(format!("## {}", table.key));
-        lines.push(String::new());
+        out.push_str("## ");
+        out.push_str(&table.key);
+        out.push_str("\n\n");
         if !table.columns.is_empty() {
-            lines.push(markdown_row(
-                &table
-                    .columns
-                    .iter()
-                    .map(|column| markdown_escape(&column_label(column)))
-                    .collect::<Vec<_>>(),
-            ));
-            let separator = vec![" --- "; table.columns.len()].join("|");
-            lines.push(format!("|{separator}|"));
-            for row in &table.rows {
-                let mut cells = Vec::with_capacity(table.columns.len());
-                for column in &table.columns {
-                    let raw = row.get(&column.key).cloned().unwrap_or(Value::Null);
-                    let text = guard_formula(&cell_text(row, column, meta)?, &raw);
-                    cells.push(markdown_escape(&text));
+            out.push('|');
+            for column in &table.columns {
+                out.push(' ');
+                push_markdown_escaped(&mut out, &column_label(column));
+                out.push(' ');
+                out.push('|');
+            }
+            out.push_str("\n|");
+            for index in 0..table.columns.len() {
+                if index > 0 {
+                    out.push('|');
                 }
-                lines.push(markdown_row(&cells));
+                out.push_str(" --- ");
+            }
+            out.push_str("|\n");
+            for row in &table.rows {
+                out.push('|');
+                for column in &table.columns {
+                    out.push(' ');
+                    let raw = row.get(&column.key).unwrap_or(&null);
+                    let text = cell_text(row, column, meta)?;
+                    if needs_formula_guard(&text, raw) {
+                        out.push('\'');
+                    }
+                    push_markdown_escaped(&mut out, &text);
+                    out.push(' ');
+                    out.push('|');
+                }
+                out.push('\n');
             }
         }
         if table.rows.is_empty() && !table.note.is_empty() {
-            lines.push(format!("_{}_", table.note));
+            out.push('_');
+            out.push_str(&table.note);
+            out.push_str("_\n");
         }
         for (ref_, text) in &table.notes {
-            lines.push(format!("[{ref_}] {text}"));
+            out.push('[');
+            out.push_str(ref_);
+            out.push_str("] ");
+            out.push_str(text);
+            out.push('\n');
         }
-        lines.push(String::new());
+        out.push('\n');
     }
     if !summaries.is_empty() {
-        lines.push("## Summary".to_string());
-        lines.push(String::new());
+        out.push_str("## Summary\n\n");
         let locale = meta.and_then(|meta| meta.get("locale")).and_then(Value::as_str).unwrap_or("pt-BR");
         let currency = meta.and_then(|meta| meta.get("currency")).and_then(Value::as_str);
         for row in summaries {
             let text = format_value(&row.value, &row.mask, locale, currency, None)?;
-            lines.push(format!("- **{}**: {text}", row.label));
+            out.push_str("- **");
+            out.push_str(&row.label);
+            out.push_str("**: ");
+            out.push_str(&text);
+            out.push('\n');
         }
-        lines.push(String::new());
+        out.push('\n');
     }
-    let joined = lines.join("\n");
-    Ok(format!("{}\n", joined.trim_end()))
+    let trimmed = out.trim_end().len();
+    out.truncate(trimmed);
+    out.push('\n');
+    Ok(out)
 }
 
 const JSON_META_KEYS: [&str; 5] = ["title", "sub_title", "locale", "currency", "direction"];
 
-fn json_meta(meta: Option<&Value>) -> serde_json::Map<String, serde_json::Value> {
-    let mut selected = serde_json::Map::new();
+fn json_meta_entries(meta: Option<&Value>) -> Vec<(&'static str, &Value)> {
+    let mut entries = Vec::new();
     if let Some(meta) = meta {
         for key in JSON_META_KEYS {
             if let Some(value) = meta.get(key).filter(|value| !value.is_null()) {
-                selected.insert(key.to_string(), value.to_json());
+                entries.push((key, value));
             }
         }
     }
-    selected
+    entries
 }
 
-fn json_row(row: &IndexMap<String, Value>) -> serde_json::Value {
-    let mut object = serde_json::Map::new();
-    for (key, value) in row {
-        object.insert(key.clone(), value.to_json());
+struct JsonMetaRef<'a>(Option<&'a Value>);
+
+impl Serialize for JsonMetaRef<'_> {
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let entries = json_meta_entries(self.0);
+        let mut map = serializer.serialize_map(Some(entries.len()))?;
+        for (key, value) in entries {
+            map.serialize_entry(key, value)?;
+        }
+        map.end()
     }
-    serde_json::Value::Object(object)
+}
+
+struct JsonMetaLine<'a>(Option<&'a Value>);
+
+impl Serialize for JsonMetaLine<'_> {
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut map = serializer.serialize_map(Some(1))?;
+        map.serialize_entry("meta", &JsonMetaRef(self.0))?;
+        map.end()
+    }
+}
+
+struct JsonRowRef<'a>(&'a IndexMap<String, Value>);
+
+impl Serialize for JsonRowRef<'_> {
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut map = serializer.serialize_map(Some(self.0.len()))?;
+        for (key, value) in self.0 {
+            map.serialize_entry(key, value)?;
+        }
+        map.end()
+    }
+}
+
+struct JsonColumnRef<'a>(&'a Column);
+
+impl Serialize for JsonColumnRef<'_> {
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut map = serializer.serialize_map(Some(3))?;
+        map.serialize_entry("key", &self.0.key)?;
+        map.serialize_entry("label", &self.0.label)?;
+        map.serialize_entry("mask", &self.0.mask)?;
+        map.end()
+    }
+}
+
+struct JsonColumnsRef<'a>(&'a [Column]);
+
+impl Serialize for JsonColumnsRef<'_> {
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut sequence = serializer.serialize_seq(Some(self.0.len()))?;
+        for column in self.0 {
+            sequence.serialize_element(&JsonColumnRef(column))?;
+        }
+        sequence.end()
+    }
+}
+
+struct JsonRowsRef<'a>(&'a [IndexMap<String, Value>]);
+
+impl Serialize for JsonRowsRef<'_> {
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut sequence = serializer.serialize_seq(Some(self.0.len()))?;
+        for row in self.0 {
+            sequence.serialize_element(&JsonRowRef(row))?;
+        }
+        sequence.end()
+    }
+}
+
+struct JsonTableRef<'a>(&'a Table);
+
+impl Serialize for JsonTableRef<'_> {
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut totals: Vec<usize> = self.0.total_rows.iter().copied().collect();
+        totals.sort_unstable();
+        let mut map = serializer.serialize_map(Some(4))?;
+        map.serialize_entry("key", &self.0.key)?;
+        map.serialize_entry("columns", &JsonColumnsRef(&self.0.columns))?;
+        map.serialize_entry("rows", &JsonRowsRef(&self.0.rows))?;
+        map.serialize_entry("totals", &totals)?;
+        map.end()
+    }
+}
+
+struct JsonTablesRef<'a>(&'a [Table]);
+
+impl Serialize for JsonTablesRef<'_> {
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut sequence = serializer.serialize_seq(Some(self.0.len()))?;
+        for table in self.0 {
+            sequence.serialize_element(&JsonTableRef(table))?;
+        }
+        sequence.end()
+    }
+}
+
+struct JsonSummaryRef<'a>(&'a SummaryRow);
+
+impl Serialize for JsonSummaryRef<'_> {
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut map = serializer.serialize_map(Some(3))?;
+        map.serialize_entry("label", &self.0.label)?;
+        map.serialize_entry("value", &self.0.value)?;
+        map.serialize_entry("mask", &self.0.mask)?;
+        map.end()
+    }
+}
+
+struct JsonSummariesRef<'a>(&'a [SummaryRow]);
+
+impl Serialize for JsonSummariesRef<'_> {
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut sequence = serializer.serialize_seq(Some(self.0.len()))?;
+        for row in self.0 {
+            sequence.serialize_element(&JsonSummaryRef(row))?;
+        }
+        sequence.end()
+    }
+}
+
+struct JsonDocumentRef<'a> {
+    meta: Option<&'a Value>,
+    tables: &'a [Table],
+    summaries: &'a [SummaryRow],
+}
+
+impl Serialize for JsonDocumentRef<'_> {
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut map = serializer.serialize_map(Some(3))?;
+        map.serialize_entry("meta", &JsonMetaRef(self.meta))?;
+        map.serialize_entry("tables", &JsonTablesRef(self.tables))?;
+        map.serialize_entry("summary", &JsonSummariesRef(self.summaries))?;
+        map.end()
+    }
 }
 
 /// Render tables + summary as a JSON document (raw values, masks included).
 pub fn render_json(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>) -> Result<String> {
-    let mut tables_json = Vec::new();
-    for table in tables {
-        let mut columns_json = Vec::new();
-        for column in &table.columns {
-            let mut entry = serde_json::Map::new();
-            entry.insert("key".to_string(), serde_json::Value::String(column.key.clone()));
-            entry.insert("label".to_string(), serde_json::Value::String(column.label.clone()));
-            entry.insert("mask".to_string(), serde_json::Value::String(column.mask.clone()));
-            columns_json.push(serde_json::Value::Object(entry));
-        }
-        let mut totals: Vec<usize> = table.total_rows.iter().copied().collect();
-        totals.sort_unstable();
-        let mut entry = serde_json::Map::new();
-        entry.insert("key".to_string(), serde_json::Value::String(table.key.clone()));
-        entry.insert("columns".to_string(), serde_json::Value::Array(columns_json));
-        entry.insert(
-            "rows".to_string(),
-            serde_json::Value::Array(table.rows.iter().map(json_row).collect()),
-        );
-        entry.insert(
-            "totals".to_string(),
-            serde_json::Value::Array(totals.into_iter().map(|index| serde_json::Value::from(index as u64)).collect()),
-        );
-        tables_json.push(serde_json::Value::Object(entry));
-    }
-    let mut summary_json = Vec::new();
-    for row in summaries {
-        let mut entry = serde_json::Map::new();
-        entry.insert("label".to_string(), serde_json::Value::String(row.label.clone()));
-        entry.insert("value".to_string(), row.value.to_json());
-        entry.insert("mask".to_string(), serde_json::Value::String(row.mask.clone()));
-        summary_json.push(serde_json::Value::Object(entry));
-    }
-    let mut document = serde_json::Map::new();
-    document.insert("meta".to_string(), serde_json::Value::Object(json_meta(meta)));
-    document.insert("tables".to_string(), serde_json::Value::Array(tables_json));
-    document.insert("summary".to_string(), serde_json::Value::Array(summary_json));
-    let text = serde_json::to_string_pretty(&serde_json::Value::Object(document))
-        .map_err(|error| Error::message(format!("JSON export error: {error}")))?;
-    Ok(format!("{text}\n"))
+    let document = JsonDocumentRef { meta, tables, summaries };
+    let mut text = serde_json::to_string_pretty(&document).map_err(|error| Error::message(format!("JSON export error: {error}")))?;
+    text.push('\n');
+    Ok(text)
 }
 
 struct PythonJsonFormatter;
@@ -923,45 +1090,63 @@ impl serde_json::ser::Formatter for PythonJsonFormatter {
     }
 }
 
-fn json_line(object: serde_json::Map<String, serde_json::Value>) -> Result<String> {
-    let mut buffer = Vec::new();
-    let mut serializer = serde_json::Serializer::with_formatter(&mut buffer, PythonJsonFormatter);
-    serde::Serialize::serialize(&serde_json::Value::Object(object), &mut serializer)
+struct JsonRowLine<'a> {
+    table: &'a str,
+    row: &'a IndexMap<String, Value>,
+}
+
+impl Serialize for JsonRowLine<'_> {
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut map = serializer.serialize_map(Some(2))?;
+        map.serialize_entry("table", self.table)?;
+        map.serialize_entry("row", &JsonRowRef(self.row))?;
+        map.end()
+    }
+}
+
+struct JsonSummaryLine<'a>(&'a SummaryRow);
+
+impl Serialize for JsonSummaryLine<'_> {
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut map = serializer.serialize_map(Some(1))?;
+        map.serialize_entry("summary", &JsonSummaryRef(self.0))?;
+        map.end()
+    }
+}
+
+fn append_json_line<T: Serialize>(out: &mut String, buffer: &mut Vec<u8>, value: &T) -> Result<()> {
+    buffer.clear();
+    let mut serializer = serde_json::Serializer::with_formatter(&mut *buffer, PythonJsonFormatter);
+    value
+        .serialize(&mut serializer)
         .map_err(|error| Error::message(format!("JSON export error: {error}")))?;
-    String::from_utf8(buffer).map_err(|error| Error::message(format!("JSON Lines is not UTF-8: {error}")))
+    out.push_str(std::str::from_utf8(buffer).map_err(|error| Error::message(format!("JSON Lines is not UTF-8: {error}")))?);
+    out.push('\n');
+    Ok(())
 }
 
 /// Render tables + summary as JSON Lines (one object per line, for streaming).
 pub fn render_jsonl(tables: &[Table], summaries: &[SummaryRow], meta: Option<&Value>) -> Result<String> {
-    let mut lines: Vec<String> = Vec::new();
-    let header = json_meta(meta);
-    if !header.is_empty() {
-        let mut object = serde_json::Map::new();
-        object.insert("meta".to_string(), serde_json::Value::Object(header));
-        lines.push(json_line(object)?);
+    let mut out = String::new();
+    let mut buffer = Vec::new();
+    if !json_meta_entries(meta).is_empty() {
+        append_json_line(&mut out, &mut buffer, &JsonMetaLine(meta))?;
     }
     for table in tables {
         for row in &table.rows {
-            let mut object = serde_json::Map::new();
-            object.insert("table".to_string(), serde_json::Value::String(table.key.clone()));
-            object.insert("row".to_string(), json_row(row));
-            lines.push(json_line(object)?);
+            append_json_line(&mut out, &mut buffer, &JsonRowLine { table: &table.key, row })?;
         }
     }
     for row in summaries {
-        let mut summary = serde_json::Map::new();
-        summary.insert("label".to_string(), serde_json::Value::String(row.label.clone()));
-        summary.insert("value".to_string(), row.value.to_json());
-        summary.insert("mask".to_string(), serde_json::Value::String(row.mask.clone()));
-        let mut object = serde_json::Map::new();
-        object.insert("summary".to_string(), serde_json::Value::Object(summary));
-        lines.push(json_line(object)?);
+        append_json_line(&mut out, &mut buffer, &JsonSummaryLine(row))?;
     }
-    if lines.is_empty() {
-        Ok(String::new())
-    } else {
-        Ok(format!("{}\n", lines.join("\n")))
-    }
+    Ok(out)
 }
 
 /// Write one collected table as Parquet to a writer (feature `parquet`).

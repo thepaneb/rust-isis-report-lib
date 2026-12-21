@@ -10,11 +10,11 @@ small drifts.
 # CI gate: fixed workload and JSON budgets
 cargo run --release -p isis-report-lib --features cli --example perf_check
 
-# Same, without the Chromium PDF work
-cargo run --release -p isis-report-lib --features xlsx --example perf_check -- --no-pdf
+# Same, without the Chromium PDF work (QR benchmark included)
+cargo run --release -p isis-report-lib --features xlsx,barcode --example perf_check -- --no-pdf
 
 # Measurements
-cargo bench -p isis-report-lib --features xlsx --bench pipeline
+cargo bench -p isis-report-lib --features xlsx,barcode --bench pipeline
 cargo bench -p isis-report-lib --features xlsx --bench large
 cargo bench -p isis-report-lib --features pdf  --bench pdf
 cargo bench -p isis-report-lib --features pdf  --bench attachments
@@ -28,26 +28,34 @@ cargo run --release -p isis-report-lib --features fulgur --example fulgur_throug
 Budgets live in `crates/isis-report-lib/benches/budgets.json`. They are
 deliberately generous because CI runners are shared.
 
-## Latest local numbers (1.3.0)
+## Latest local numbers (2.0.0)
 
 | Measurement | Time | Budget |
 | --- | ---: | ---: |
-| `render_html` (300 rows) | 0.0090 s | 0.5 s |
-| `generate_csv` | 0.0068 s | 0.5 s |
-| `generate_xlsx` | 0.0067 s | 0.75 s |
-| `large_csv` (100k rows) | 1.63 s | 10 s |
-| `large_html` (100k rows) | 3.55 s | 10 s |
-| `large_text` (100k rows) | 1.64 s | 5 s |
-| `large_xlsx` (100k rows) | 1.71 s | 30 s |
-| `generate_pdf` | 0.322 s | 12 s |
-| `attach_list` | 0.0002 s | 0.5 s |
-| `attach_extract` | 0.0003 s | 0.5 s |
-| `generate_many_4` (4 PDFs, concurrency 2) | 0.74 s | 20 s |
-| `generate_pdf_1a` | 0.337 s | 12 s |
-| `generate_pdf_2a` | 0.260 s | 12 s |
-| `generate_pdf_2u` | 0.192 s | 12 s |
-| `generate_pdf_ua2` | 0.251 s | 12 s |
-| `generate_pdf_a1b` | 0.193 s | 12 s |
+| `render_html` (300 rows) | 0.0074 s | 0.5 s |
+| `generate_csv` | 0.0039 s | 0.5 s |
+| `generate_markdown` | 0.0040 s | 0.5 s |
+| `generate_json` | 0.0035 s | 0.5 s |
+| `generate_jsonl` | 0.0033 s | 0.5 s |
+| `generate_xlsx` | 0.0064 s | 0.75 s |
+| `validate_payload` | 0.0022 s | 0.5 s |
+| `qr_code` | 0.0007 s | 0.25 s |
+| `large_csv` (100k rows) | 1.14 s | 10 s |
+| `large_markdown` (100k rows) | 1.10 s | 10 s |
+| `large_json` (100k rows) | 1.01 s | 10 s |
+| `large_jsonl` (100k rows) | 1.01 s | 10 s |
+| `large_html` (100k rows) | 3.10 s | 10 s |
+| `large_text` (100k rows) | 1.55 s | 5 s |
+| `large_xlsx` (100k rows) | 1.97 s | 30 s |
+| `generate_pdf` | 0.466 s | 12 s |
+| `attach_list` | 0.0003 s | 0.5 s |
+| `attach_extract` | 0.0002 s | 0.5 s |
+| `generate_many_4` (4 PDFs, concurrency 2) | 1.02 s | 20 s |
+| `generate_pdf_1a` | 0.417 s | 12 s |
+| `generate_pdf_2a` | 0.279 s | 12 s |
+| `generate_pdf_2u` | 0.191 s | 12 s |
+| `generate_pdf_ua2` | 0.342 s | 12 s |
+| `generate_pdf_a1b` | 0.199 s | 12 s |
 
 These are medians on one Windows machine with a warm Chromium pool; compare
 medians across runs, not single samples.
@@ -88,6 +96,16 @@ browser for `ISIS_REPORT_PDF_IDLE_SECS` (300 s by default), and
 - **Incremental I/O.** `from_*_reader` and `write_*` APIs stream instead of
   materializing everything: CSV, JSONL, TOON and text readers, and CSV, text
   and XLSX writers.
+- **Borrowed serialization and streaming renderers.** Markdown, JSON and JSON
+  Lines build their output directly: Markdown escapes cells into one buffer,
+  JSON/JSONL serialize borrowed tables and rows without building an intermediate
+  `serde_json::Value` tree, and `Value` implements `Serialize` directly. The
+  CLI's JSON-family output stays byte-identical to the Python reference.
+- **Reused formatting caches.** Normalized locales and ICU decimal formatters
+  are cached per process, and custom-mask lookup skips the read lock when no
+  custom masks are registered.
+- **Preallocated QR output.** QR SVG generation reserves space for every dark
+  module and writes with `fmt::Write` instead of formatting temporary strings.
 - **Early limits.** `ReadOptions` and `Limits` abort oversized input while
   reading, and payload quotas are enforced before shaping. The byte check
   serializes into a counting writer, so a large payload is not cloned into JSON
@@ -102,12 +120,18 @@ browser for `ISIS_REPORT_PDF_IDLE_SECS` (300 s by default), and
   PDFs at concurrency 2 take 0.69 s, less than four sequential renders at
   0.26 s each, because the pool keeps the browsers warm and overlaps the work.
 
+- **Performance gate coverage.** `perf_check` and the criterion `pipeline`
+  benchmark now measure Markdown, JSON, JSON Lines, payload validation and QR
+  generation, and the gate includes 100k-row Markdown, JSON and JSONL budgets.
+  QR and the large JSON-family budgets were tightened after these measurements.
+
 ## Known limits
 
-- `generate_csv`/`generate_xlsx` return the whole output in memory; use the
-  writer variants (`Report::write_csv`, `write_text`, `write_xlsx`) for large
-  exports. The CLI streams CSV and text output; HTML is still rendered as a
-  string.
+- `generate_csv`/`generate_xlsx` and the Markdown/JSON/JSON Lines renderers
+  return the whole output in memory; use the writer variants
+  (`Report::write_csv`, `write_text`, `write_xlsx`) for large exports. The CLI
+  streams CSV and text output; HTML, Markdown, JSON and JSONL are still rendered
+  as a string.
 - Attachment extraction still holds the decompressed file in memory (bounded),
   because the underlying PDF library decodes a stream as one buffer.
 - PDF rendering memory is dominated by Chromium, not by this crate.

@@ -13,7 +13,12 @@ use std::time::Instant;
 
 #[cfg(feature = "pdf")]
 use isis_report_lib::generate_pdf;
-use isis_report_lib::{generate_csv, generate_xlsx, render_html, render_text, Value};
+#[cfg(feature = "barcode")]
+use isis_report_lib::qr_code;
+use isis_report_lib::{
+    generate_csv, generate_json, generate_jsonl, generate_markdown, generate_xlsx, prepare_report, render_html, render_text,
+    validate_payload_shape, Value,
+};
 use serde_json::json;
 
 fn make_payload(orders: usize, items_per_order: usize) -> Value {
@@ -81,7 +86,7 @@ fn measure(name: &str, budget: f64, repeats: usize, mut run: impl FnMut()) -> bo
     samples.sort_by(f64::total_cmp);
     let median = samples[samples.len() / 2];
     let status = if median <= budget { "OK" } else { "OVER" };
-    println!("{name:<16} {median:8.4}s / budget {budget:6.2}s  [{status}]");
+    println!("{name:<22} {median:8.4}s / budget {budget:6.2}s  [{status}]");
     median <= budget
 }
 
@@ -112,6 +117,30 @@ fn main() {
         },
     );
     ok &= measure(
+        "generate_markdown",
+        config["budgets"]["generate_markdown"].as_f64().unwrap_or(0.5),
+        repeats,
+        || {
+            black_box(generate_markdown(&payload, None).expect("generate_markdown"));
+        },
+    );
+    ok &= measure(
+        "generate_json",
+        config["budgets"]["generate_json"].as_f64().unwrap_or(0.5),
+        repeats,
+        || {
+            black_box(generate_json(&payload, None).expect("generate_json"));
+        },
+    );
+    ok &= measure(
+        "generate_jsonl",
+        config["budgets"]["generate_jsonl"].as_f64().unwrap_or(0.5),
+        repeats,
+        || {
+            black_box(generate_jsonl(&payload, None).expect("generate_jsonl"));
+        },
+    );
+    ok &= measure(
         "generate_xlsx",
         config["budgets"]["generate_xlsx"].as_f64().unwrap_or(0.75),
         repeats,
@@ -119,6 +148,24 @@ fn main() {
             black_box(generate_xlsx(&payload, None).expect("generate_xlsx"));
         },
     );
+    ok &= measure(
+        "validate_payload",
+        config["budgets"]["validate_payload"].as_f64().unwrap_or(0.5),
+        repeats,
+        || {
+            assert!(black_box(validate_payload_shape(&payload).is_ok()), "validate_payload");
+            black_box(prepare_report(&payload, None).expect("prepare_report"));
+        },
+    );
+    #[cfg(feature = "barcode")]
+    {
+        let qr_value = Value::String("https://example.com/order/42?token=isis-report".to_string());
+        ok &= measure("qr_code", config["budgets"]["qr_code"].as_f64().unwrap_or(0.25), repeats, || {
+            black_box(qr_code(&qr_value, 4, 2, "#0A2F46", "#ffffff", "m").expect("qr_code"));
+        });
+    }
+    #[cfg(not(feature = "barcode"))]
+    println!("qr_code                skipped (feature `barcode` disabled)");
 
     let large_rows = config["args"]["large_rows"].as_u64().unwrap_or(100_000) as usize;
     let large_repeats = config["args"]["large_repeats"].as_u64().unwrap_or(1) as usize;
@@ -130,6 +177,30 @@ fn main() {
             large_repeats,
             || {
                 black_box(generate_csv(&large, ',', false, None).expect("large_generate_csv"));
+            },
+        );
+        ok &= measure(
+            "large_markdown",
+            config["budgets"]["large_generate_markdown"].as_f64().unwrap_or(10.0),
+            large_repeats,
+            || {
+                black_box(generate_markdown(&large, None).expect("large_generate_markdown"));
+            },
+        );
+        ok &= measure(
+            "large_json",
+            config["budgets"]["large_generate_json"].as_f64().unwrap_or(10.0),
+            large_repeats,
+            || {
+                black_box(generate_json(&large, None).expect("large_generate_json"));
+            },
+        );
+        ok &= measure(
+            "large_jsonl",
+            config["budgets"]["large_generate_jsonl"].as_f64().unwrap_or(10.0),
+            large_repeats,
+            || {
+                black_box(generate_jsonl(&large, None).expect("large_generate_jsonl"));
             },
         );
         ok &= measure(

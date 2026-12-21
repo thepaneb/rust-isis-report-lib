@@ -43,19 +43,23 @@ pub fn qr_code(value: &Value, scale: u32, border: u32, dark: &str, light: &str, 
         .map_err(|error| Error::option(format!("Cannot build the QR code: {error}")))?;
     let modules = code.width() as u32;
     let total = (modules + 2 * border) * scale;
-    let mut svg = String::new();
-    svg.push_str(&format!(
+    let colors = code.to_colors();
+    let dark_count = colors.iter().filter(|color| **color == qrcode::Color::Dark).count();
+    let mut svg = String::with_capacity(160 + dark_count * 64);
+    use std::fmt::Write as _;
+    write!(
+        svg,
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{total}" height="{total}" viewBox="0 0 {total} {total}" role="img" aria-label="QR code">"#
-    ));
-    svg.push_str(&format!(r#"<rect width="{total}" height="{total}" fill="{light}"/>"#));
-    for (y, row) in code.to_colors().chunks(modules as usize).enumerate() {
+    )
+    .expect("writing to String cannot fail");
+    write!(svg, r#"<rect width="{total}" height="{total}" fill="{light}"/>"#).expect("writing to String cannot fail");
+    for (y, row) in colors.chunks(modules as usize).enumerate() {
         for (x, color) in row.iter().enumerate() {
             if *color == qrcode::Color::Dark {
-                svg.push_str(&format!(
-                    r#"<rect x="{}" y="{}" width="{scale}" height="{scale}" fill="{dark}"/>"#,
-                    (x as u32 + border) * scale,
-                    (y as u32 + border) * scale
-                ));
+                let x = (x as u32 + border) * scale;
+                let y = (y as u32 + border) * scale;
+                write!(svg, r#"<rect x="{x}" y="{y}" width="{scale}" height="{scale}" fill="{dark}"/>"#)
+                    .expect("writing to String cannot fail");
             }
         }
     }

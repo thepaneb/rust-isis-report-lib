@@ -49,7 +49,11 @@ All notable changes to this project are documented here. The format follows
 - WASM bindings and playground: `generateMarkdown`, `generateJson` and `generateJsonl` join the browser exports, with buttons in the playground page and coverage in the Node smoke test.
 - PyO3 bindings: `isis_report_rs` adds `generate_markdown`, `generate_json`, `generate_jsonl` and `write_parquet(payload_json, table=None)` (Parquet bytes, `parquet` feature).
 
+### Changed
+- Performance and benchmarks: `perf_check` and the criterion `pipeline` benchmark now cover Markdown, JSON, JSON Lines, payload validation and QR generation, with 100k-row Markdown/JSON/JSONL budgets and tightened budgets for QR (0.25 s) and large JSON-family exports (10 s). Markdown and JSON-family renderers stream or borrow into preallocated/reused buffers, `Value` serializes directly, locale normalization and ICU decimal formatters are cached, custom-mask lookup skips locking when empty, and QR SVG generation writes into a preallocated buffer; outputs stay byte-identical to the Python reference.
+
 ### Documentation
+- Refreshed the EN/PT performance pages with the expanded `perf_check` workloads, tighter budgets, new local numbers and the renderer optimizations.
 - Added a migration toolbox page (init, schema, validate, serve, lint, diff,
   chart, PDF inspection, MCP, GitHub Action and GHCR container) and a
   step-by-step JasperReports migration checklist in EN/PT; refreshed the

@@ -14,6 +14,7 @@ use std::fmt;
 use chrono::{DateTime, FixedOffset, NaiveDate};
 use indexmap::IndexMap;
 use rust_decimal::Decimal;
+use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// A dynamic report value.
@@ -238,7 +239,37 @@ impl Serialize for Value {
     where
         S: Serializer,
     {
-        self.to_json().serialize(serializer)
+        match self {
+            Self::Null => serializer.serialize_unit(),
+            Self::Bool(value) => serializer.serialize_bool(*value),
+            Self::Int(value) => serializer.serialize_i64(*value),
+            Self::UInt(value) => serializer.serialize_u64(*value),
+            Self::Float(value) => {
+                if value.is_finite() {
+                    serializer.serialize_f64(*value)
+                } else {
+                    serializer.serialize_unit()
+                }
+            }
+            Self::Decimal(value) => serializer.serialize_str(&value.to_string()),
+            Self::String(value) => serializer.serialize_str(value),
+            Self::Date(value) => serializer.serialize_str(&value.format("%Y-%m-%d").to_string()),
+            Self::DateTime(value) => serializer.serialize_str(&value.to_rfc3339()),
+            Self::Array(values) => {
+                let mut sequence = serializer.serialize_seq(Some(values.len()))?;
+                for value in values {
+                    sequence.serialize_element(value)?;
+                }
+                sequence.end()
+            }
+            Self::Object(values) => {
+                let mut map = serializer.serialize_map(Some(values.len()))?;
+                for (key, value) in values {
+                    map.serialize_entry(key, value)?;
+                }
+                map.end()
+            }
+        }
     }
 }
 
@@ -464,6 +495,36 @@ mod tests {
         );
         assert_eq!(Value::from_json(json!(1.25)), Value::Float(1.25));
         assert_eq!(Value::from_json(json!(u64::MAX)), Value::UInt(u64::MAX));
+    }
+
+    #[test]
+    fn serde_serialize_matches_to_json_for_special_values() {
+        let value = Value::Object(IndexMap::from([
+            ("null".to_string(), Value::Null),
+            ("bool".to_string(), Value::Bool(true)),
+            ("int".to_string(), Value::Int(-2)),
+            ("uint".to_string(), Value::UInt(3)),
+            ("float".to_string(), Value::Float(1.5)),
+            ("nan".to_string(), Value::Float(f64::NAN)),
+            ("inf".to_string(), Value::Float(f64::INFINITY)),
+            ("decimal".to_string(), Value::Decimal(Decimal::new(12345, 2))),
+            ("date".to_string(), Value::Date(NaiveDate::from_ymd_opt(2024, 1, 2).unwrap())),
+            (
+                "datetime".to_string(),
+                Value::DateTime(DateTime::parse_from_rfc3339("2024-01-02T03:04:05+00:00").unwrap()),
+            ),
+            (
+                "nested".to_string(),
+                Value::Array(vec![
+                    Value::String("x".into()),
+                    Value::Object(IndexMap::from([("k".to_string(), Value::Null)])),
+                ]),
+            ),
+        ]));
+        assert_eq!(
+            serde_json::to_string(&value).unwrap(),
+            serde_json::to_string(&value.to_json()).unwrap()
+        );
     }
 
     #[test]

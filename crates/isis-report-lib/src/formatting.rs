@@ -7,6 +7,7 @@
 //! even for `ar-EG`/`he-IL`.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, RwLock};
 
 use chrono::{Datelike, NaiveDate};
@@ -49,15 +50,24 @@ pub const SPARK_BLOCKS: [&str; 9] = [" ", "▁", "▂", "▃", "▄", "▅", "�
 const KNOWN_LANGUAGES: &str = "aa ab ae af ak am an ar as av ay az ba be bg bi bm bn bo br bs ca ce ch co cr cs cu cv cy da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu hy hz ia id ie ig ii ik io is it iu ja jv ka kg ki kj kk kl km kn ko kr ks ku kv kw ky la lb lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om or os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh yi yo za zh zu fil haw yue";
 
 static DECIMAL_CACHE: LazyLock<Mutex<HashMap<String, Arc<DecimalFormatter>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static LOCALE_CACHE: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// A normalized locale (BCP-47 with `_` converted to `-`).
 pub fn normalize_locale(locale: &str) -> Result<String> {
+    if let Ok(cache) = LOCALE_CACHE.lock() {
+        if let Some(normalized) = cache.get(locale) {
+            return Ok(normalized.clone());
+        }
+    }
     let normalized = locale.replace('_', "-");
     let language = normalized.split('-').next().unwrap_or_default().to_ascii_lowercase();
     if !KNOWN_LANGUAGES.split_whitespace().any(|known| known == language) {
         return Err(Error::option_field("locale", format!("Unknown locale: {locale:?}")));
     }
     Locale::try_from_str(&normalized).map_err(|_| Error::option_field("locale", format!("Unknown locale: {locale:?}")))?;
+    if let Ok(mut cache) = LOCALE_CACHE.lock() {
+        cache.insert(locale.to_string(), normalized.clone());
+    }
     Ok(normalized)
 }
 
@@ -127,21 +137,26 @@ fn manual_number(value: f64, decimals: usize, normalized: &str) -> String {
 }
 
 /// Format a number with `decimals` fraction digits in the locale.
+#[allow(dead_code)] // convenience entry point kept for tests and internal callers
 pub fn format_number(value: f64, decimals: usize, locale: &str) -> Result<String> {
     let normalized = normalize_locale(locale)?;
+    format_number_normalized(value, decimals, &normalized)
+}
+
+fn format_number_normalized(value: f64, decimals: usize, normalized: &str) -> Result<String> {
     if !value.is_finite() {
         return Ok(pyops::py_float_str(value));
     }
-    let formatter = decimal_formatter(&normalized)?;
+    let formatter = decimal_formatter(normalized)?;
     let scale = 10f64.powi(decimals as i32);
     let scaled = (value * scale).round_ties_even();
     if scaled < i64::MIN as f64 || scaled > i64::MAX as f64 {
-        return Ok(manual_number(value, decimals, &normalized));
+        return Ok(manual_number(value, decimals, normalized));
     }
     let mut decimal = Decimal::from(scaled as i64);
     decimal.multiply_pow10(-(decimals as i16));
     let rendered = formatter.format(&decimal).write_to_string().to_string();
-    Ok(apply_babel_four_digit_grouping(rendered, &normalized))
+    Ok(apply_babel_four_digit_grouping(rendered, normalized))
 }
 
 /// Babel groups 4-digit numbers in `pt-PT`/`es-ES`; CLDR's
@@ -352,17 +367,22 @@ pub(crate) fn xlsx_currency_symbol(code: &str, locale: &str) -> String {
 }
 
 /// Format a monetary value using the locale's placement conventions.
+#[allow(dead_code)] // convenience entry point kept for tests and internal callers
 pub fn format_currency(value: f64, code: &str, locale: &str) -> Result<String> {
     let normalized = normalize_locale(locale)?;
-    let (language, region) = locale_parts(&normalized)?;
+    format_currency_normalized(value, code, &normalized)
+}
+
+fn format_currency_normalized(value: f64, code: &str, normalized: &str) -> Result<String> {
+    let (language, region) = locale_parts(normalized)?;
     let code = if code.is_empty() {
-        default_currency(&normalized)?
+        default_currency(normalized)?
     } else {
         code.to_ascii_uppercase()
     };
     let symbol = currency_symbol(&code, &language, &region);
     let decimals = currency_decimals(&code);
-    let number = format_number(value, decimals, &normalized)?;
+    let number = format_number_normalized(value, decimals, normalized)?;
     let (sign, magnitude) = match number.strip_prefix('-') {
         Some(rest) => ("-", rest),
         None => ("", number.as_str()),
@@ -398,8 +418,14 @@ pub fn format_currency(value: f64, code: &str, locale: &str) -> Result<String> {
 }
 
 /// Format a percentage (fraction input, e.g. `0.091` -> `9,10%`).
+#[allow(dead_code)] // convenience entry point kept for tests and internal callers
 pub fn format_percent(value: f64, locale: &str) -> Result<String> {
-    let number = format_number(value * 100.0, 2, locale)?;
+    let normalized = normalize_locale(locale)?;
+    format_percent_normalized(value, &normalized)
+}
+
+fn format_percent_normalized(value: f64, normalized: &str) -> Result<String> {
+    let number = format_number_normalized(value * 100.0, 2, normalized)?;
     Ok(format!("{number}%"))
 }
 
@@ -409,6 +435,7 @@ const BUILTIN_MASKS: [&str; 8] = ["str", "int", "float", "percent", "currency", 
 type CustomMask = Arc<dyn Fn(&Value, Option<&Value>) -> String + Send + Sync>;
 
 static CUSTOM_MASKS: OnceLock<RwLock<HashMap<String, CustomMask>>> = OnceLock::new();
+static CUSTOM_MASK_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 fn custom_masks() -> &'static RwLock<HashMap<String, CustomMask>> {
     CUSTOM_MASKS.get_or_init(|| RwLock::new(HashMap::new()))
@@ -439,6 +466,7 @@ where
         .write()
         .map_err(|_| Error::option("Custom mask registry is poisoned"))?;
     registry.insert(clean.to_string(), Arc::new(formatter));
+    CUSTOM_MASK_COUNT.fetch_add(1, Ordering::Release);
     Ok(())
 }
 
@@ -453,6 +481,9 @@ pub fn available_masks() -> Vec<String> {
 }
 
 fn registered_mask(name: &str) -> Option<CustomMask> {
+    if CUSTOM_MASK_COUNT.load(Ordering::Acquire) == 0 {
+        return None;
+    }
     custom_masks().read().ok().and_then(|registry| registry.get(name).cloned())
 }
 
@@ -468,15 +499,20 @@ fn gregorian_locale(normalized: &str) -> Result<Locale> {
 }
 
 /// Format a date with the locale's medium style.
+#[allow(dead_code)] // convenience entry point kept for tests and internal callers
 pub fn format_date(date: NaiveDate, locale: &str) -> Result<String> {
     let normalized = normalize_locale(locale)?;
+    format_date_normalized(date, &normalized)
+}
+
+fn format_date_normalized(date: NaiveDate, normalized: &str) -> Result<String> {
     if normalized == "ko-KR" {
         return Ok(format!("{}. {}. {}.", date.year(), date.month(), date.day()));
     }
-    let icu_locale = gregorian_locale(&normalized)?;
+    let icu_locale = gregorian_locale(normalized)?;
     let field_set = fieldsets::YMD::medium();
     let formatter = DateTimeFormatter::try_new(icu_locale.into(), field_set)
-        .map_err(|_| Error::option_field("locale", format!("Unknown locale: {locale:?}")))?;
+        .map_err(|_| Error::option_field("locale", format!("Unknown locale: {normalized:?}")))?;
     let date = IcuDate::try_new_iso(date.year(), date.month() as u8, date.day() as u8)
         .map_err(|_| Error::option_field("locale", "Invalid date"))?;
     let rendered = formatter.format(&date).write_to_string().to_string();
@@ -490,6 +526,7 @@ pub fn format_date(date: NaiveDate, locale: &str) -> Result<String> {
 }
 
 /// Format a datetime using its date part (Babel's `format_date` behavior).
+#[allow(dead_code)] // convenience entry point kept for tests and internal callers
 pub fn format_datetime(value: &chrono::DateTime<chrono::FixedOffset>, locale: &str) -> Result<String> {
     format_date(value.date_naive(), locale)
 }
@@ -1295,8 +1332,9 @@ pub fn format_value(value: &Value, format_mask: &str, locale: &str, currency: Op
     let rounding = parse_rounding(field)?;
     let strategy = rounding.map(rounding_strategy);
     match format_mask {
+        "str" => Ok(pyops::py_str(value)),
         "int" => match pyops::py_int(value) {
-            Ok(value) => format_number(value as f64, 0, &normalized),
+            Ok(value) => format_number_normalized(value as f64, 0, &normalized),
             Err(_) => Ok(pyops::py_str(value)),
         },
         "float" => match pyops::py_float(value) {
@@ -1304,7 +1342,7 @@ pub fn format_value(value: &Value, format_mask: &str, locale: &str, currency: Op
                 if let Some(mode) = rounding {
                     value = round_f64(value, 2, mode);
                 }
-                format_number(value, 2, &normalized)
+                format_number_normalized(value, 2, &normalized)
             }
             Err(_) => Ok(pyops::py_str(value)),
         },
@@ -1312,9 +1350,9 @@ pub fn format_value(value: &Value, format_mask: &str, locale: &str, currency: Op
             Ok(value) => match rounding {
                 Some(mode) => Ok(format!(
                     "{}%",
-                    format_number(round_scaled_f64(value, 100.0, 2, mode), 2, &normalized)?
+                    format_number_normalized(round_scaled_f64(value, 100.0, 2, mode), 2, &normalized)?
                 )),
-                None => format_percent(value, &normalized),
+                None => format_percent_normalized(value, &normalized),
             },
             Err(_) => Ok(pyops::py_str(value)),
         },
@@ -1328,7 +1366,7 @@ pub fn format_value(value: &Value, format_mask: &str, locale: &str, currency: Op
                     let decimals = currency_decimals(&code.to_ascii_uppercase());
                     value = round_f64(value, decimals as u32, mode);
                 }
-                format_currency(value, &code, &normalized)
+                format_currency_normalized(value, &code, &normalized)
             }
             Err(_) => Ok(pyops::py_str(value)),
         },
@@ -1348,8 +1386,8 @@ pub fn format_value(value: &Value, format_mask: &str, locale: &str, currency: Op
             .to_string())
         }
         "date" => match value {
-            Value::Date(date) => format_date(*date, &normalized),
-            Value::DateTime(datetime) => format_datetime(datetime, &normalized),
+            Value::Date(date) => format_date_normalized(*date, &normalized),
+            Value::DateTime(datetime) => format_date_normalized(datetime.date_naive(), &normalized),
             other => Ok(pyops::py_str(other)),
         },
         _ => {
