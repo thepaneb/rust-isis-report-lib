@@ -728,6 +728,10 @@ mod tests {
         let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
         assert!(html.contains("--brand-color: #0b5c8a;"), "{html}");
 
+        let payload = value(json!({"meta": {"title": "T", "theme": "mono", "accent_color": "#123456"}, "data": []}));
+        let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
+        assert!(html.contains("--brand-color: #123456;"), "{html}");
+
         let payload = value(json!({"meta": {"title": "T", "theme": "unknown"}, "data": []}));
         assert!(crate::api::render_html(&payload, None, "tabular.jinja", false, None).is_err());
     }
@@ -764,5 +768,122 @@ mod tests {
         let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
         assert!(html.contains("title=\"Dynamic hint\""), "{html}");
         assert!(html.contains("title=\"Static hint\""), "{html}");
+    }
+
+    #[test]
+    fn generated_html_is_structurally_accessible() {
+        let payload = value(json!({
+            "meta": {
+                "title": "A11y",
+                "sub_title": "Check",
+                "locale": "en-US",
+                "company": "ACME",
+                "logo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+            },
+            "sections": [
+                {"type": "text", "title": "Intro", "paragraphs": ["Hello."]},
+                {
+                    "type": "table",
+                    "title": "Sales",
+                    "layout": {
+                        "company": {"label": "Company"},
+                        "items": {
+                            "qty": {"label": "Qty", "format_mask": "int", "spanner": "Amounts"},
+                            "price": {"label": "Price", "format_mask": "float", "spanner": "Amounts"},
+                            "status": {"label": "Status"}
+                        }
+                    },
+                    "data": [{"company": "ACME", "items": [{"qty": 1, "price": 2.5, "status": "ok"}]}]
+                },
+                {"type": "chart", "title": "Trend", "chart": {"kind": "bar", "labels": ["Jan", "Feb"], "values": [10, 20]}},
+                {"type": "chart", "title": "Share", "chart": {"kind": "pie", "labels": ["A", "B"], "values": [1, 2]}},
+                {"type": "kpi", "title": "Totals", "items": [{"label": "Orders", "value": 42}]}
+            ]
+        }));
+        let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
+        assert!(html.contains("<html lang=\"en-US\" dir=\"ltr\">"), "{html}");
+        assert!(html.contains("<title>A11y</title>"), "{html}");
+        assert_eq!(html.matches("<main").count(), 1);
+
+        let tags = |name: &str| -> Vec<String> {
+            let pattern = Regex::new(&format!(r"<{name}\b[^>]*>")).unwrap();
+            pattern.find_iter(&html).map(|found| found.as_str().to_string()).collect()
+        };
+        let svgs = tags("svg");
+        assert!(!svgs.is_empty(), "{html}");
+        for tag in &svgs {
+            assert!(tag.contains("aria-label="), "{tag}");
+        }
+        let headers = tags("th");
+        assert!(!headers.is_empty());
+        for tag in &headers {
+            assert!(tag.contains("scope=") || tag.contains("aria-hidden=\"true\""), "{tag}");
+        }
+        let images = tags("img");
+        assert!(!images.is_empty(), "{html}");
+        for tag in &images {
+            assert!(tag.contains("alt="), "{tag}");
+        }
+        assert!(html.contains("<th colspan=\"2\" scope=\"colgroup\">Amounts</th>"), "{html}");
+        assert!(html.contains("<th aria-hidden=\"true\"></th>"), "{html}");
+
+        let levels: Vec<usize> = Regex::new(r"<h([1-6])\b")
+            .unwrap()
+            .captures_iter(&html)
+            .map(|capture| capture[1].parse().unwrap())
+            .collect();
+        assert!(!levels.is_empty());
+        let mut previous = 0;
+        for level in levels {
+            assert!(level <= previous + 1, "heading level skipped: {level} after {previous}");
+            previous = level;
+        }
+    }
+
+    #[test]
+    fn base_palette_meets_wcag_aa() {
+        fn luminance(color: &str) -> f64 {
+            let hex = color.trim_start_matches('#');
+            let expanded: String = if hex.len() == 3 {
+                hex.chars().flat_map(|ch| [ch, ch]).collect()
+            } else {
+                hex.to_string()
+            };
+            let channels: Vec<f64> = (0..3)
+                .map(|index| {
+                    let value = u8::from_str_radix(&expanded[index * 2..index * 2 + 2], 16).unwrap() as f64 / 255.0;
+                    if value <= 0.03928 {
+                        value / 12.92
+                    } else {
+                        ((value + 0.055) / 1.055).powf(2.4)
+                    }
+                })
+                .collect();
+            0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+        }
+
+        fn contrast(foreground: &str, background: &str) -> f64 {
+            let first = luminance(foreground);
+            let second = luminance(background);
+            let (lighter, darker) = if first >= second { (first, second) } else { (second, first) };
+            (lighter + 0.05) / (darker + 0.05)
+        }
+
+        let pairs = [
+            ("body text", "#3b4151", "#ffffff"),
+            ("body text on strips", "#3b4151", "#f2f2f2"),
+            ("notes", "#646c79", "#ffffff"),
+            ("notes on strips", "#646c79", "#f2f2f2"),
+            ("table header", "#f1f1f1", "#0A2F46"),
+            ("summary text", "#3b4151", "#dce7ee"),
+            ("group header", "#3b4151", "#f1f1f1"),
+        ];
+        for (label, foreground, background) in pairs {
+            let ratio = contrast(foreground, background);
+            assert!(ratio >= 4.5, "{label}: {foreground} on {background} = {ratio:.2}");
+        }
+        for color in ["#3b4151", "#646c79", "#f2f2f2", "#f1f1f1", "#0A2F46", "#dce7ee"] {
+            assert!(BASE.contains(color), "base.jinja is missing palette color {color}");
+        }
     }
 }

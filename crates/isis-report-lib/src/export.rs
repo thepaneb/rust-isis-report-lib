@@ -1483,6 +1483,18 @@ mod xlsx_impl {
         Color::RGB(u32::from_str_radix(&hex, 16).unwrap_or(0))
     }
 
+    fn xlsx_header_format(meta: Option<&Value>) -> Format {
+        let brand = meta
+            .and_then(|meta| meta.get("theme_tokens"))
+            .and_then(|tokens| tokens.get("brand_color"))
+            .and_then(Value::as_str)
+            .unwrap_or("#0A2F46");
+        Format::new()
+            .set_bold()
+            .set_font_color(Color::White)
+            .set_background_color(rgb(brand))
+    }
+
     fn number_format(mask: &str, symbol: &str) -> Option<String> {
         match mask {
             "int" => Some("#,##0".to_string()),
@@ -1821,10 +1833,7 @@ mod xlsx_impl {
         let symbol = currency_symbol(meta);
         let locale = meta.and_then(|meta| meta.get("locale")).and_then(Value::as_str).unwrap_or("");
 
-        let header_format = Format::new()
-            .set_bold()
-            .set_font_color(Color::White)
-            .set_background_color(Color::RGB(0x0A2F46));
+        let header_format = xlsx_header_format(meta);
         let note_format = Format::new().set_italic().set_font_color(Color::RGB(0x6B7280));
         let title_format = Format::new().set_bold().set_font_size(14);
 

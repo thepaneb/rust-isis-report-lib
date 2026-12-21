@@ -1,8 +1,8 @@
 //! Table collection and workbook edge cases ported from the Python export tests.
 
-#[cfg(feature = "xlsx")]
-use isis_report_lib::generate_xlsx;
 use isis_report_lib::{collect_tables, generate_csv, prepare_report, render_html, Value};
+#[cfg(feature = "xlsx")]
+use isis_report_lib::{generate_xlsx, generate_xlsx_with_options, XlsxOptions};
 use serde_json::json;
 
 fn prepared(payload: serde_json::Value) -> (Value, Value) {
@@ -421,4 +421,87 @@ fn native_sparklines_are_written_to_the_xlsx() {
             .unwrap();
     }
     assert!(sheet.contains("sparkline"), "{sheet}");
+}
+
+#[test]
+fn exports_agree_across_threads() {
+    let payload = Value::from_json(json!({
+        "meta": {"title": "Threads", "locale": "en-US"},
+        "layout": {
+            "company": {"label": "Company", "format_mask": "str"},
+            "items": {
+                "qty": {"label": "Qty", "format_mask": "int", "aggregate": "sum"},
+                "price": {"label": "Price", "format_mask": "float"}
+            }
+        },
+        "data": [{"company": "ACME", "items": [{"qty": 1, "price": 2.5}, {"qty": 3, "price": 4.0}]}]
+    }));
+    let expected = (
+        generate_csv(&payload, ',', false, None).unwrap(),
+        render_html(&payload, None, "tabular.jinja", false, None).unwrap(),
+    );
+    let results: Vec<(String, String)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                scope.spawn(|| {
+                    (
+                        generate_csv(&payload, ',', false, None).unwrap(),
+                        render_html(&payload, None, "tabular.jinja", false, None).unwrap(),
+                    )
+                })
+            })
+            .collect();
+        handles.into_iter().map(|handle| handle.join().unwrap()).collect()
+    });
+    assert!(results.iter().all(|result| result == &expected));
+
+    #[cfg(feature = "xlsx")]
+    {
+        let options = XlsxOptions::new().with_reproducible(true);
+        let expected = generate_xlsx_with_options(&payload, None, &options).unwrap();
+        let results: Vec<Vec<u8>> = std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..8)
+                .map(|_| scope.spawn(|| generate_xlsx_with_options(&payload, None, &options).unwrap()))
+                .collect();
+            handles.into_iter().map(|handle| handle.join().unwrap()).collect()
+        });
+        assert!(results.iter().all(|result| result == &expected));
+    }
+}
+
+#[cfg(feature = "xlsx")]
+#[test]
+fn theme_brand_color_reaches_the_xlsx_header() {
+    use std::io::{Cursor, Read};
+
+    fn styles(payload: &Value) -> String {
+        let bytes = isis_report_lib::generate_xlsx(payload, None).unwrap();
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let mut styles = String::new();
+        archive.by_name("xl/styles.xml").unwrap().read_to_string(&mut styles).unwrap();
+        styles
+    }
+
+    let forest = Value::from_json(json!({
+        "meta": {"title": "T", "theme": "forest"},
+        "layout": {"v": {"label": "V"}},
+        "data": [{"v": 1}]
+    }));
+    let forest_styles = styles(&forest).to_uppercase();
+    assert!(forest_styles.contains("FF1B7A3D"), "{forest_styles}");
+    assert!(!forest_styles.contains("FF0A2F46"), "{forest_styles}");
+
+    let custom = Value::from_json(json!({
+        "meta": {"title": "T", "theme": {"brand_color": "#0B5C8A"}},
+        "layout": {"v": {"label": "V"}},
+        "data": [{"v": 1}]
+    }));
+    assert!(styles(&custom).to_uppercase().contains("FF0B5C8A"));
+
+    let default = Value::from_json(json!({
+        "meta": {"title": "T"},
+        "layout": {"v": {"label": "V"}},
+        "data": [{"v": 1}]
+    }));
+    assert!(styles(&default).to_uppercase().contains("FF0A2F46"));
 }
