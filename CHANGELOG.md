@@ -30,6 +30,7 @@ All notable changes to this project are documented here. The format follows
 - `isis-report serve <input>`: a localhost HTML preview (re-rendered per request,
   with `--open` and a `--watch` auto-reload) and `isis-report init [directory]`,
   which scaffolds `payload.json`, `templates/report.jinja` and a README.
+- `isis-report init --from <data.csv|data.parquet|data.xlsx>` infers `payload.json` from a real data file (title from the filename, flat layout with labels/format masks and up to `--sample-rows` rows, default 5); `--sheet` selects an Excel sheet and `--delimiter` the CSV delimiter. Parquet and Excel input require the `parquet`/`excel` features.
 - Parquet output (`write_parquet`, `generate_parquet` and CLI `--format parquet`; feature `parquet`): writes one collected table (default first, selectable by key) with inferred Arrow columns.
 - `agent_skill()` and `isis-report skill [--output FILE]` print the bundled agent skill (`SKILL.md`), embedded in the crate under `assets/skills/isis-report/SKILL.md`.
 - Public `THEMES` (built-in theme names and token pairs) and `DEFAULT_LIMITS` constants, plus the `agenerate_many_with` Python-compatible alias.
