@@ -161,24 +161,34 @@ pub(super) async fn render_weasyprint(html: &str, options: &PdfOptions) -> Resul
     }
     #[cfg(feature = "weasyprint-cli")]
     {
-        let directory = TempWorkspace::new()?;
-        let html_path = directory.path().join("report.html");
-        let pdf_path = directory.path().join("report.pdf");
-        std::fs::write(&html_path, html).map_err(|error| PdfError::Message(format!("Cannot write the temporary HTML: {error}")))?;
-        let css = weasyprint_page_css(options);
-        let css_path = directory.path().join("page.css");
-        std::fs::write(&css_path, css).map_err(|error| PdfError::Message(format!("Cannot write the temporary CSS: {error}")))?;
-        let status = tokio::process::Command::new("weasyprint")
-            .arg("-s")
-            .arg(&css_path)
-            .arg(&html_path)
-            .arg(&pdf_path)
-            .status()
-            .await
-            .map_err(|error| PdfError::Message(format!("Cannot run weasyprint: {error}")))?;
-        if !status.success() {
-            return Err(PdfError::Message(format!("weasyprint exited with status {status}")));
-        }
-        std::fs::read(&pdf_path).map_err(|error| PdfError::Message(format!("Cannot read the WeasyPrint PDF: {error}")))
+        let mut command = tokio::process::Command::new("weasyprint");
+        run_weasyprint_command(&mut command, html, options).await
     }
+}
+
+#[cfg(feature = "weasyprint-cli")]
+pub(super) async fn run_weasyprint_command(
+    command: &mut tokio::process::Command,
+    html: &str,
+    options: &PdfOptions,
+) -> Result<Vec<u8>, PdfError> {
+    let directory = TempWorkspace::new()?;
+    let html_path = directory.path().join("report.html");
+    let pdf_path = directory.path().join("report.pdf");
+    std::fs::write(&html_path, html).map_err(|error| PdfError::Message(format!("Cannot write the temporary HTML: {error}")))?;
+    let css = weasyprint_page_css(options);
+    let css_path = directory.path().join("page.css");
+    std::fs::write(&css_path, css).map_err(|error| PdfError::Message(format!("Cannot write the temporary CSS: {error}")))?;
+    let status = command
+        .arg("-s")
+        .arg(&css_path)
+        .arg(&html_path)
+        .arg(&pdf_path)
+        .status()
+        .await
+        .map_err(|error| PdfError::Message(format!("Cannot run weasyprint: {error}")))?;
+    if !status.success() {
+        return Err(PdfError::Message(format!("weasyprint exited with status {status}")));
+    }
+    std::fs::read(&pdf_path).map_err(|error| PdfError::Message(format!("Cannot read the WeasyPrint PDF: {error}")))
 }

@@ -77,6 +77,8 @@ mod tests {
     // Synthetic self-signed identity (CN=isis-report test signing).
     const KEY: &[u8] = include_bytes!("../tests/fixtures/pades-key.der");
     const CERT: &[u8] = include_bytes!("../tests/fixtures/pades-cert.der");
+    const IDENTITY: &[u8] = include_bytes!("../tests/fixtures/pades-identity.p12");
+    const IDENTITY_PASSWORD: &str = "test-password";
 
     #[test]
     fn signs_a_pdf_with_a_pades_signature() {
@@ -97,6 +99,31 @@ mod tests {
     fn rejects_invalid_key_material() {
         let error = sign_pdf_pades_with_key(b"%PDF-1.4\n%%EOF\n", b"not a key", [CERT]).unwrap_err();
         assert!(error.to_string().contains("RSA key"), "{error}");
+    }
+
+    #[test]
+    fn signs_a_pdf_with_a_pkcs12_identity() {
+        let pdf = std::fs::read("../../docs/assets/gallery/board_pack-2u.pdf").unwrap();
+        let signed = sign_pdf_pades(&pdf, IDENTITY, IDENTITY_PASSWORD).unwrap();
+        assert!(signed.len() > pdf.len());
+        let text = String::from_utf8_lossy(&signed[pdf.len()..]);
+        assert!(text.contains("/Type /Sig"), "expected a signature dictionary");
+    }
+
+    #[test]
+    fn rejects_invalid_pkcs12_identity() {
+        let error = sign_pdf_pades(b"%PDF-1.4\n%%EOF\n", b"not a pkcs12 identity", "wrong").unwrap_err();
+        assert!(error.to_string().contains("Invalid PKCS#12 identity"), "{error}");
+    }
+
+    #[cfg(feature = "pades-timestamp")]
+    #[test]
+    fn timestamp_signing_rejects_invalid_key_and_signs_with_valid_key() {
+        let pdf = std::fs::read("../../docs/assets/gallery/board_pack-2u.pdf").unwrap();
+        let error = sign_pdf_pades_with_timestamp(&pdf, b"not a key", [CERT], "https://tsa.invalid").unwrap_err();
+        assert!(error.to_string().contains("RSA key"), "{error}");
+        let signed = sign_pdf_pades_with_timestamp(&pdf, KEY, [CERT], "https://tsa.invalid").unwrap();
+        assert!(signed.len() > pdf.len());
     }
 
     #[cfg(feature = "pades-timestamp")]

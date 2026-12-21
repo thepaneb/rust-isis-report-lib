@@ -959,6 +959,12 @@ mod tests {
             ..PdfOptions::default()
         };
         let _ = print_params(&options);
+        let options = PdfOptions {
+            width: Some("8in".to_string()),
+            height: Some("6in".to_string()),
+            ..PdfOptions::default()
+        };
+        let _ = print_params(&options);
     }
 
     #[test]
@@ -2923,6 +2929,18 @@ mod tests {
     }
 
     #[test]
+    fn debug_directory_helper_rejects_empty_paths_and_files() {
+        let error = ensure_debug_directory(Path::new("")).unwrap_err();
+        assert!(error.to_string().contains("non-empty"), "{error}");
+        let directory = tempfile::tempdir().unwrap();
+        assert!(ensure_debug_directory(directory.path()).is_ok());
+        let file = directory.path().join("not-a-directory");
+        std::fs::write(&file, b"x").unwrap();
+        let error = ensure_debug_directory(&file).unwrap_err();
+        assert!(error.to_string().contains("not a directory"), "{error}");
+    }
+
+    #[test]
     fn debug_dir_validation_and_size_limit() {
         let options = PdfOptions {
             debug_dir: Some(std::path::PathBuf::new()),
@@ -3159,6 +3177,81 @@ mod tests {
         assert!(!is_host_allowed("not a url", None));
         assert!(validate_allowed_hosts(&["https://example.com".to_string()]).is_err());
         assert!(validate_allowed_hosts(&["*.example.com".to_string()]).is_err());
+        for invalid in [
+            "",
+            "   ",
+            ".example.com",
+            "example.com/path",
+            "example.com:443",
+            "user@example.com",
+            "example.com?query",
+            "example.com#fragment",
+            "exa mple.com",
+        ] {
+            assert!(validate_allowed_hosts(&[invalid.to_string()]).is_err(), "{invalid}");
+        }
+    }
+
+    #[cfg(all(feature = "weasyprint-cli", unix))]
+    fn fake_weasyprint_command(directory: &Path, behavior: &str) -> tokio::process::Command {
+        use std::os::unix::fs::PermissionsExt;
+
+        let script = directory.join("weasyprint");
+        let body = match behavior {
+            "write" => "#!/bin/sh\nprintf '%%PDF-1.4\\n%%%%EOF\\n' > \"$4\"\n",
+            "fail" => "#!/bin/sh\nexit 7\n",
+            _ => "#!/bin/sh\nexit 0\n",
+        };
+        std::fs::write(&script, body).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        tokio::process::Command::new(script)
+    }
+
+    #[cfg(all(feature = "weasyprint-cli", windows))]
+    fn fake_weasyprint_command(directory: &Path, behavior: &str) -> tokio::process::Command {
+        let script = directory.join("weasyprint.cmd");
+        let body = match behavior {
+            "write" => {
+                std::fs::write(directory.join("template.pdf"), b"%PDF-1.4\n%%EOF\n").unwrap();
+                "@echo off\r\ncopy /Y \"%~dp0template.pdf\" \"%~4\" >nul\r\n"
+            }
+            "fail" => "@echo off\r\nexit /b 7\r\n",
+            _ => "@echo off\r\nexit /b 0\r\n",
+        };
+        std::fs::write(&script, body).unwrap();
+        let mut command = tokio::process::Command::new("cmd");
+        command.arg("/C").arg(script);
+        command
+    }
+
+    #[cfg(all(feature = "weasyprint-cli", any(unix, windows)))]
+    #[tokio::test]
+    async fn weasyprint_command_helper_covers_success_failure_and_missing_output() {
+        let options = PdfOptions {
+            backend: PdfBackend::ExternalWeasyPrint,
+            display_header_footer: false,
+            ..PdfOptions::default()
+        };
+        let directory = tempfile::tempdir().unwrap();
+        let mut command = fake_weasyprint_command(directory.path(), "write");
+        let pdf = run_weasyprint_command(&mut command, "<html><body><p>Hi</p></body></html>", &options)
+            .await
+            .unwrap();
+        assert!(pdf.starts_with(b"%PDF-"), "{pdf:?}");
+
+        let directory = tempfile::tempdir().unwrap();
+        let mut command = fake_weasyprint_command(directory.path(), "fail");
+        let error = run_weasyprint_command(&mut command, "<html></html>", &options).await.unwrap_err();
+        assert!(error.to_string().contains("weasyprint exited with status"), "{error}");
+
+        let directory = tempfile::tempdir().unwrap();
+        let mut command = fake_weasyprint_command(directory.path(), "empty");
+        let error = run_weasyprint_command(&mut command, "<html></html>", &options).await.unwrap_err();
+        assert!(error.to_string().contains("Cannot read the WeasyPrint PDF"), "{error}");
+
+        let mut command = tokio::process::Command::new("__missing_weasyprint_for_tests__");
+        let error = run_weasyprint_command(&mut command, "<html></html>", &options).await.unwrap_err();
+        assert!(error.to_string().contains("Cannot run weasyprint"), "{error}");
     }
 
     #[cfg(feature = "weasyprint-cli")]

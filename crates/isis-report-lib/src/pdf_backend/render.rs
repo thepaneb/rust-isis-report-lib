@@ -3,6 +3,19 @@
 use super::*;
 
 pub(super) const DEBUG_MAX_BYTES: u64 = 50 * 1024 * 1024;
+pub(super) fn ensure_debug_directory(directory: &Path) -> Result<(), PdfError> {
+    if directory.as_os_str().is_empty() {
+        return Err(PdfError::Message("PDF debug directory must be a non-empty path".to_string()));
+    }
+    if directory.exists() && !directory.is_dir() {
+        return Err(PdfError::Message(format!(
+            "PDF debug directory is not a directory: {}",
+            directory.display()
+        )));
+    }
+    Ok(())
+}
+
 pub(super) struct DebugTrace {
     directory: PathBuf,
     events: Arc<Mutex<Vec<serde_json::Value>>>,
@@ -13,15 +26,7 @@ pub(super) struct DebugTrace {
 
 impl DebugTrace {
     async fn start(browser: &Browser, directory: &Path, html: &str) -> Result<Self, PdfError> {
-        if directory.as_os_str().is_empty() {
-            return Err(PdfError::Message("PDF debug directory must be a non-empty path".to_string()));
-        }
-        if directory.exists() && !directory.is_dir() {
-            return Err(PdfError::Message(format!(
-                "PDF debug directory is not a directory: {}",
-                directory.display()
-            )));
-        }
+        ensure_debug_directory(directory)?;
         std::fs::create_dir_all(directory).map_err(|error| PdfError::Message(format!("Cannot create the debug directory: {error}")))?;
         #[cfg(unix)]
         {
