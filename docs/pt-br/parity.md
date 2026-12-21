@@ -6,8 +6,8 @@
 Referência: `tests/test_*.py` do Python em
 [`thepaneb/isis-report-lib`](https://github.com/thepaneb/isis-report-lib/tree/main/tests).
 
-A suíte Python tem **31 arquivos de teste / 549 funções de teste**. O workspace
-Rust tem hoje **476 entradas de teste** (incluindo 11 doctests); as contagens
+A suíte Python tem **38 arquivos de teste / 743 funções de teste**. O workspace
+Rust tem hoje **534 entradas de teste** (incluindo 11 doctests); as contagens
 não são diretamente comparáveis porque vários testes Python são parametrizados
 ou cobrem integrações só de Python, enquanto o Rust agrupa casos relacionados em
 testes maiores.
@@ -27,36 +27,43 @@ Legenda de status:
 
 | Arquivo de teste Python | Testes | Cobertura Rust | Status |
 | --- | ---: | --- | --- |
+| `test_accessibility.py` | 4 | `rendering::tests` (títulos, legendas, cabeçalhos, logo e escopo de spanner acessíveis); níveis de heading e paleta são revisão de template | Partial |
 | `test_api_docs.py` | 1 | rustdoc/docs.rs; `cargo doc -D warnings`, quickstart no nível do crate | N/A |
-| `test_charts.py` | 8 | `charts::tests`, `charts::extra_tests` | Covered |
-| `test_cli.py` | 43 | `cli::tests`, `cli::extra_tests`, `tests/cli_e2e.rs` | Covered |
+| `test_artifacts.py` | 8 | `pdf_backend::tests` (marca/envolve conteúdo sem tag como artefato e idempotência) | Covered |
+| `test_charts.py` | 18 | `charts::tests`, `charts::extra_tests` | Covered |
+| `test_cli.py` | 63 | `cli::tests`, `cli::extra_tests`, `tests/cli_e2e.rs` | Covered |
+| `test_codes.py` | 3 | `codes::tests` (feature `barcode`) | Covered |
+| `test_concurrency.py` | 1 | exportações puras são sem estado/próprias; concorrência do pool PDF em `pdf_backend::tests` (sem teste dedicado de export em threads) | Partial |
 | `test_crosstab.py` | 9 | `crosstab::tests`, `crosstab::extra_tests`, testes de export/service | Covered |
 | `test_demo.py` | 1 | `examples/quickstart`, exemplos do README | N/A |
 | `test_email.py` | 5 | `tests/regressions/email.rs` | Exact |
-| `test_export.py` | 47 | `export::tests`, `export_edges`, testes XLSX de paridade, `expressiveness` | Covered |
+| `test_errors.py` | 7 | `error::tests` (construtores, kinds, campos) e caminhos de erro em service/CLI; hierarquia de exceções e TypedDicts do Python viram `ErrorKind` e structs de opções | Covered |
+| `test_export.py` | 80 | `export::tests`, `export_edges`, testes XLSX de paridade, `expressiveness` | Covered |
 | `test_expressiveness.py` | 8 | `tests/regressions/expressiveness.rs` | Exact |
 | `test_footnotes.py` | 5 | `parity::footnotes`, `formatting`, `layout` | Covered |
-| `test_formatting.py` | 33 | `formatting::tests`, `formatting::extra_tests`, matriz de locales | Covered |
-| `test_inputs.py` | 27 | `inputs::tests`, `inputs_edges`; pandas/DBAPI são N/A | Partial |
-| `test_layout.py` | 27 | `layout::tests`, `layout_edges`, fixtures de paridade | Covered |
+| `test_formatting.py` | 50 | `formatting::tests`, `formatting::extra_tests`, matriz de locales | Covered |
+| `test_inputs.py` | 38 | `inputs::tests`, `inputs_edges`; pandas/DBAPI são N/A | Partial |
+| `test_layout.py` | 40 | `layout::tests`, `layout_edges`, fixtures de paridade | Covered |
 | `test_logging_utils.py` | 10 | `logging::tests` (só `log_value`) | Partial |
-| `test_media.py` | 13 | `media::tests`, `media::extra_tests`, `regressions/media.rs` | Covered |
+| `test_media.py` | 15 | `media::tests`, `media::extra_tests`, `regressions/media.rs` | Covered |
 | `test_missing_data.py` | 5 | `parity::missing_data`, `layout_edges` | Covered |
 | `test_pdf_backends.py` | 16 | `pdf_backend::tests`; stubs de Playwright/WeasyPrint são N/A | Partial |
 | `test_pdf_debug.py` | 13 | `pdf_backend::tests` (diretório de debug, tamanho, artefatos, limpeza em falha) | Covered |
-| `test_pdf_e2e.py` | 13 | testes e2e de `pdf_backend` ignorados, testes PDF de `api_aliases` | Covered |
+| `test_pdf_e2e.py` | 15 | testes e2e de `pdf_backend` ignorados, testes PDF de `api_aliases` | Covered |
 | `test_pdf_optional.py` | 3 | O gating por feature do Cargo substitui imports opcionais | N/A |
-| `test_pdf_options.py` | 6 | `pdf_backend::tests`, `service::tests` | Covered |
-| `test_pdf_metadata.py` | 63 | `pdf_backend::tests` (Info/XMP, variantes PDF/A, criptografia, auditoria de fontes, assinatura) | Covered |
+| `test_pdf_options.py` | 11 | `pdf_backend::tests`, `service::tests` | Covered |
+| `test_pdf_metadata.py` | 77 | `pdf_backend::tests` (Info/XMP, variantes PDF/A, criptografia, auditoria de fontes, assinatura) | Covered |
 | `test_pdf_metadata_service.py` | 13 | `service::tests`, `pdf_backend::tests` | Covered |
 | `test_pdf_pool.py` | 19 | `pdf_backend::tests` (reuso do pool, limites, ociosidade, recuperação) | Covered |
-| `test_properties.py` | 5 | `tests/regressions/properties.rs` | Exact |
+| `test_properties.py` | 13 | `tests/regressions/properties.rs` | Exact |
+| `test_report.py` | 8 | `report::tests` (builder, reuso de preparação, exports, TOON/JSON/value, limites, pipeline PDF); repr de Jupyter e context manager são só Python | Covered |
 | `test_rtl.py` | 3 | `parity::rtl`, `rendering::tests` | Covered |
-| `test_security.py` | 16 | `regressions/security.rs`, testes de permissão em rendering/email/signing/CLI | Covered |
-| `test_service.py` | 74 | `service::tests`, `service_edges`, `api_aliases`, testes de PDF/payload/export | Distributed |
+| `test_security.py` | 18 | `regressions/security.rs`, testes de permissão em rendering/email/signing/CLI | Covered |
+| `test_service.py` | 96 | `service::tests`, `service_edges`, `api_aliases`, testes de PDF/payload/export | Distributed |
 | `test_signing.py` | 31 | `signing::tests`, `signing_edges`, testes de sign/verify da CLI | Covered |
 | `test_sparkline.py` | 5 | `charts`, `formatting`, `expressiveness` | Covered |
 | `test_text_export.py` | 7 | `text::tests`, `regressions/text_export.rs`, aliases async | Covered |
+| `test_themes.py` | 5 | `themes::tests`, `rendering::tests` (tokens HTML e `accent_color`); preenchimento de tema no XLSX ainda não é aplicado | Partial |
 | `test_toon.py` | 19 | `toon::tests`, `toon_edges`, exemplo completo | Covered |
 
 ## Diferenças restantes
@@ -73,10 +80,13 @@ ou acompanhadas para depois.
 3. **Teste da referência da API** - o Python checa uma referência Markdown da
    API; o Rust usa rustdoc e docs.rs, verificado com `cargo doc -D warnings`.
 
-A suíte Python cresceu para 31 arquivos / 549 testes com o trabalho de metadados
-de PDF e leitura criptografada; a suíte Rust agora cobre o mesmo comportamento,
-incluindo `audit_pdf_fonts_with_password` e `decrypt_pdf` para documentos só com
-permissões.
+A suíte Python cresceu para os atuais 38 arquivos / 743 testes, cobrindo
+metadados de PDF e leitura criptografada, além de acessibilidade HTML,
+artefatos PDF/UA, códigos QR, concorrência de exportações puras, erros tipados,
+fachada `Report` e temas de relatório. A suíte Rust agora cobre o mesmo
+comportamento, incluindo
+`audit_pdf_fonts_with_password` e `decrypt_pdf` para documentos só com
+permissões; a lacuna restante de tema está anotada na matriz.
 
 O caminho HTML/CSV/XLSX do crosstab, o repasse de flags de PDF na CLI
 (`--header-template`, `--footer-template`, `--allowed-hosts`, `--debug-dir`) e a
@@ -91,18 +101,21 @@ sem agrupar por padrão, os símbolos e posicionamento de moeda por locale, e o
 calendário gregoriano (o CLDR usaria o calendário budista para `th-TH` e o persa
 para `fa-IR`).
 
-A suíte Rust está em **476 entradas** sem mudar os status da matriz: os testes
-novos cobrem limites de anexos e leitura criptografada, validação de seções,
-caminhos de erro da CLI, fallbacks de formatação, padrões de payload e falhas de
-assinatura.
+A suíte Rust está em **534 entradas**: os testes cobrem limites de anexos e
+leitura criptografada, validação de seções, caminhos de erro da CLI, fallbacks de
+formatação, padrões de payload, falhas de assinatura, os exports e ferramentas
+pós-2.0 e os novos tipos de gráfico e temas.
 
 ## Fuzzing diferencial
 
 `parity/differential.py --python-repo <checkout>` gera payloads aleatórios a
 partir de uma seed, renderiza com a referência Python e com o binário Rust e
-compara HTML, CSV e texto byte a byte (divergências vão para
-`target/differential/`). Trinta casos nos três formatos são idênticos depois do
-alinhamento de templates de dezembro de 2026.
+compara HTML, CSV, texto, Markdown, JSON e JSONL byte a byte (divergências vão
+para `target/differential/`). Trinta casos nos seis formatos são idênticos
+depois do alinhamento de templates de dezembro de 2026. O gerador insere um
+float em cada coluna numérica agregada para que ambos os lados usem o caminho
+de float em vez de divergir na agregação exata com `Decimal` intencional do
+port Rust.
 
 Duas diferenças são normalizadas porque vêm das engines de template, não dos
 templates: o MiniJinja escapa `/` como `&#x2f;` e aspas como `&quot;`, enquanto o
@@ -116,7 +129,9 @@ Ao adicionar ou mudar um teste Python:
 
 1. Adicione o teste Rust correspondente no módulo mais próximo ou em
    `tests/regressions/`.
-2. Atualize esta tabela e as contagens.
+2. Atualize esta tabela e rode `python parity/update_parity_counts.py --python-repo <checkout> --check`
+   para atualizar as contagens EN/PT e confirmar que todo arquivo Python
+   `tests/test_*.py` tem uma linha na matriz.
 3. Para diferenças intencionais, atualize o ADR e adicione um teste que trave o
    comportamento Rust.
 4. Mantenha `cargo test --workspace --all-features` e o gate de cobertura

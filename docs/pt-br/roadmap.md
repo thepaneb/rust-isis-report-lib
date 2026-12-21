@@ -25,8 +25,8 @@ Atualizado após a release `1.3.0`.
 - Trusted Publishing (OIDC) está ativo; o token de longa duração do crates.io
   foi removido.
 - Branch padrão: `main`; releases guiadas por tag (`vX.Y.Z`).
-- **464 entradas de teste Rust**, incluindo **11 doctests**; a suíte Python tem
-  **31 arquivos / 549 testes** mapeados na [auditoria de paridade](../parity.md).
+- **534 entradas de teste Rust**, incluindo **11 doctests**; a suíte Python tem
+  **38 arquivos / 743 testes** mapeados na [auditoria de paridade](../parity.md).
 - Cobertura de linhas: **96,20%** com `--include-ignored` e os testes opcionais
   do veraPDF (`pdf_backend` 95,11%); o gate da CI é 90%.
 - Rustdoc: `#![warn(missing_docs)]` com **zero docs faltando** nas features

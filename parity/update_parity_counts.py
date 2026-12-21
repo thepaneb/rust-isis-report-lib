@@ -23,6 +23,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PARITY_DOC = ROOT / "docs" / "parity.md"
 ROADMAP_DOC = ROOT / "docs" / "roadmap.md"
+PT_PARITY_DOC = ROOT / "docs" / "pt-br" / "parity.md"
+PT_ROADMAP_DOC = ROOT / "docs" / "pt-br" / "roadmap.md"
 
 # Test entries listed by libtest end with ": test"; doctests look like
 # "crates/.../src/lib.rs - inputs::from_json_str (line 299): test".
@@ -36,10 +38,25 @@ PARITY_RUST_AGAIN = re.compile(r"(The Rust suite is now at \*\*)\d+( entries\*\*
 PARITY_PYTHON = re.compile(r"(The Python suite has \*\*)\d+( test files / )\d+( test functions\*\*\.)")
 PARITY_PYTHON_AGAIN = re.compile(r"(The Python suite grew to )\d+( files / )\d+( tests)")
 # Matrix rows: | `test_api_docs.py` | 1 | rustdoc ... |
-PARITY_MATRIX_ROW = re.compile(r"^(\| `)(test_[a-z_]+\.py)(` \| )\d+( \|)", re.MULTILINE)
+PARITY_MATRIX_ROW = re.compile(r"^(\| `)(test_[a-z0-9_]+\.py)(` \| )\d+( \|)", re.MULTILINE)
+PARITY_MATRIX_NAME = re.compile(r"^\| `(test_[a-z0-9_]+\.py)` \|", re.MULTILINE)
 
 ROADMAP_RUST = re.compile(r"(- \*\*)\d+( Rust test entries\*\*, including \*\*)\d+( doctests\*\*)")
 ROADMAP_PYTHON = re.compile(r"(\*\*)\d+( files / )\d+( tests\*\*)")
+
+# Portuguese translations mirror the canonical pages; keep their counts current.
+PT_PARITY_RUST = re.compile(
+    r"(Rust tem hoje \*\*)\d+( entradas de teste\*\* \(incluindo )\d+( doctests\))"
+)
+PT_PARITY_RUST_AGAIN = re.compile(r"(A suíte Rust está em \*\*)\d+( entradas\*\*)")
+PT_PARITY_PYTHON = re.compile(
+    r"(A suíte Python tem \*\*)\d+( arquivos de teste / )\d+( funções de teste\*\*)"
+)
+PT_PARITY_PYTHON_AGAIN = re.compile(r"(A suíte Python cresceu para )\d+( arquivos / )\d+( testes)")
+PT_ROADMAP_RUST = re.compile(
+    r"(- \*\*)\d+( entradas de teste Rust\*\*, incluindo \*\*)\d+( doctests\*\*)"
+)
+PT_ROADMAP_PYTHON = re.compile(r"(\*\*)\d+( arquivos / )\d+( testes\*\*)")
 
 
 def cargo_list() -> str:
@@ -83,15 +100,7 @@ def sub_count(pattern: re.Pattern[str], text: str, values: tuple[int, ...]) -> s
     return pattern.sub(replace, text)
 
 
-def update_parity(text: str, rust_entries: int, doctests: int, python: dict[str, int] | None) -> str:
-    text = sub_count(PARITY_RUST, text, (rust_entries, doctests))
-    text = sub_count(PARITY_RUST_AGAIN, text, (rust_entries,))
-    if python is None:
-        return text
-    files, functions = len(python), sum(python.values())
-    text = sub_count(PARITY_PYTHON, text, (files, functions))
-    text = sub_count(PARITY_PYTHON_AGAIN, text, (files, functions))
-
+def replace_matrix_rows(text: str, python: dict[str, int]) -> str:
     def row(match: re.Match[str]) -> str:
         count = python.get(match.group(2))
         if count is None:
@@ -102,10 +111,39 @@ def update_parity(text: str, rust_entries: int, doctests: int, python: dict[str,
     return PARITY_MATRIX_ROW.sub(row, text)
 
 
+def update_parity(text: str, rust_entries: int, doctests: int, python: dict[str, int] | None) -> str:
+    text = sub_count(PARITY_RUST, text, (rust_entries, doctests))
+    text = sub_count(PARITY_RUST_AGAIN, text, (rust_entries,))
+    if python is None:
+        return text
+    files, functions = len(python), sum(python.values())
+    text = sub_count(PARITY_PYTHON, text, (files, functions))
+    text = sub_count(PARITY_PYTHON_AGAIN, text, (files, functions))
+    return replace_matrix_rows(text, python)
+
+
+def update_parity_pt(text: str, rust_entries: int, doctests: int, python: dict[str, int] | None) -> str:
+    text = sub_count(PT_PARITY_RUST, text, (rust_entries, doctests))
+    text = sub_count(PT_PARITY_RUST_AGAIN, text, (rust_entries,))
+    if python is None:
+        return text
+    files, functions = len(python), sum(python.values())
+    text = sub_count(PT_PARITY_PYTHON, text, (files, functions))
+    text = sub_count(PT_PARITY_PYTHON_AGAIN, text, (files, functions))
+    return replace_matrix_rows(text, python)
+
+
 def update_roadmap(text: str, rust_entries: int, doctests: int, python: dict[str, int] | None) -> str:
     text = sub_count(ROADMAP_RUST, text, (rust_entries, doctests))
     if python is not None:
         text = sub_count(ROADMAP_PYTHON, text, (len(python), sum(python.values())))
+    return text
+
+
+def update_roadmap_pt(text: str, rust_entries: int, doctests: int, python: dict[str, int] | None) -> str:
+    text = sub_count(PT_ROADMAP_RUST, text, (rust_entries, doctests))
+    if python is not None:
+        text = sub_count(PT_ROADMAP_PYTHON, text, (len(python), sum(python.values())))
     return text
 
 
@@ -139,9 +177,20 @@ def main() -> int:
     python = python_counts(args.python_repo) if args.python_repo else None
 
     current = True
-    for path, update in ((PARITY_DOC, update_parity), (ROADMAP_DOC, update_roadmap)):
+    for path, update in (
+        (PARITY_DOC, update_parity),
+        (ROADMAP_DOC, update_roadmap),
+        (PT_PARITY_DOC, update_parity_pt),
+        (PT_ROADMAP_DOC, update_roadmap_pt),
+    ):
         original = path.read_text(encoding="utf-8")
         updated = update(original, rust_entries, doctests, python)
+        if python is not None and path in (PARITY_DOC, PT_PARITY_DOC):
+            missing = sorted(set(python) - set(PARITY_MATRIX_NAME.findall(updated)))
+            if missing:
+                for name in missing:
+                    print(f"warning: {name} has no row in {path.relative_to(ROOT)}", file=sys.stderr)
+                current = False
         current &= report(path, original, updated, args.check)
 
     summary = f"{rust_entries} Rust test entries, {doctests} doctests"

@@ -25,7 +25,7 @@ Updated after the `2.0.0` release.
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
 - **534 Rust test entries**, including **11 doctests**; the Python suite has
-  **31 files / 549 tests** mapped in the [parity audit](parity.md).
+  **38 files / 743 tests** mapped in the [parity audit](parity.md).
 - Line coverage: **96.20%** with `--include-ignored` and the optional veraPDF
   tests (`pdf_backend` 95.11%); the CI gate is 90%.
 - Rustdoc: `#![warn(missing_docs)]` with **zero missing docs** under default and
