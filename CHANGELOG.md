@@ -44,6 +44,18 @@ All notable changes to this project are documented here. The format follows
 - WASM bindings and playground: `generateMarkdown`, `generateJson` and `generateJsonl` join the browser exports, with buttons in the playground page and coverage in the Node smoke test.
 - PyO3 bindings: `isis_report_rs` adds `generate_markdown`, `generate_json`, `generate_jsonl` and `write_parquet(payload_json, table=None)` (Parquet bytes, `parquet` feature).
 
+### Documentation
+- Refreshed the Python parity audit matrix to 38 test files / 743 test functions
+  (adding accessibility, artifacts, QR codes, concurrency, typed errors,
+  `Report` and theme rows) and extended `parity/update_parity_counts.py` to keep
+  the PT-BR parity/roadmap pages in sync and flag unlisted Python test files.
+- Corrected stale output, chart and feature facts across the EN/PT comparison,
+  ReportLab/WeasyPrint, JasperReports, feature-gated input and Python migration
+  guides; the migration guide now covers the post-2.0 exports, CLI/MCP toolbox,
+  options and known differences.
+- Updated the bundled agent skill (`SKILL.md`) and its references with the new
+  outputs, commands, MCP tools, options and documentation links.
+
 ## [2.0.0] - 2026-12-18
 
 ### Breaking changes
