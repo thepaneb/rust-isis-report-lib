@@ -10,7 +10,7 @@ Everything runs locally and fails closed on invalid input; run
 
 | Task | Tool or command | Details |
 | --- | --- | --- |
-| Scaffold a project | `isis-report init [dir] [--force]` | Writes `payload.json`, `templates/report.jinja` and `README.md` |
+| Scaffold a project | `isis-report init [dir] [--from <file>] [--force]` | Writes `payload.json` (optionally inferred from CSV/Parquet/Excel data), `templates/report.jinja` and `README.md` |
 | Print the payload JSON Schema | `isis-report schema [--output schema.json]` | Schema for the `meta` + `layout`/`sections` + `data` contract |
 | Validate payload, template and quota limits | `isis-report validate <input> [--json] [--template-dir DIR --template-name NAME]` | Consolidated report with payload summary, effective limits, template variables/unknown variables and errors |
 | Preview HTML live | `isis-report serve <input> [--open] [--watch] [--port N]` | Binds to `127.0.0.1`; `--watch` reloads when input or templates change |
@@ -31,9 +31,21 @@ isis-report generate payload.json -o report.pdf --template-dir templates --templ
 isis-report schema --output schema.json
 ```
 
-`init` refuses to overwrite existing files unless `--force` is passed. Use
-`isis-report skill` to print the payload contract, masks, options and
-guardrails for an agent.
+To infer `payload.json` from a real data file instead:
+
+```console
+isis-report init sales --from data.csv --sample-rows 10
+```
+
+`init --from data.csv` (or `.parquet`/`.xlsx`) infers `payload.json` from a real
+data file: the title comes from the filename, the flat `layout` gets labels and
+format masks (`str`, `int`, `float`, `bool`, `date`) and up to five sample rows
+are embedded (`--sample-rows N`; `--sheet NAME` selects an Excel sheet and
+`--delimiter CHAR` the CSV delimiter). Parquet and Excel input require the
+`parquet`/`excel` features (`--features cli,parquet,excel`); CSV works with the
+standard CLI. `init` refuses to overwrite existing files unless `--force` is
+passed. Use `isis-report skill` to print the payload contract, masks, options
+and guardrails for an agent.
 
 ## Validate and preview
 
@@ -142,9 +154,10 @@ docker run --rm -v "$PWD:/data" ghcr.io/thepaneb/rust-isis-report-lib:2.0.0 \
 
 ## Suggested migration sequence
 
-1. **Model the payload.** Start with `isis-report init` or map your existing
-   template/data source to `meta` + `layout`/`sections` + `data`; use
-   `isis-report schema` as the reference.
+1. **Model the payload.** Start with `isis-report init` (or
+   `isis-report init --from data.csv`) or map your existing template/data source
+   to `meta` + `layout`/`sections` + `data`; use `isis-report schema` as the
+   reference.
 2. **Validate early.** Run `isis-report validate payload.json --json` in CI
    before rendering; keep passwords out of payloads and arguments.
 3. **Preview and iterate.** Use `serve --watch` while editing the payload or a

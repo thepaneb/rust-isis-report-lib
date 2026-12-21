@@ -75,6 +75,7 @@ isis-report structure report.pdf --json
 isis-report schema --output schema.json
 isis-report lint tabular.jinja --input report.json
 isis-report init my-report
+isis-report init sales --from data.csv --sample-rows 10
 isis-report serve report.json --open --watch
 isis-report skill --output SKILL.md
 isis-report generate report.json -o report.pdf --pdf-a 3b --attach data.csv
@@ -92,6 +93,10 @@ cat rows.jsonl | isis-report generate - --input-format jsonl --format csv -o -
   (`--template-dir`/`--template-name`) and returns a consolidated JSON report
   with `--json` (payload summary, effective limits, template variables/unknown
   variables and errors); `isis-report lint` checks a template against a payload.
+- `init --from <file>` infers `payload.json` from a CSV, Parquet or Excel data
+  file (flat layout with labels/format masks and up to 5 sample rows; `--sheet`
+  for Excel, `--sample-rows N`; Parquet/Excel require the `parquet`/`excel`
+  features).
 - Custom templates: layer files with `--template-dir`; the bundled
   `components.jinja` provides `cover`, `signature_block`, `disclaimer` and
   `kpi_grid` macros.

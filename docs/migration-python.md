@@ -105,6 +105,8 @@ GitHub Action and MCP setup. The highlights:
   `--input-format markdown` (or a `.md`/`.markdown` path).
 - **Preview and validation:** `isis-report serve <input> [--open] [--watch]`
   re-renders HTML locally, `isis-report init [dir]` scaffolds a starter project,
+  `isis-report init [dir] --from data.csv` infers a payload skeleton (also
+  `.parquet`/`.xlsx` when the `parquet`/`excel` features are enabled),
   `isis-report schema` prints the payload JSON Schema, `isis-report validate <input> [--json] [--template-dir DIR --template-name NAME]`
   validates the payload and selected template into one consolidated JSON report
   (payload summary, effective limits, template variables/unknown variables and
