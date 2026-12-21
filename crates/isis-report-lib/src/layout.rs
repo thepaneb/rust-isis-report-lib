@@ -398,7 +398,7 @@ fn apply_color_domains(fields: &mut [Value], rows: &[Value]) {
     }
 }
 
-fn py_title(value: &str) -> String {
+pub(crate) fn py_title(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     let mut previous_cased = false;
     for ch in value.chars() {

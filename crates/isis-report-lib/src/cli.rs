@@ -6,6 +6,7 @@ use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgAction, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
+use indexmap::IndexMap;
 
 use crate::api::{
     generate_json, generate_jsonl, generate_markdown, generate_parquet, generate_xlsx_with_options, render_diff_input, render_html,
@@ -54,7 +55,7 @@ pub enum Command {
     Render(RenderArgs),
     /// Serve a live HTML preview of a report on localhost.
     Serve(ServeArgs),
-    /// Scaffold a starter report project.
+    /// Scaffold a starter report project (optionally inferring a payload from data).
     Init(InitArgs),
     /// Lint a template against the rendering context.
     Lint(LintArgs),
@@ -826,6 +827,18 @@ pub struct InitArgs {
     /// Overwrite existing files.
     #[arg(long)]
     pub force: bool,
+    /// Infer `payload.json` from a data file (CSV, Parquet or Excel).
+    #[arg(long)]
+    pub from: Option<PathBuf>,
+    /// Excel sheet name used with `--from` (default: first sheet).
+    #[arg(long)]
+    pub sheet: Option<String>,
+    /// CSV delimiter (one ASCII character) used with `--from` CSV input.
+    #[arg(long, default_value = ",")]
+    pub delimiter: String,
+    /// Maximum number of sample rows written into the inferred payload.
+    #[arg(long, default_value_t = 5)]
+    pub sample_rows: usize,
 }
 
 /// Arguments for `diff`.
@@ -1603,11 +1616,132 @@ isis-report serve payload.json --open --watch
 ```
 ";
 
+fn init_title(source: &Path) -> String {
+    let stem = source.file_stem().and_then(|value| value.to_str()).unwrap_or("Report");
+    let title = crate::layout::py_title(&stem.replace(['_', '-'], " "));
+    if title.trim().is_empty() {
+        "Report".to_string()
+    } else {
+        title
+    }
+}
+
+fn infer_init_layout(rows: &[Value]) -> Value {
+    let Some(first) = rows.iter().find_map(Value::as_object) else {
+        return Value::Object(IndexMap::new());
+    };
+    let mut layout = IndexMap::new();
+    for key in first.keys() {
+        let sample = rows
+            .iter()
+            .filter_map(Value::as_object)
+            .find_map(|row| row.get(key).filter(|value| !value.is_null()));
+        let (mask, alignment) = match sample {
+            Some(Value::Int(_)) | Some(Value::UInt(_)) => ("int", "right"),
+            Some(Value::Float(_)) | Some(Value::Decimal(_)) => ("float", "right"),
+            Some(Value::Bool(_)) => ("bool", "left"),
+            Some(Value::Date(_)) | Some(Value::DateTime(_)) => ("date", "left"),
+            _ => ("str", "left"),
+        };
+        let mut field = IndexMap::new();
+        field.insert("label".to_string(), Value::String(crate::layout::py_title(&key.replace('_', " "))));
+        field.insert("format_mask".to_string(), Value::String(mask.to_string()));
+        field.insert("alignment".to_string(), Value::String(alignment.to_string()));
+        layout.insert(key.clone(), Value::Object(field));
+    }
+    Value::Object(layout)
+}
+
+fn init_readme_from(source: &Path, included: usize, total: usize) -> String {
+    let name = source.file_name().and_then(|value| value.to_str()).unwrap_or("source data");
+    let note = if included == 0 {
+        "layout inferred; no sample rows included".to_string()
+    } else if total > included {
+        format!("{included} of {total} rows included as a preview")
+    } else {
+        format!("{included} rows included")
+    };
+    format!(
+        "# My isis-report project\n\n- `payload.json` - a report payload inferred from `{name}` ({note}).\n- `templates/report.jinja` - a custom template extending the bundled one.\n\nReplace `data` with your full dataset (or load it with `from_csv`/`from_parquet`/`from_excel`), then generate a PDF:\n\n```console\nisis-report generate payload.json -o report.pdf --template-dir templates --template-name report.jinja\n```\n\nLive preview while editing:\n\n```console\nisis-report serve payload.json --open --watch\n```\n"
+    )
+}
+
+fn init_payload_from_source(source: &Path, args: &InitArgs) -> Result<(String, usize, usize)> {
+    let extension = source
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let data_payload = match extension.as_str() {
+        "csv" => {
+            let delimiter = first_delimiter(&args.delimiter)?;
+            crate::inputs::from_csv(source, None, None, delimiter)?
+        }
+        "parquet" => {
+            #[cfg(feature = "parquet")]
+            {
+                crate::inputs::from_parquet(source, None, None)?
+            }
+            #[cfg(not(feature = "parquet"))]
+            {
+                return Err(Error::FeatureDisabled(
+                    "Parquet input requires the 'parquet' feature (rebuild with --features cli,parquet)",
+                ));
+            }
+        }
+        "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => {
+            #[cfg(feature = "excel")]
+            {
+                crate::inputs::from_excel(source, args.sheet.as_deref(), None, None)?
+            }
+            #[cfg(not(feature = "excel"))]
+            {
+                return Err(Error::FeatureDisabled(
+                    "Excel input requires the 'excel' feature (rebuild with --features cli,excel)",
+                ));
+            }
+        }
+        other => {
+            return Err(Error::option_field(
+                "from",
+                format!(
+                    "Unsupported --from extension {other:?} for {} (expected csv, parquet or xlsx/xlsm/xls/xlsb/ods)",
+                    source.display()
+                ),
+            ))
+        }
+    };
+    let data = data_payload.get("data").and_then(Value::as_array).cloned().unwrap_or_default();
+    if data.is_empty() {
+        return Err(Error::option_field("from", format!("No data rows found in {}", source.display())));
+    }
+    let layout = infer_init_layout(&data);
+    let total = data.len();
+    let sample: Vec<Value> = data.into_iter().take(args.sample_rows).collect();
+    let included = sample.len();
+    let mut meta = IndexMap::new();
+    meta.insert("title".to_string(), Value::String(init_title(source)));
+    meta.insert("locale".to_string(), Value::String("pt-BR".to_string()));
+    let mut payload = IndexMap::new();
+    payload.insert("meta".to_string(), Value::Object(meta));
+    payload.insert("layout".to_string(), layout);
+    payload.insert("data".to_string(), Value::Array(sample));
+    let text = serde_json::to_string_pretty(&Value::Object(payload).to_json())
+        .map_err(|error| Error::message(format!("Cannot encode the inferred payload as JSON: {error}")))?;
+    Ok((text, included, total))
+}
+
 fn run_init(args: InitArgs) -> Result<()> {
-    let files = [
-        (args.directory.join("payload.json"), INIT_PAYLOAD),
-        (args.directory.join("templates").join("report.jinja"), INIT_TEMPLATE),
-        (args.directory.join("README.md"), INIT_README),
+    let (payload_text, readme_text) = if let Some(source) = args.from.as_deref() {
+        let (payload, included, total) = init_payload_from_source(source, &args)?;
+        (payload, init_readme_from(source, included, total))
+    } else {
+        (INIT_PAYLOAD.to_string(), INIT_README.to_string())
+    };
+    let files = vec![
+        (args.directory.join("payload.json"), payload_text),
+        (args.directory.join("templates").join("report.jinja"), INIT_TEMPLATE.to_string()),
+        (args.directory.join("README.md"), readme_text),
     ];
     let existing: Vec<String> = files
         .iter()
@@ -1617,11 +1751,11 @@ fn run_init(args: InitArgs) -> Result<()> {
     if !existing.is_empty() && !args.force {
         return Err(Error::option(format!("already exists (use --force): {}", existing.join(", "))));
     }
-    for (path, content) in files {
+    for (path, content) in &files {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|error| Error::message(format!("Cannot create {}: {error}", parent.display())))?;
         }
-        std::fs::write(&path, content).map_err(|error| Error::message(format!("Cannot write {}: {error}", path.display())))?;
+        std::fs::write(path, content).map_err(|error| Error::message(format!("Cannot write {}: {error}", path.display())))?;
         println!("{}", path.display());
     }
     Ok(())
@@ -3181,6 +3315,156 @@ mod extra_tests {
         assert!(target.join("README.md").exists());
         assert_eq!(run_with_args(&["isis-report", "init", path]), 2);
         assert_eq!(run_with_args(&["isis-report", "init", path, "--force"]), 0);
+    }
+
+    #[test]
+    fn init_from_csv_infers_payload_and_samples() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("sales_data.csv");
+        std::fs::write(
+            &source,
+            "product,qty,total,active\nPen,2,12.5,true\nPencil,4,3.0,false\nNotebook,1,9.75,true\n",
+        )
+        .unwrap();
+        let target = directory.path().join("project");
+        let target_path = target.to_str().unwrap();
+        let source_path = source.to_str().unwrap();
+        assert_eq!(
+            run_with_args(&["isis-report", "init", target_path, "--from", source_path, "--sample-rows", "2"]),
+            0
+        );
+        let payload: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(target.join("payload.json")).unwrap()).unwrap();
+        assert_eq!(payload["meta"]["title"], "Sales Data");
+        assert_eq!(payload["meta"]["locale"], "pt-BR");
+        assert_eq!(payload["layout"]["product"]["label"], "Product");
+        assert_eq!(payload["layout"]["product"]["format_mask"], "str");
+        assert_eq!(payload["layout"]["qty"]["format_mask"], "int");
+        assert_eq!(payload["layout"]["qty"]["alignment"], "right");
+        assert_eq!(payload["layout"]["total"]["format_mask"], "float");
+        assert_eq!(payload["layout"]["active"]["format_mask"], "bool");
+        assert_eq!(payload["data"].as_array().unwrap().len(), 2);
+        assert_eq!(payload["data"][0]["product"], "Pen");
+        let readme = std::fs::read_to_string(target.join("README.md")).unwrap();
+        assert!(readme.contains("sales_data.csv"));
+        assert!(readme.contains("2 of 3 rows"));
+        assert!(target.join("templates").join("report.jinja").exists());
+
+        let payload_path = target.join("payload.json");
+        assert_eq!(
+            run_with_args(&["isis-report", "validate", payload_path.to_str().unwrap(), "--json"]),
+            0
+        );
+        assert_eq!(run_with_args(&["isis-report", "init", target_path, "--from", source_path]), 2);
+        assert_eq!(
+            run_with_args(&["isis-report", "init", target_path, "--from", source_path, "--force"]),
+            0
+        );
+
+        let unsupported = directory.path().join("data.txt");
+        std::fs::write(&unsupported, "a\n1\n").unwrap();
+        let unsupported_target = directory.path().join("unsupported");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "init",
+                unsupported_target.to_str().unwrap(),
+                "--from",
+                unsupported.to_str().unwrap()
+            ]),
+            2
+        );
+    }
+
+    #[cfg(feature = "parquet")]
+    #[test]
+    fn init_from_parquet_infers_payload() {
+        use std::sync::Arc;
+
+        use arrow::array::{BooleanArray, Int64Array, StringArray};
+        use arrow::datatypes::{DataType as ArrowType, Field, Schema};
+        use arrow::record_batch::RecordBatch;
+        use parquet::arrow::ArrowWriter;
+
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("orders.parquet");
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("customer", ArrowType::Utf8, false),
+            Field::new("qty", ArrowType::Int64, false),
+            Field::new("active", ArrowType::Boolean, false),
+        ]));
+        let batch = RecordBatch::try_new(
+            schema.clone(),
+            vec![
+                Arc::new(StringArray::from(vec!["ACME", "Beta"])),
+                Arc::new(Int64Array::from(vec![2, 4])),
+                Arc::new(BooleanArray::from(vec![true, false])),
+            ],
+        )
+        .unwrap();
+        let file = std::fs::File::create(&source).unwrap();
+        let mut writer = ArrowWriter::try_new(file, schema, None).unwrap();
+        writer.write(&batch).unwrap();
+        writer.close().unwrap();
+
+        let target = directory.path().join("project");
+        assert_eq!(
+            run_with_args(&["isis-report", "init", target.to_str().unwrap(), "--from", source.to_str().unwrap()]),
+            0
+        );
+        let payload: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(target.join("payload.json")).unwrap()).unwrap();
+        assert_eq!(payload["meta"]["title"], "Orders");
+        assert_eq!(payload["layout"]["customer"]["format_mask"], "str");
+        assert_eq!(payload["layout"]["qty"]["format_mask"], "int");
+        assert_eq!(payload["layout"]["active"]["format_mask"], "bool");
+        assert_eq!(payload["data"].as_array().unwrap().len(), 2);
+    }
+
+    #[cfg(all(feature = "excel", feature = "xlsx"))]
+    #[test]
+    fn init_from_excel_infers_payload_and_sheet() {
+        use rust_xlsxwriter::Workbook;
+
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("ledger.xlsx");
+        let mut workbook = Workbook::new();
+        let notes = workbook.add_worksheet();
+        notes.set_name("Notes").unwrap();
+        notes.write_string(0, 0, "ignored").unwrap();
+        let sheet = workbook.add_worksheet();
+        sheet.set_name("Orders").unwrap();
+        sheet.write_string(0, 0, "product").unwrap();
+        sheet.write_string(0, 1, "qty").unwrap();
+        sheet.write_string(0, 2, "total").unwrap();
+        sheet.write_string(1, 0, "Pen").unwrap();
+        sheet.write_number(1, 1, 2.0).unwrap();
+        sheet.write_number(1, 2, 12.5).unwrap();
+        sheet.write_string(2, 0, "Pencil").unwrap();
+        sheet.write_number(2, 1, 4.0).unwrap();
+        sheet.write_number(2, 2, 3.0).unwrap();
+        workbook.save(&source).unwrap();
+
+        let target = directory.path().join("project");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "init",
+                target.to_str().unwrap(),
+                "--from",
+                source.to_str().unwrap(),
+                "--sheet",
+                "Orders",
+                "--sample-rows",
+                "1"
+            ]),
+            0
+        );
+        let payload: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(target.join("payload.json")).unwrap()).unwrap();
+        assert_eq!(payload["meta"]["title"], "Ledger");
+        assert_eq!(payload["layout"]["product"]["format_mask"], "str");
+        assert_eq!(payload["layout"]["qty"]["format_mask"], "float");
+        assert_eq!(payload["layout"]["total"]["format_mask"], "float");
+        assert_eq!(payload["data"].as_array().unwrap().len(), 1);
+        assert_eq!(payload["data"][0]["product"], "Pen");
     }
 
     #[test]
