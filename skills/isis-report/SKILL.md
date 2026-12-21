@@ -56,7 +56,7 @@ The `mcp` feature builds the stdio server `isis-report-mcp`.
   `theme`. `meta.theme` accepts `default`, `mono`, `forest`, `sunset`, `ocean`,
   `slate` or `midnight`, or a partial token object (`brand_color`, `strips`,
   `header_contrast`, `font`) merged over the defaults; `meta.accent_color` still
-  wins. Theme tokens apply to HTML (the XLSX brand fill is not applied yet).
+  wins. Theme tokens apply to HTML and the XLSX header brand fill.
 
 ## Common commands
 

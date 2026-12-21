@@ -121,8 +121,8 @@ As adições pós-2.0 completam as exportações do Python e trazem um toolbox l
   `markdown`, `rounding` e `decimal` funcionam como no Python. `meta.theme`
   aceita os sete nomes embutidos (`default`, `mono`, `forest`, `sunset`, `ocean`,
   `slate`, `midnight`) ou um objeto parcial de tokens mesclado sobre os padrões,
-  com `meta.accent_color` ainda prevalecendo. Os tokens de tema valem para HTML;
-  o preenchimento de marca no XLSX ainda não é aplicado.
+  com `meta.accent_color` ainda prevalecendo. Os tokens de tema valem para HTML
+  e para o preenchimento de marca do cabeçalho XLSX.
 - **Opções de XLSX:** `XlsxOptions` adiciona `reproducible`, `excel_table`,
   `totals_formula`, `merge_title` e `native_sparklines` (flags da CLI
   `--reproducible`, `--excel-table`, `--totals-formula`, `--merge-title`,
@@ -522,9 +522,9 @@ dos arquivos de teste e as diferenças intencionais abaixo.
   introspecção de objetos Python e construções inseguras são bloqueadas; as
   macros embutidas de `components.jinja` (`cover`, `kpi_grid`, `signature_block`,
   `disclaimer`) estão disponíveis (veja o [cookbook](cookbook.md)).
-- **Temas:** tokens de `meta.theme` valem para HTML; o preenchimento de tema no
-  XLSX do Python ainda não está implementado (veja a
-  [auditoria de paridade](../parity.md)).
+- **Temas:** tokens de `meta.theme` valem para HTML e para o preenchimento de
+  marca do cabeçalho XLSX; faixas, contraste de cabeçalho e fonte continuam só
+  no HTML, como no Python.
 - **Opções não exaustivas:** structs e enums públicos de opção são
   `#[non_exhaustive]` desde `0.10.0`. Use `Default` mais builders (ou mutação de
   campo) em vez de literais de struct, e adicione um braço curinga ao dar match

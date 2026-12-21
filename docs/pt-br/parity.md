@@ -7,7 +7,7 @@ Referência: `tests/test_*.py` do Python em
 [`thepaneb/isis-report-lib`](https://github.com/thepaneb/isis-report-lib/tree/main/tests).
 
 A suíte Python tem **38 arquivos de teste / 743 funções de teste**. O workspace
-Rust tem hoje **535 entradas de teste** (incluindo 11 doctests); as contagens
+Rust tem hoje **539 entradas de teste** (incluindo 11 doctests); as contagens
 não são diretamente comparáveis porque vários testes Python são parametrizados
 ou cobrem integrações só de Python, enquanto o Rust agrupa casos relacionados em
 testes maiores.
@@ -27,13 +27,13 @@ Legenda de status:
 
 | Arquivo de teste Python | Testes | Cobertura Rust | Status |
 | --- | ---: | --- | --- |
-| `test_accessibility.py` | 4 | `rendering::tests` (títulos, legendas, cabeçalhos, logo e escopo de spanner acessíveis); níveis de heading e paleta são revisão de template | Partial |
+| `test_accessibility.py` | 4 | `rendering::tests` (estrutura, níveis de heading, cabeçalhos de spanner, rótulos de logo/gráfico e contraste WCAG da paleta) | Covered |
 | `test_api_docs.py` | 1 | rustdoc/docs.rs; `cargo doc -D warnings`, quickstart no nível do crate | N/A |
 | `test_artifacts.py` | 8 | `pdf_backend::tests` (marca/envolve conteúdo sem tag como artefato e idempotência) | Covered |
 | `test_charts.py` | 18 | `charts::tests`, `charts::extra_tests` | Covered |
 | `test_cli.py` | 63 | `cli::tests`, `cli::extra_tests`, `tests/cli_e2e.rs` | Covered |
 | `test_codes.py` | 3 | `codes::tests` (feature `barcode`) | Covered |
-| `test_concurrency.py` | 1 | exportações puras são sem estado/próprias; concorrência do pool PDF em `pdf_backend::tests` (sem teste dedicado de export em threads) | Partial |
+| `test_concurrency.py` | 1 | `tests/regressions/export_edges.rs` (CSV, XLSX reproduzível e HTML concordam entre threads) | Covered |
 | `test_crosstab.py` | 9 | `crosstab::tests`, `crosstab::extra_tests`, testes de export/service | Covered |
 | `test_demo.py` | 1 | `examples/quickstart`, exemplos do README | N/A |
 | `test_email.py` | 5 | `tests/regressions/email.rs` | Exact |
@@ -63,7 +63,7 @@ Legenda de status:
 | `test_signing.py` | 31 | `signing::tests`, `signing_edges`, testes de sign/verify da CLI | Covered |
 | `test_sparkline.py` | 5 | `charts`, `formatting`, `expressiveness` | Covered |
 | `test_text_export.py` | 7 | `text::tests`, `regressions/text_export.rs`, aliases async | Covered |
-| `test_themes.py` | 5 | `themes::tests`, `rendering::tests` (tokens HTML e `accent_color`); preenchimento de tema no XLSX ainda não é aplicado | Partial |
+| `test_themes.py` | 5 | `themes::tests`, `rendering::tests` (tokens HTML e `accent_color`), `tests/regressions/export_edges.rs` (preenchimento de marca do cabeçalho XLSX) | Covered |
 | `test_toon.py` | 19 | `toon::tests`, `toon_edges`, exemplo completo | Covered |
 
 ## Diferenças restantes
@@ -86,7 +86,7 @@ artefatos PDF/UA, códigos QR, concorrência de exportações puras, erros tipad
 fachada `Report` e temas de relatório. A suíte Rust agora cobre o mesmo
 comportamento, incluindo
 `audit_pdf_fonts_with_password` e `decrypt_pdf` para documentos só com
-permissões; a lacuna restante de tema está anotada na matriz.
+permissões.
 
 O caminho HTML/CSV/XLSX do crosstab, o repasse de flags de PDF na CLI
 (`--header-template`, `--footer-template`, `--allowed-hosts`, `--debug-dir`) e a
@@ -101,7 +101,7 @@ sem agrupar por padrão, os símbolos e posicionamento de moeda por locale, e o
 calendário gregoriano (o CLDR usaria o calendário budista para `th-TH` e o persa
 para `fa-IR`).
 
-A suíte Rust está em **535 entradas**: os testes cobrem limites de anexos e
+A suíte Rust está em **539 entradas**: os testes cobrem limites de anexos e
 leitura criptografada, validação de seções, caminhos de erro da CLI, fallbacks de
 formatação, padrões de payload, falhas de assinatura, os exports e ferramentas
 pós-2.0 e os novos tipos de gráfico e temas.

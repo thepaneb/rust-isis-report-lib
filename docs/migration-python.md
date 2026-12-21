@@ -120,8 +120,8 @@ The post-2.0 additions round out the Python exports and add a local toolbox:
   `rounding` and `decimal` behave as in Python. `meta.theme` accepts the seven
   built-in names (`default`, `mono`, `forest`, `sunset`, `ocean`, `slate`,
   `midnight`) or a partial token object merged over the defaults, with
-  `meta.accent_color` still winning. Theme tokens apply to HTML; the XLSX brand
-  fill is not applied yet.
+  `meta.accent_color` still winning. Theme tokens apply to HTML and the XLSX
+  header brand fill.
 - **XLSX options:** `XlsxOptions` adds `reproducible`, `excel_table`,
   `totals_formula`, `merge_title` and `native_sparklines` (CLI flags
   `--reproducible`, `--excel-table`, `--totals-formula`, `--merge-title`,
@@ -514,8 +514,8 @@ intentional differences listed below.
   introspection and unsafe constructs are blocked; the bundled `components.jinja`
   macros (`cover`, `kpi_grid`, `signature_block`, `disclaimer`) are available
   (see the [cookbook](cookbook.md)).
-- **Themes:** `meta.theme` tokens apply to HTML; the Python XLSX theme fill is
-  not implemented yet (see the [parity audit](parity.md)).
+- **Themes:** `meta.theme` tokens apply to HTML and the XLSX header brand fill;
+  strips, header contrast and font remain HTML-only, matching Python.
 - **Non-exhaustive options:** public option structs and enums are
   `#[non_exhaustive]` since `0.10.0`. Use `Default` plus builders (or field
   mutation) instead of struct literals, and add a wildcard arm when matching

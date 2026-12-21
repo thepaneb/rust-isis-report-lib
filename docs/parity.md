@@ -4,7 +4,7 @@ Reference: Python `tests/test_*.py` in
 [`thepaneb/isis-report-lib`](https://github.com/thepaneb/isis-report-lib/tree/main/tests).
 
 The Python suite has **38 test files / 743 test functions**. The Rust workspace
-currently has **535 test entries** (including 11 doctests); the counts are not
+currently has **539 test entries** (including 11 doctests); the counts are not
 directly comparable
 because several Python tests are parametrized or cover Python-only integrations,
 while Rust groups related cases into larger tests.
@@ -23,13 +23,13 @@ Status legend:
 
 | Python test file | Tests | Rust coverage | Status |
 | --- | ---: | --- | --- |
-| `test_accessibility.py` | 4 | `rendering::tests` (accessible titles, captions, headers, logo and spanner scope); heading-level and palette checks are template review | Partial |
+| `test_accessibility.py` | 4 | `rendering::tests` (structure, heading levels, spanner headers, logo/chart labels and WCAG palette contrast) | Covered |
 | `test_api_docs.py` | 1 | rustdoc/docs.rs; `cargo doc -D warnings`, crate-level quickstart | N/A |
 | `test_artifacts.py` | 8 | `pdf_backend::tests` (artifact marking/wrapping of untagged page content and idempotence) | Covered |
 | `test_charts.py` | 18 | `charts::tests`, `charts::extra_tests` | Covered |
 | `test_cli.py` | 63 | `cli::tests`, `cli::extra_tests`, `tests/cli_e2e.rs` | Covered |
 | `test_codes.py` | 3 | `codes::tests` (feature `barcode`) | Covered |
-| `test_concurrency.py` | 1 | pure exports are stateless/owned; PDF pool concurrency tested in `pdf_backend::tests` (no dedicated threaded export test) | Partial |
+| `test_concurrency.py` | 1 | `tests/regressions/export_edges.rs` (CSV, reproducible XLSX and HTML agree across threads) | Covered |
 | `test_crosstab.py` | 9 | `crosstab::tests`, `crosstab::extra_tests`, export/service tests | Covered |
 | `test_demo.py` | 1 | `examples/quickstart`, README examples | N/A |
 | `test_email.py` | 5 | `tests/regressions/email.rs` | Exact |
@@ -59,7 +59,7 @@ Status legend:
 | `test_signing.py` | 31 | `signing::tests`, `signing_edges`, CLI sign/verify tests | Covered |
 | `test_sparkline.py` | 5 | `charts`, `formatting`, `expressiveness` | Covered |
 | `test_text_export.py` | 7 | `text::tests`, `regressions/text_export.rs`, async aliases | Covered |
-| `test_themes.py` | 5 | `themes::tests`, `rendering::tests` (HTML tokens and `accent_color`); XLSX theme fill is not applied yet | Partial |
+| `test_themes.py` | 5 | `themes::tests`, `rendering::tests` (HTML tokens and `accent_color`), `tests/regressions/export_edges.rs` (XLSX header brand fill) | Covered |
 | `test_toon.py` | 19 | `toon::tests`, `toon_edges`, full example | Covered |
 
 ## Remaining differences
@@ -75,7 +75,7 @@ tracked for later work.
 3. **API reference test** - Python checks a Markdown API reference; Rust uses
    rustdoc and docs.rs, verified with `cargo doc -D warnings`.
 
-The Python suite grew to the current 38 files / 743 tests, covering PDF metadata and encrypted reading as well as HTML accessibility, PDF/UA artifacts, QR codes, pure-export concurrency, typed errors, the `Report` facade and report themes. The Rust suite now covers the same behaviour, including `audit_pdf_fonts_with_password` and `decrypt_pdf` for permission-only documents; the remaining theme gap is noted in the matrix.
+The Python suite grew to the current 38 files / 743 tests, covering PDF metadata and encrypted reading as well as HTML accessibility, PDF/UA artifacts, QR codes, pure-export concurrency, typed errors, the `Report` facade and report themes. The Rust suite now covers the same behaviour, including `audit_pdf_fonts_with_password` and `decrypt_pdf` for permission-only documents.
 
 The crosstab HTML/CSV/XLSX path, the CLI PDF flag forwarding
 (`--header-template`, `--footer-template`, `--allowed-hosts`, `--debug-dir`) and
@@ -90,7 +90,7 @@ leaves ungrouped by default, the locale-specific currency symbols and
 placement, and the Gregorian calendar (CLDR would use the Buddhist calendar
 for `th-TH` and the Persian calendar for `fa-IR`).
 
-The Rust suite is now at **535 entries**: the tests cover attachment limits and
+The Rust suite is now at **539 entries**: the tests cover attachment limits and
 encrypted reading, section validation, CLI error paths, formatting fallbacks,
 payload defaults, signing failures, the post-2.0 exports and tools, and the new
 chart kinds and themes.
