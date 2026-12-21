@@ -340,7 +340,11 @@ module for Python 3.11+) named `isis_report_rs`:
 | `isis_report_rs.render_html(payload_json)` | `render_html` |
 | `isis_report_rs.render_text(payload_json)` | `render_text` |
 | `isis_report_rs.generate_csv(payload_json, delimiter=",", bom=False)` | `generate_csv` |
+| `isis_report_rs.generate_markdown(payload_json)` | `generate_markdown` |
+| `isis_report_rs.generate_json(payload_json)` | `generate_json` |
+| `isis_report_rs.generate_jsonl(payload_json)` | `generate_jsonl` |
 | `isis_report_rs.generate_xlsx(payload_json)` | `generate_xlsx` (needs the `xlsx` feature) |
+| `isis_report_rs.write_parquet(payload_json, table=None)` | `generate_parquet` bytes (needs the `parquet` feature) |
 | `isis_report_rs.payload_schema()` | `payload_schema` |
 
 Arguments are JSON strings and errors raise `ValueError`. Build it with

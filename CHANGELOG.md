@@ -37,6 +37,7 @@ All notable changes to this project are documented here. The format follows
 - The MCP server exposes `export_xlsx` and `write_parquet` (base64-encoded binary outputs, listed when built with the `xlsx`/`parquet` features).
 - MCP resources and prompts: `resources/list`/`resources/read` expose `isis-report://skill` (`SKILL.md`) and `isis-report://payload-schema`, `prompts/list`/`prompts/get` expose `render_report`, and `initialize` advertises the `resources` and `prompts` capabilities.
 - WASM bindings and playground: `generateMarkdown`, `generateJson` and `generateJsonl` join the browser exports, with buttons in the playground page and coverage in the Node smoke test.
+- PyO3 bindings: `isis_report_rs` adds `generate_markdown`, `generate_json`, `generate_jsonl` and `write_parquet(payload_json, table=None)` (Parquet bytes, `parquet` feature).
 
 ## [2.0.0] - 2026-12-18
 
