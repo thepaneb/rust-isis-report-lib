@@ -119,6 +119,7 @@ formatting: const SPARK_BLOCKS
 formatting: const STYLE_KEYS
 formatting: fn assign_footnote_mark
 formatting: fn assign_footnote_marks
+formatting: fn available_masks
 formatting: fn cell_style
 formatting: fn cell_style_dict
 formatting: fn color_scale_fill
@@ -143,6 +144,7 @@ formatting: fn normalize_locale
 formatting: fn normalize_row_rules
 formatting: fn normalize_validation
 formatting: fn part_style
+formatting: fn register_mask
 formatting: fn row_style
 formatting: fn scale_fill
 formatting: fn sparkline_text

@@ -7,7 +7,7 @@
 //! even for `ar-EG`/`he-IL`.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, RwLock};
 
 use chrono::{Datelike, NaiveDate};
 use icu::datetime::fieldsets;
@@ -401,6 +401,59 @@ pub fn format_currency(value: f64, code: &str, locale: &str) -> Result<String> {
 pub fn format_percent(value: f64, locale: &str) -> Result<String> {
     let number = format_number(value * 100.0, 2, locale)?;
     Ok(format!("{number}%"))
+}
+
+/// Built-in format mask names that custom masks cannot override.
+const BUILTIN_MASKS: [&str; 8] = ["str", "int", "float", "percent", "currency", "bool", "date", "sparkline"];
+
+type CustomMask = Arc<dyn Fn(&Value, Option<&Value>) -> String + Send + Sync>;
+
+static CUSTOM_MASKS: OnceLock<RwLock<HashMap<String, CustomMask>>> = OnceLock::new();
+
+fn custom_masks() -> &'static RwLock<HashMap<String, CustomMask>> {
+    CUSTOM_MASKS.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+/// Register a custom `format_mask` (built-in names cannot be overridden).
+///
+/// The formatter receives the raw value and the layout field definition and
+/// returns the display text. Registering an existing custom name replaces it.
+pub fn register_mask<F>(name: &str, formatter: F) -> Result<()>
+where
+    F: Fn(&Value, Option<&Value>) -> String + Send + Sync + 'static,
+{
+    let clean = name.trim();
+    if clean.is_empty() {
+        return Err(Error::option_field(
+            "mask",
+            format!(
+                "Invalid mask name (must be a non-empty string): {}",
+                pyops::py_repr(&Value::String(name.to_string()))
+            ),
+        ));
+    }
+    if BUILTIN_MASKS.contains(&clean) {
+        return Err(Error::option_field("mask", format!("Cannot override the built-in mask {clean:?}")));
+    }
+    let mut registry = custom_masks()
+        .write()
+        .map_err(|_| Error::option("Custom mask registry is poisoned"))?;
+    registry.insert(clean.to_string(), Arc::new(formatter));
+    Ok(())
+}
+
+/// Names of the custom masks currently registered (sorted).
+pub fn available_masks() -> Vec<String> {
+    let mut names: Vec<String> = custom_masks()
+        .read()
+        .map(|registry| registry.keys().cloned().collect())
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
+fn registered_mask(name: &str) -> Option<CustomMask> {
+    custom_masks().read().ok().and_then(|registry| registry.get(name).cloned())
 }
 
 /// Locale for date formatting: Babel always uses the Gregorian calendar,
@@ -1299,10 +1352,15 @@ pub fn format_value(value: &Value, format_mask: &str, locale: &str, currency: Op
             Value::DateTime(datetime) => format_datetime(datetime, &normalized),
             other => Ok(pyops::py_str(other)),
         },
-        _ => match format_literal_pattern(value, format_mask, strategy, &normalized) {
-            Some(text) => Ok(text),
-            None => Ok(pyops::py_str(value)),
-        },
+        _ => {
+            if let Some(formatter) = registered_mask(format_mask) {
+                return Ok(formatter(value, field));
+            }
+            match format_literal_pattern(value, format_mask, strategy, &normalized) {
+                Some(text) => Ok(text),
+                None => Ok(pyops::py_str(value)),
+            }
+        }
     }
 }
 
@@ -1901,6 +1959,38 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("rounding"));
+    }
+
+    #[test]
+    fn custom_masks_format_values_and_validate() {
+        register_mask("stars-test-mask", |value, _field| format!("***{}***", pyops::py_str(value))).unwrap();
+        assert!(available_masks().contains(&"stars-test-mask".to_string()));
+        assert_eq!(
+            format_value(&Value::Int(7), "stars-test-mask", "en-US", None, None).unwrap(),
+            "***7***"
+        );
+        register_mask("field-mask-test", |value, field| {
+            let label = field.and_then(|field| field.get("label")).and_then(Value::as_str).unwrap_or("");
+            format!("{}:{label}", pyops::py_str(value))
+        })
+        .unwrap();
+        let field = Value::from_json(json!({"label": "V"}));
+        assert_eq!(
+            format_value(&Value::String("x".into()), "field-mask-test", "en-US", None, Some(&field)).unwrap(),
+            "x:V"
+        );
+        register_mask("stars-test-mask", |_value, _field| "overwritten".to_string()).unwrap();
+        assert_eq!(
+            format_value(&Value::Int(7), "stars-test-mask", "en-US", None, None).unwrap(),
+            "overwritten"
+        );
+        assert!(register_mask("", |_value, _field| String::new()).is_err());
+        assert!(register_mask("   ", |_value, _field| String::new()).is_err());
+        assert!(register_mask("int", |_value, _field| String::new())
+            .unwrap_err()
+            .to_string()
+            .contains("built-in"));
+        assert!(!available_masks().contains(&"int".to_string()));
     }
 
     #[test]

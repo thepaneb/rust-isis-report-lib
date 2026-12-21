@@ -113,9 +113,9 @@ pub use export::{
     write_workbook, write_workbook_with_options, Column, SummaryRow, Table,
 };
 pub use formatting::{
-    cell_style, cell_style_dict, color_scale_fill, field_text, format_value, localized_label, normalize_color_scale,
-    normalize_column_width, normalize_footnote, normalize_locale, normalize_validation, part_style, scale_fill, CellStyle, ColorScale,
-    Footnote,
+    available_masks, cell_style, cell_style_dict, color_scale_fill, field_text, format_value, localized_label, normalize_color_scale,
+    normalize_column_width, normalize_footnote, normalize_locale, normalize_validation, part_style, register_mask, scale_fill, CellStyle,
+    ColorScale, Footnote,
 };
 #[cfg(feature = "arrow")]
 pub use inputs::from_arrow_batch;
