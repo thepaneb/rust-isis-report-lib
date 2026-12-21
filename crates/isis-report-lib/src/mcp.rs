@@ -36,7 +36,11 @@ pub fn handle(message: &Value) -> Option<Value> {
                     ("protocolVersion".to_string(), Value::String(version.to_string())),
                     (
                         "capabilities".to_string(),
-                        Value::Object(IndexMap::from([("tools".to_string(), Value::Object(IndexMap::new()))])),
+                        Value::Object(IndexMap::from([
+                            ("tools".to_string(), Value::Object(IndexMap::new())),
+                            ("resources".to_string(), Value::Object(IndexMap::new())),
+                            ("prompts".to_string(), Value::Object(IndexMap::new())),
+                        ])),
                     ),
                     (
                         "serverInfo".to_string(),
@@ -78,17 +82,39 @@ pub fn handle(message: &Value) -> Option<Value> {
                 ])),
             ),
         },
-        other => Value::Object(IndexMap::from([
-            ("jsonrpc".to_string(), Value::String("2.0".to_string())),
-            ("id".to_string(), id.clone()),
-            (
-                "error".to_string(),
-                Value::Object(IndexMap::from([
-                    ("code".to_string(), Value::Int(-32601)),
-                    ("message".to_string(), Value::String(format!("Method not found: {other:?}"))),
-                ])),
-            ),
-        ])),
+        "resources/list" => success(
+            &id,
+            Value::Object(IndexMap::from([("resources".to_string(), Value::Array(resources()))])),
+        ),
+        "resources/read" => {
+            let uri = params.get("uri").and_then(Value::as_str).unwrap_or_default();
+            match resource_content(uri) {
+                Some((mime_type, text)) => success(
+                    &id,
+                    Value::Object(IndexMap::from([(
+                        "contents".to_string(),
+                        Value::Array(vec![Value::Object(IndexMap::from([
+                            ("uri".to_string(), Value::String(uri.to_string())),
+                            ("mimeType".to_string(), Value::String(mime_type.to_string())),
+                            ("text".to_string(), Value::String(text)),
+                        ]))]),
+                    )])),
+                ),
+                None => json_error(&id, -32602, format!("Unknown resource URI: {uri:?}")),
+            }
+        }
+        "prompts/list" => success(
+            &id,
+            Value::Object(IndexMap::from([("prompts".to_string(), Value::Array(prompts()))])),
+        ),
+        "prompts/get" => {
+            let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
+            match prompt_result(name, params.get("arguments")) {
+                Ok(result) => success(&id, result),
+                Err(message) => json_error(&id, -32602, message),
+            }
+        }
+        other => json_error(&id, -32601, format!("Method not found: {other:?}")),
     };
     Some(response)
 }
@@ -99,6 +125,114 @@ fn success(id: &Value, result: Value) -> Value {
         ("id".to_string(), id.clone()),
         ("result".to_string(), result),
     ]))
+}
+
+fn json_error(id: &Value, code: i64, message: String) -> Value {
+    Value::Object(IndexMap::from([
+        ("jsonrpc".to_string(), Value::String("2.0".to_string())),
+        ("id".to_string(), id.clone()),
+        (
+            "error".to_string(),
+            Value::Object(IndexMap::from([
+                ("code".to_string(), Value::Int(code)),
+                ("message".to_string(), Value::String(message)),
+            ])),
+        ),
+    ]))
+}
+
+const SKILL_RESOURCE_URI: &str = "isis-report://skill";
+const SCHEMA_RESOURCE_URI: &str = "isis-report://payload-schema";
+
+fn resource_entry(uri: &str, name: &str, description: &str, mime_type: &str) -> Value {
+    Value::Object(IndexMap::from([
+        ("uri".to_string(), Value::String(uri.to_string())),
+        ("name".to_string(), Value::String(name.to_string())),
+        ("description".to_string(), Value::String(description.to_string())),
+        ("mimeType".to_string(), Value::String(mime_type.to_string())),
+    ]))
+}
+
+fn resources() -> Vec<Value> {
+    vec![
+        resource_entry(
+            SKILL_RESOURCE_URI,
+            "isis-report agent skill",
+            "Bundled SKILL.md guide for coding assistants.",
+            "text/markdown",
+        ),
+        resource_entry(
+            SCHEMA_RESOURCE_URI,
+            "report payload JSON Schema",
+            "JSON Schema of the report payload.",
+            "application/schema+json",
+        ),
+    ]
+}
+
+fn resource_content(uri: &str) -> Option<(&'static str, String)> {
+    match uri {
+        SKILL_RESOURCE_URI => Some(("text/markdown", crate::agent_skill().to_string())),
+        SCHEMA_RESOURCE_URI => serde_json::to_string_pretty(&crate::inputs::payload_schema())
+            .ok()
+            .map(|text| ("application/schema+json", text)),
+        _ => None,
+    }
+}
+
+fn prompts() -> Vec<Value> {
+    vec![Value::Object(IndexMap::from([
+        ("name".to_string(), Value::String("render_report".to_string())),
+        (
+            "description".to_string(),
+            Value::String("Guide an agent to build a valid payload and render it with the isis-report tools.".to_string()),
+        ),
+        (
+            "arguments".to_string(),
+            Value::Array(vec![Value::Object(IndexMap::from([
+                ("name".to_string(), Value::String("format".to_string())),
+                (
+                    "description".to_string(),
+                    Value::String("Requested output format (html, text, csv, markdown, json, jsonl, xlsx or parquet).".to_string()),
+                ),
+                ("required".to_string(), Value::Bool(false)),
+            ]))]),
+        ),
+    ]))]
+}
+
+fn prompt_result(name: &str, arguments: Option<&Value>) -> std::result::Result<Value, String> {
+    if name != "render_report" {
+        return Err(format!("Unknown prompt: {name:?}"));
+    }
+    let format = arguments
+        .and_then(|arguments| arguments.get("format"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|format| !format.is_empty())
+        .unwrap_or("html");
+    let text = format!(
+        "You are preparing an isis-report-lib report. Read the {SKILL_RESOURCE_URI} and {SCHEMA_RESOURCE_URI} resources, build a valid JSON payload with matching meta layout and data, validate it, then call the matching MCP tool for the requested {format} output. Keep numbers, locale and currency consistent in meta."
+    );
+    Ok(Value::Object(IndexMap::from([
+        (
+            "description".to_string(),
+            Value::String("Render a report with isis-report-lib".to_string()),
+        ),
+        (
+            "messages".to_string(),
+            Value::Array(vec![Value::Object(IndexMap::from([
+                ("role".to_string(), Value::String("user".to_string())),
+                (
+                    "content".to_string(),
+                    Value::Object(IndexMap::from([
+                        ("type".to_string(), Value::String("text".to_string())),
+                        ("text".to_string(), Value::String(text)),
+                    ])),
+                ),
+            ]))]),
+        ),
+    ])))
 }
 
 fn schema(properties: &[(&str, &str, bool)], required: &[&str]) -> Value {
@@ -392,6 +526,103 @@ mod tests {
                 .and_then(|result| result.get("isError"))
                 .and_then(Value::as_bool),
             Some(true)
+        );
+    }
+
+    #[test]
+    fn resources_and_prompts_are_exposed() {
+        let response = handle(&value(json!({"jsonrpc": "2.0", "id": 12, "method": "initialize"}))).unwrap();
+        let capabilities = response.get("result").and_then(|result| result.get("capabilities")).unwrap();
+        assert!(capabilities.get("tools").is_some());
+        assert!(capabilities.get("resources").is_some());
+        assert!(capabilities.get("prompts").is_some());
+
+        let response = handle(&value(json!({"jsonrpc": "2.0", "id": 13, "method": "resources/list"}))).unwrap();
+        let resources = response
+            .get("result")
+            .and_then(|result| result.get("resources"))
+            .and_then(Value::as_array)
+            .unwrap();
+        assert_eq!(resources.len(), 2);
+
+        let response = handle(&value(
+            json!({"jsonrpc": "2.0", "id": 14, "method": "resources/read", "params": {"uri": "isis-report://skill"}}),
+        ))
+        .unwrap();
+        let text = response
+            .get("result")
+            .and_then(|result| result.get("contents"))
+            .and_then(Value::as_array)
+            .and_then(|contents| contents.first())
+            .and_then(|content| content.get("text"))
+            .and_then(Value::as_str)
+            .unwrap();
+        assert_eq!(text, crate::agent_skill());
+        assert_eq!(
+            response
+                .get("result")
+                .and_then(|result| result.get("contents"))
+                .and_then(Value::as_array)
+                .and_then(|contents| contents.first())
+                .and_then(|content| content.get("mimeType"))
+                .and_then(Value::as_str),
+            Some("text/markdown")
+        );
+
+        let response = handle(&value(
+            json!({"jsonrpc": "2.0", "id": 15, "method": "resources/read", "params": {"uri": "isis-report://payload-schema"}}),
+        ))
+        .unwrap();
+        let schema_text = response
+            .get("result")
+            .and_then(|result| result.get("contents"))
+            .and_then(Value::as_array)
+            .and_then(|contents| contents.first())
+            .and_then(|content| content.get("text"))
+            .and_then(Value::as_str)
+            .unwrap();
+        assert!(schema_text.contains("ReportPayload"), "{schema_text}");
+
+        let response = handle(&value(
+            json!({"jsonrpc": "2.0", "id": 16, "method": "resources/read", "params": {"uri": "isis-report://nope"}}),
+        ))
+        .unwrap();
+        assert_eq!(
+            response.get("error").and_then(|error| error.get("code")).and_then(Value::as_i64),
+            Some(-32602)
+        );
+
+        let response = handle(&value(json!({"jsonrpc": "2.0", "id": 17, "method": "prompts/list"}))).unwrap();
+        let prompts = response
+            .get("result")
+            .and_then(|result| result.get("prompts"))
+            .and_then(Value::as_array)
+            .unwrap();
+        assert_eq!(prompts.len(), 1);
+        assert_eq!(prompts[0].get("name").and_then(Value::as_str), Some("render_report"));
+
+        let response = handle(&value(
+            json!({"jsonrpc": "2.0", "id": 18, "method": "prompts/get", "params": {"name": "render_report", "arguments": {"format": "markdown"}}}),
+        ))
+        .unwrap();
+        let text = response
+            .get("result")
+            .and_then(|result| result.get("messages"))
+            .and_then(Value::as_array)
+            .and_then(|messages| messages.first())
+            .and_then(|message| message.get("content"))
+            .and_then(|content| content.get("text"))
+            .and_then(Value::as_str)
+            .unwrap();
+        assert!(text.contains("isis-report://skill") && text.contains("markdown"), "{text}");
+
+        let response = handle(&value(
+            json!({"jsonrpc": "2.0", "id": 19, "method": "prompts/get", "params": {"name": "nope"}}),
+        ))
+        .unwrap();
+        assert_eq!(
+            response.get("error").and_then(|error| error.get("code")).and_then(Value::as_i64),
+            Some(-32602)
         );
     }
 
