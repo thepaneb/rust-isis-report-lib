@@ -684,6 +684,11 @@ mod tests {
         let payload = value(json!({"meta": {"title": "T", "theme": {"brand_color": "#ABCDEF"}}, "data": []}));
         let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
         assert!(html.contains("--brand-color: #abcdef;"), "{html}");
+        assert!(html.contains("--light-strips: #f2f2f2;"), "{html}");
+
+        let payload = value(json!({"meta": {"title": "T", "theme": "ocean"}, "data": []}));
+        let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
+        assert!(html.contains("--brand-color: #0b5c8a;"), "{html}");
 
         let payload = value(json!({"meta": {"title": "T", "theme": "unknown"}, "data": []}));
         assert!(crate::api::render_html(&payload, None, "tabular.jinja", false, None).is_err());

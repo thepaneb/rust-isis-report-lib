@@ -39,9 +39,35 @@ const SUNSET: Tokens = [
     ("header_contrast", "#f7ead2"),
     ("font", "sans-serif, Arial, Helvetica"),
 ];
+const OCEAN: Tokens = [
+    ("brand_color", "#0b5c8a"),
+    ("strips", "#edf4f8"),
+    ("header_contrast", "#e3eef5"),
+    ("font", "sans-serif, Arial, Helvetica"),
+];
+const SLATE: Tokens = [
+    ("brand_color", "#3f4a5c"),
+    ("strips", "#f1f3f6"),
+    ("header_contrast", "#e8ecf1"),
+    ("font", "sans-serif, Arial, Helvetica"),
+];
+const MIDNIGHT: Tokens = [
+    ("brand_color", "#1f2a44"),
+    ("strips", "#eef0f6"),
+    ("header_contrast", "#e3e7f2"),
+    ("font", "sans-serif, Arial, Helvetica"),
+];
 
 /// Built-in report themes (`name`, token pairs) for `meta.theme`.
-pub const THEMES: [(&str, [(&str, &str); 4]); 4] = [("default", DEFAULT), ("mono", MONO), ("forest", FOREST), ("sunset", SUNSET)];
+pub const THEMES: [(&str, [(&str, &str); 4]); 7] = [
+    ("default", DEFAULT),
+    ("mono", MONO),
+    ("forest", FOREST),
+    ("sunset", SUNSET),
+    ("ocean", OCEAN),
+    ("slate", SLATE),
+    ("midnight", MIDNIGHT),
+];
 
 fn builtin(name: &str) -> Option<&'static Tokens> {
     match name {
@@ -49,21 +75,28 @@ fn builtin(name: &str) -> Option<&'static Tokens> {
         "mono" => Some(&MONO),
         "forest" => Some(&FOREST),
         "sunset" => Some(&SUNSET),
+        "ocean" => Some(&OCEAN),
+        "slate" => Some(&SLATE),
+        "midnight" => Some(&MIDNIGHT),
         _ => None,
     }
 }
 
 /// The built-in theme names.
-pub const THEME_NAMES: [&str; 4] = ["default", "forest", "mono", "sunset"];
+pub const THEME_NAMES: [&str; 7] = ["default", "forest", "midnight", "mono", "ocean", "slate", "sunset"];
 
 /// Resolve `meta.theme` (a built-in name or a token object) to tokens.
 ///
-/// Returns `None` when the spec is absent or null.
+/// Token objects are merged over the default tokens, so partial themes keep
+/// the unspecified defaults. Returns `None` when the spec is absent or null.
 pub fn normalize_theme(spec: Option<&Value>) -> Result<Option<Value>> {
     let Some(spec) = spec.filter(|value| !value.is_null()) else {
         return Ok(None);
     };
     let mut tokens = IndexMap::new();
+    for (key, value) in DEFAULT {
+        tokens.insert(key.to_string(), Value::String(value.to_string()));
+    }
     match spec {
         Value::String(name) => {
             let name = name.trim().to_lowercase();
@@ -134,13 +167,28 @@ mod tests {
 
     #[test]
     fn themes_constant_matches_name_lookup() {
-        assert_eq!(THEMES.len(), 4);
+        assert_eq!(THEMES.len(), 7);
+        assert_eq!(THEME_NAMES.len(), 7);
         for (name, tokens) in THEMES {
+            assert!(THEME_NAMES.contains(&name), "{name}");
             let resolved = normalize_theme(Some(&Value::String(name.to_string()))).unwrap().unwrap();
             for (key, value) in tokens {
                 assert_eq!(resolved.get(key).and_then(Value::as_str), Some(value), "{name}.{key}");
             }
         }
+        for name in ["ocean", "slate", "midnight"] {
+            let resolved = normalize_theme(Some(&Value::String(name.to_string()))).unwrap().unwrap();
+            assert_eq!(resolved.get("font").and_then(Value::as_str), Some("sans-serif, Arial, Helvetica"));
+        }
+    }
+
+    #[test]
+    fn partial_theme_objects_merge_over_defaults() {
+        let partial = normalize_theme(Some(&value(json!({"brand_color": "#ABCDEF"})))).unwrap().unwrap();
+        assert_eq!(partial.get("brand_color").and_then(Value::as_str), Some("#abcdef"));
+        assert_eq!(partial.get("strips").and_then(Value::as_str), Some("#f2f2f2"));
+        assert_eq!(partial.get("header_contrast").and_then(Value::as_str), Some("#f1f1f1"));
+        assert_eq!(partial.get("font").and_then(Value::as_str), Some("sans-serif, Arial, Helvetica"));
     }
 
     #[test]
