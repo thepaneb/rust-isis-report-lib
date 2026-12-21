@@ -25,6 +25,7 @@ const TABULAR: &str = include_str!("../templates/tabular.jinja");
 const SECTIONS: &str = include_str!("../templates/sections.jinja");
 const TABULAR_SECTIONS: &str = include_str!("../templates/tabular_sections.jinja");
 const INTERACTIVE: &str = include_str!("../templates/interactive.jinja");
+const COMPONENTS: &str = include_str!("../templates/components.jinja");
 
 static BUNDLED: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
     let mut templates = HashMap::new();
@@ -33,6 +34,7 @@ static BUNDLED: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(||
     templates.insert("sections.jinja", SECTIONS);
     templates.insert("tabular_sections.jinja", TABULAR_SECTIONS);
     templates.insert("interactive.jinja", INTERACTIVE);
+    templates.insert("components.jinja", COMPONENTS);
     templates
 });
 
@@ -501,6 +503,42 @@ mod tests {
         let meta = value(json!({"title": "Hi"}));
         let html = render_report_html(&dataset, &layout, &meta, "custom.jinja", Some(dir.path()), false).unwrap();
         assert!(html.contains("CUSTOM:Hi"));
+    }
+
+    #[test]
+    fn component_library_macros_render() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("components_test.jinja"),
+            "{% from 'components.jinja' import cover, signature_block, disclaimer, kpi_grid %}\
+             {{ cover('Annual', subtitle='2026', company='ACME', lines=[('Period', 'FY26')]) }}\
+             {{ kpi_grid([{'label': 'Total', 'value': 1234.5, 'format_mask': 'float'}, {'label': 'Name', 'value': 'Pen'}], fmt) }}\
+             {{ signature_block('Gil', role='CFO', date='2026-12-17') }}\
+             {{ disclaimer('Not financial advice.') }}",
+        )
+        .unwrap();
+        let dataset = value(json!({"groups": []}));
+        let layout = value(json!({"groups": {"header": []}}));
+        let meta = value(json!({"title": "T", "locale": "en-US"}));
+        let html = render_report_html(&dataset, &layout, &meta, "components_test.jinja", Some(dir.path()), false).unwrap();
+        assert!(html.contains("Annual") && html.contains("FY26"), "{html}");
+        assert!(html.contains("1,234.50"), "{html}");
+        assert!(html.contains("Pen"), "{html}");
+        assert!(html.contains("Gil") && html.contains("CFO"), "{html}");
+        assert!(html.contains("Not financial advice."), "{html}");
+
+        std::fs::write(
+            dir.path().join("components_escape.jinja"),
+            "{% from 'components.jinja' import cover, disclaimer %}\
+             {{ cover('<b>Annual</b>', company='ACME & Co') }}\
+             {{ disclaimer('<script>x</script>') }}",
+        )
+        .unwrap();
+        let html = render_report_html(&dataset, &layout, &meta, "components_escape.jinja", Some(dir.path()), false).unwrap();
+        assert!(html.contains("&lt;b&gt;Annual&lt;"), "{html}");
+        assert!(html.contains("ACME &amp; Co"), "{html}");
+        assert!(html.contains("&lt;script&gt;x&lt;"), "{html}");
+        assert!(!html.contains("<script>"), "{html}");
     }
 
     #[test]

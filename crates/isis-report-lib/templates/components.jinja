@@ -1,0 +1,45 @@
+{#- Reusable report components for custom templates.
+
+    Import them from your own template:
+
+        {% from 'components.jinja' import cover, signature_block, disclaimer, kpi_grid %}
+
+    Macros receive their data as arguments (imported macros do not see the
+    caller's context), and every value is autoescaped like report data.
+-#}
+{% macro cover(title, subtitle="", company="", logo="", lines=[]) %}
+<header class="cover" style="text-align:center;padding:1.25rem 0;">
+    {% if logo %}<img src="{{ logo }}" alt="{{ company or 'Logo' }}" style="max-height:64px"/>{% endif %}
+    {% if company %}<p style="margin:.25rem 0;color:#646c79;font-size:12px;">{{ company }}</p>{% endif %}
+    <h1 style="margin:.25rem 0;">{{ title }}</h1>
+    {% if subtitle %}<p style="margin:.25rem 0;color:#646c79;">{{ subtitle }}</p>{% endif %}
+    {% for label, value in lines %}
+    <p style="margin:.15rem 0;font-size:12px;"><strong>{{ label }}:</strong> {{ value }}</p>
+    {% endfor %}
+</header>
+<hr class="divider"/>
+{% endmacro %}
+
+{% macro signature_block(signer, role="", date="", note="") %}
+<section class="signature" style="margin-top:1.5rem;break-inside:avoid;">
+    <hr class="divider-table"/>
+    <p style="margin:.25rem 0;"><strong>{{ signer }}</strong>{% if role %} - {{ role }}{% endif %}</p>
+    {% if date %}<p style="margin:.15rem 0;font-size:12px;color:#646c79;">{{ date }}</p>{% endif %}
+    {% if note %}<p style="margin:.15rem 0;font-size:12px;color:#646c79;">{{ note }}</p>{% endif %}
+</section>
+{% endmacro %}
+
+{% macro disclaimer(text) %}
+<p class="disclaimer" style="font-size:11px;color:#646c79;margin-top:1rem;">{{ text }}</p>
+{% endmacro %}
+
+{% macro kpi_grid(items, fmt) %}
+<section class="summary" style="gap:.5rem;">
+    {% for item in items %}
+    <div class="content">
+        <label>{{ item.label }}</label>
+        <span>{{ fmt(item.value, item.format_mask|default('str'), field=item) }}</span>
+    </div>
+    {% endfor %}
+</section>
+{% endmacro %}
