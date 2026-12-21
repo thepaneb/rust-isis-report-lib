@@ -7,7 +7,7 @@ Referência: `tests/test_*.py` do Python em
 [`thepaneb/isis-report-lib`](https://github.com/thepaneb/isis-report-lib/tree/main/tests).
 
 A suíte Python tem **38 arquivos de teste / 743 funções de teste**. O workspace
-Rust tem hoje **581 entradas de teste** (incluindo 11 doctests); as contagens
+Rust tem hoje **587 entradas de teste** (incluindo 11 doctests); as contagens
 não são diretamente comparáveis porque vários testes Python são parametrizados
 ou cobrem integrações só de Python, enquanto o Rust agrupa casos relacionados em
 testes maiores.
@@ -101,7 +101,7 @@ sem agrupar por padrão, os símbolos e posicionamento de moeda por locale, e o
 calendário gregoriano (o CLDR usaria o calendário budista para `th-TH` e o persa
 para `fa-IR`).
 
-A suíte Rust está em **581 entradas**: os testes cobrem limites de anexos e
+A suíte Rust está em **587 entradas**: os testes cobrem limites de anexos e
 leitura criptografada, validação de seções, caminhos de erro da CLI, fallbacks de
 formatação, padrões de payload, falhas de assinatura, os exports e ferramentas
 pós-2.0 e os novos tipos de gráfico e temas.

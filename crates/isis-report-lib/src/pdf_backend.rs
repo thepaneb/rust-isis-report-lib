@@ -3188,4 +3188,529 @@ mod tests {
         assert!(text.contains("MCID"), "{text}");
         assert!(inspect_pdf_structure(b"not a pdf", None).is_err());
     }
+
+    #[test]
+    fn structure_helpers_cover_links_and_destination_edges() {
+        let mut document = Document::with_version("1.7");
+        let referenced_dict = document.add_object(dictionary! { "R" => 1 });
+        let referenced_int = document.add_object(Object::Integer(7));
+        let catalog_dict = dictionary! {
+            "Direct" => Object::Dictionary(dictionary! { "D" => 1 }),
+            "Ref" => Object::Reference(referenced_dict),
+            "Scalar" => Object::Integer(1),
+        };
+        assert_eq!(existing_dictionary(&document, &catalog_dict, b"Direct").len(), 1);
+        assert_eq!(existing_dictionary(&document, &catalog_dict, b"Ref").len(), 1);
+        assert!(existing_dictionary(&document, &catalog_dict, b"Scalar").is_empty());
+        assert!(existing_dictionary(&document, &catalog_dict, b"Missing").is_empty());
+
+        let nested = document.add_object(dictionary! {
+            "Names" => vec![Object::string_literal("found"), Object::Integer(9)]
+        });
+        let node = dictionary! {
+            "Names" => vec![Object::string_literal("odd")],
+            "Kids" => vec![
+                Object::Reference((9999, 0)),
+                Object::Reference(referenced_int),
+                Object::Reference(nested),
+            ],
+        };
+        assert_eq!(lookup_name_tree(&document, &node, b"found", 0), Some(Object::Integer(9)));
+        assert!(lookup_name_tree(&document, &node, b"nope", 0).is_none());
+
+        let target_dest = Object::Array(vec![Object::Integer(1)]);
+        let catalog_id = document.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Dests" => Object::Dictionary(dictionary! { "target" => target_dest }),
+        });
+        document.trailer.set("Root", catalog_id);
+        assert!(named_destination(&document, b"target").is_some());
+        assert!(named_destination(&document, b"missing").is_none());
+        assert_eq!(destination_array(&document, &Object::Name(b"target".to_vec())).unwrap().len(), 1);
+        assert_eq!(
+            destination_array(&document, &Object::String(b"target".to_vec(), lopdf::StringFormat::Literal))
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            destination_array(
+                &document,
+                &Object::Dictionary(dictionary! { "D" => Object::Array(vec![Object::Integer(2)]) })
+            )
+            .unwrap()
+            .len(),
+            1
+        );
+        let array_obj = document.add_object(Object::Array(vec![Object::Integer(3)]));
+        assert_eq!(destination_array(&document, &Object::Reference(array_obj)).unwrap().len(), 1);
+        let dict_obj = document.add_object(dictionary! { "D" => Object::Array(vec![Object::Integer(4)]) });
+        assert_eq!(destination_array(&document, &Object::Reference(dict_obj)).unwrap().len(), 1);
+        let int_obj = document.add_object(Object::Integer(5));
+        assert!(destination_array(&document, &Object::Reference(int_obj)).is_none());
+        assert!(destination_array(&document, &Object::Integer(5)).is_none());
+
+        let page_id = document.add_object(dictionary! {});
+        let pages_id = document.new_object_id();
+        document
+            .get_dictionary_mut(page_id)
+            .unwrap()
+            .set("Parent", Object::Reference(pages_id));
+        document.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![Object::Reference(page_id)],
+                "Count" => 1,
+            }),
+        );
+        document
+            .get_dictionary_mut(catalog_id)
+            .unwrap()
+            .set("Pages", Object::Reference(pages_id));
+        let link_dest = document.add_object(dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Link",
+            "Dest" => Object::Name(b"target".to_vec()),
+        });
+        let link_uri = document.add_object(dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Link",
+            "A" => Object::Dictionary(dictionary! { "S" => "URI", "URI" => Object::string_literal("https://example.com") }),
+        });
+        let link_existing = document.add_object(dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Link",
+            "Contents" => Object::string_literal("keep"),
+            "Dest" => Object::Name(b"target".to_vec()),
+        });
+        let widget = document.add_object(dictionary! { "Subtype" => "Widget" });
+        let no_subtype = document.add_object(dictionary! { "Type" => "Annot" });
+        let annots = Object::Array(vec![
+            Object::Integer(1),
+            Object::Reference((9999, 0)),
+            Object::Reference(no_subtype),
+            Object::Reference(widget),
+            Object::Reference(link_dest),
+            Object::Reference(link_uri),
+            Object::Reference(link_existing),
+        ]);
+        document.get_dictionary_mut(page_id).unwrap().set("Annots", annots);
+        let mut titles = BTreeMap::new();
+        titles.insert("target".to_string(), "Título".to_string());
+        apply_link_contents(&mut document, &titles);
+        assert_eq!(
+            document.get_dictionary(link_dest).unwrap().get(b"Contents").unwrap(),
+            &pdf_text_string("Título")
+        );
+        assert_eq!(
+            document
+                .get_dictionary(link_uri)
+                .unwrap()
+                .get(b"Contents")
+                .unwrap()
+                .as_str()
+                .unwrap(),
+            b"https://example.com"
+        );
+        assert_eq!(
+            document
+                .get_dictionary(link_existing)
+                .unwrap()
+                .get(b"Contents")
+                .unwrap()
+                .as_str()
+                .unwrap(),
+            b"keep"
+        );
+
+        let map = DestinationMap {
+            page_first: HashMap::from([(page_id, link_dest)]),
+            mcid_elements: HashMap::from([((page_id, 0), link_dest), ((page_id, 1), link_uri)]),
+            mcid_positions: HashMap::from([((page_id, 0), 10.0), ((page_id, 1), 20.0)]),
+            fallback: widget,
+        };
+        let destination = Object::Array(vec![
+            Object::Reference(page_id),
+            Object::Name(b"XYZ".to_vec()),
+            Object::Integer(0),
+            Object::Integer(19),
+            Object::Integer(0),
+        ]);
+        let converted = structure_destination(&document, &destination, &map).unwrap();
+        assert_eq!(converted.as_array().unwrap()[0].as_reference().unwrap(), link_uri);
+        let fallback_dest = Object::Array(vec![Object::Reference(page_id), Object::Name(b"Fit".to_vec())]);
+        assert_eq!(
+            structure_destination(&document, &fallback_dest, &map).unwrap().as_array().unwrap()[0]
+                .as_reference()
+                .unwrap(),
+            link_dest
+        );
+    }
+
+    #[test]
+    fn structure_helpers_cover_tables_outlines_figures_and_text_positions() {
+        let mut document = Document::with_version("1.7");
+        let cell = document.add_object(dictionary! { "Type" => "StructElem", "S" => "TD" });
+        let row = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TR",
+            "K" => vec![Object::Reference(cell)],
+        });
+        let wide_cell = document.add_object(dictionary! { "Type" => "StructElem", "S" => "TD" });
+        let wide_row = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TR",
+            "K" => vec![Object::Reference(cell), Object::Reference(wide_cell)],
+        });
+        let head = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "THead",
+            "K" => vec![Object::Reference(row)],
+        });
+        let body = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TBody",
+            "K" => vec![Object::Reference(wide_row)],
+        });
+        let span = document.add_object(dictionary! { "Type" => "StructElem", "S" => "Span" });
+        let table = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Table",
+            "K" => vec![
+                Object::Integer(1),
+                Object::Reference(head),
+                Object::Reference(body),
+                Object::Reference(span),
+            ],
+        });
+        let mut rows = Vec::new();
+        collect_table_rows(&document, table, &mut rows, 0);
+        assert_eq!(rows, vec![row, wide_row]);
+        let mut ignored = Vec::new();
+        collect_table_rows(&document, table, &mut ignored, 5);
+        assert!(ignored.is_empty());
+
+        let document_element = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Document",
+            "K" => vec![Object::Reference(table)],
+        });
+        pad_table_rows(&mut document, document_element, &mut HashSet::new(), 0).unwrap();
+        let row_items = structure_k(&document, row);
+        assert_eq!(row_items.len(), 2);
+        let new_cell = row_items[1].as_reference().unwrap();
+        assert_eq!(structure_kind(&document, new_cell).as_deref(), Some(b"TD".as_slice()));
+
+        let early_table = document.add_object(dictionary! { "Type" => "StructElem", "S" => "Table" });
+        let mut visited = HashSet::new();
+        assert!(flatten_non_struct(&mut document, early_table, &mut visited, MAX_STRUCTURE_DEPTH + 1).is_ok());
+        assert!(visited.is_empty());
+        assert!(repair_content_items(&mut document, early_table, &mut visited, MAX_STRUCTURE_DEPTH + 1).is_ok());
+        assert!(pad_table_rows(&mut document, early_table, &mut visited, MAX_STRUCTURE_DEPTH + 1).is_ok());
+        fix_parent_entries(&mut document, early_table, &mut visited, MAX_STRUCTURE_DEPTH + 1);
+        visited.insert(early_table);
+        assert!(flatten_non_struct(&mut document, early_table, &mut visited, 0).is_ok());
+
+        let item2 = document.new_object_id();
+        let item1 = document.new_object_id();
+        document
+            .objects
+            .insert(item1, Object::Dictionary(dictionary! { "Next" => Object::Reference(item2) }));
+        document
+            .objects
+            .insert(item2, Object::Dictionary(dictionary! { "Next" => Object::Reference(item1) }));
+        let outlines = document.add_object(dictionary! { "First" => Object::Reference(item1) });
+        let mut items = Vec::new();
+        let mut visited = HashSet::new();
+        collect_outline_items(&document, outlines, &mut items, &mut visited, 0);
+        assert_eq!(items, vec![item1, item2]);
+        let mut early_items = Vec::new();
+        collect_outline_items(&document, outlines, &mut early_items, &mut HashSet::new(), MAX_STRUCTURE_DEPTH + 1);
+        assert!(early_items.is_empty());
+
+        let inherited = document.add_object(dictionary! { "Alt" => Object::string_literal("Inherited") });
+        let figure = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Figure",
+            "K" => vec![Object::Reference(inherited)],
+        });
+        let figure_with_alt = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Figure",
+            "Alt" => Object::string_literal("Keep"),
+        });
+        let plain_figure = document.add_object(dictionary! { "Type" => "StructElem", "S" => "Figure" });
+        let root_element = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Document",
+            "K" => vec![
+                Object::Reference(figure),
+                Object::Reference(figure_with_alt),
+                Object::Reference(plain_figure),
+            ],
+        });
+        let mut visited = HashSet::new();
+        ensure_figure_alt(&mut document, root_element, &mut visited, 0);
+        assert_eq!(
+            document.get_dictionary(figure).unwrap().get(b"Alt").unwrap().as_str().unwrap(),
+            b"Inherited"
+        );
+        assert_eq!(
+            document
+                .get_dictionary(figure_with_alt)
+                .unwrap()
+                .get(b"Alt")
+                .unwrap()
+                .as_str()
+                .unwrap(),
+            b"Keep"
+        );
+        assert_eq!(
+            document
+                .get_dictionary(plain_figure)
+                .unwrap()
+                .get(b"Alt")
+                .unwrap()
+                .as_str()
+                .unwrap(),
+            b"Figure"
+        );
+        ensure_figure_alt(&mut document, root_element, &mut visited, MAX_STRUCTURE_DEPTH + 1);
+
+        let content = Content {
+            operations: vec![
+                Operation::new("BDC", vec![Object::Name(b"P".to_vec()), dictionary! { "MCID" => 0 }.into()]),
+                Operation::new("Tm", vec![1.into(), 0.into(), 0.into(), 1.into(), 0.into(), Object::Integer(100)]),
+                Operation::new("Tj", vec![Object::string_literal("a")]),
+                Operation::new("Td", vec![Object::Integer(0), Object::Integer(-20)]),
+                Operation::new("Tj", vec![Object::string_literal("b")]),
+                Operation::new("EMC", Vec::new()),
+                Operation::new("BMC", vec![Object::Name(b"Artifact".to_vec())]),
+                Operation::new("Tm", vec![1.into(), 0.into(), 0.into(), 1.into(), 0.into(), Object::Integer(10)]),
+                Operation::new("Tj", vec![Object::string_literal("c")]),
+                Operation::new("EMC", Vec::new()),
+                Operation::new("BDC", vec![Object::Name(b"P".to_vec()), dictionary! { "MCID" => 1 }.into()]),
+                Operation::new("Tm", vec![1.into(), 0.into(), 0.into(), 1.into(), 0.into(), Object::Integer(40)]),
+                Operation::new("TJ", vec![Object::Array(vec![Object::string_literal("d")])]),
+                Operation::new("EMC", Vec::new()),
+            ],
+        }
+        .encode()
+        .unwrap();
+        let content_id = document.add_object(Stream::new(dictionary! {}, content));
+        let pages_id = document.new_object_id();
+        let page_id = document.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![Object::Integer(0), Object::Integer(0), Object::Integer(100), Object::Integer(100)],
+            "Contents" => Object::Reference(content_id),
+        });
+        let invalid_content = document.add_object(Stream::new(dictionary! {}, vec![0xff]));
+        let invalid_page = document.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "Contents" => Object::Reference(invalid_content),
+        });
+        document.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![Object::Reference(page_id), Object::Reference(invalid_page)],
+                "Count" => 2,
+            }),
+        );
+        let mut positions = page_text_positions(&document, page_id);
+        positions.sort_by_key(|(mcid, _)| *mcid);
+        assert_eq!(positions, vec![(0, 80.0), (1, 40.0)]);
+        assert!(page_text_positions(&document, invalid_page).is_empty());
+    }
+
+    #[test]
+    fn structure_destinations_convert_link_annotations_and_edges() {
+        let mut document = Document::with_version("1.7");
+        let pages_id = document.new_object_id();
+        let page_id = document.new_object_id();
+        let link_dest = document.add_object(dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Link",
+            "Dest" => Object::Array(vec![
+                Object::Reference(page_id),
+                Object::Name(b"XYZ".to_vec()),
+                Object::Integer(0),
+                Object::Integer(20),
+                Object::Integer(0),
+            ]),
+        });
+        let link_action = document.add_object(dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Link",
+            "A" => Object::Dictionary(dictionary! {
+                "S" => "GoTo",
+                "D" => Object::Array(vec![
+                    Object::Reference(page_id),
+                    Object::Name(b"FitH".to_vec()),
+                    Object::Integer(10),
+                ]),
+            }),
+        });
+        let link_uri = document.add_object(dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Link",
+            "A" => Object::Dictionary(dictionary! {
+                "S" => "URI",
+                "URI" => Object::string_literal("https://example.com"),
+            }),
+        });
+        let widget = document.add_object(dictionary! { "Subtype" => "Widget" });
+        let no_subtype = document.add_object(dictionary! { "Type" => "Annot" });
+        document.objects.insert(
+            page_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Page",
+                "Parent" => pages_id,
+                "MediaBox" => vec![Object::Integer(0), Object::Integer(0), Object::Integer(100), Object::Integer(100)],
+                "Annots" => vec![
+                    Object::Integer(1),
+                    Object::Reference((9999, 0)),
+                    Object::Reference(no_subtype),
+                    Object::Reference(widget),
+                    Object::Reference(link_dest),
+                    Object::Reference(link_action),
+                    Object::Reference(link_uri),
+                ],
+            }),
+        );
+        document.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![Object::Reference(page_id)],
+                "Count" => 1,
+            }),
+        );
+        let paragraph = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "P",
+            "Pg" => Object::Reference(page_id),
+            "K" => Object::Array(vec![Object::Dictionary(dictionary! { "Type" => "MCR", "MCID" => 0 })]),
+        });
+        let document_element = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Document",
+            "Pg" => Object::Reference(page_id),
+            "K" => Object::Reference(paragraph),
+        });
+        let struct_root = document.add_object(dictionary! {
+            "Type" => "StructTreeRoot",
+            "K" => Object::Reference(document_element),
+        });
+        let catalog = document.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+            "StructTreeRoot" => Object::Reference(struct_root),
+        });
+        document.trailer.set("Root", catalog);
+
+        apply_structure_destinations(&mut document).unwrap();
+        let converted = document.get_dictionary(link_dest).unwrap().get(b"Dest").unwrap();
+        assert!(converted.as_array().unwrap()[0].as_reference().is_ok());
+        let action = document.get_dictionary(link_action).unwrap().get(b"A").unwrap().as_dict().unwrap();
+        assert!(action.get(b"D").unwrap().as_array().unwrap()[0].as_reference().is_ok());
+        let uri_action = document.get_dictionary(link_uri).unwrap().get(b"A").unwrap().as_dict().unwrap();
+        assert_eq!(uri_action.get(b"S").unwrap().as_name().unwrap(), b"URI");
+    }
+
+    #[test]
+    fn inspection_covers_encryption_deep_trees_and_missing_children() {
+        assert!(inspect_pdf_security(b"not a pdf", None)
+            .unwrap_err()
+            .to_string()
+            .contains("cannot parse the PDF"));
+        assert!(inspect_pdf_structure(b"not a pdf", None).is_err());
+
+        let mut document = Document::load_mem(&minimal_pdf()).unwrap();
+        apply_encryption(&mut document, &PdfEncryption::new("user", "owner")).unwrap();
+        let mut encrypted = Vec::new();
+        document.save_to(&mut encrypted).unwrap();
+        assert!(inspect_pdf_structure(&encrypted, Some("wrong")).is_err());
+        assert_eq!(inspect_pdf_structure(&encrypted, Some("user")).unwrap(), Value::Array(Vec::new()));
+
+        let mut deep = Document::with_version("1.7");
+        let mut child = deep.add_object(dictionary! { "Type" => "StructElem", "S" => "P" });
+        for _ in 0..260 {
+            child = deep.add_object(dictionary! {
+                "Type" => "StructElem",
+                "S" => "P",
+                "K" => Object::Reference(child),
+            });
+        }
+        let root = deep.add_object(dictionary! { "Type" => "StructTreeRoot", "K" => Object::Reference(child) });
+        let catalog = deep.add_object(dictionary! { "Type" => "Catalog", "StructTreeRoot" => Object::Reference(root) });
+        deep.trailer.set("Root", catalog);
+        let mut bytes = Vec::new();
+        deep.save_to(&mut bytes).unwrap();
+        assert!(inspect_pdf_structure(&bytes, None)
+            .unwrap_err()
+            .to_string()
+            .contains("nested too deeply"));
+
+        let mut document = Document::with_version("1.7");
+        let integer_object = document.add_object(Object::Integer(5));
+        let string_object = document.add_object(Object::String(vec![0xFE, 0xFF, 0x00], lopdf::StringFormat::Literal));
+        let child = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "P",
+            "K" => Object::Integer(3),
+            "T" => Object::Integer(5),
+        });
+        let root = document.add_object(dictionary! {
+            "Type" => "StructTreeRoot",
+            "K" => Object::Array(vec![
+                Object::Reference(child),
+                Object::Reference((9999, 0)),
+                Object::Reference(integer_object),
+                Object::Reference(string_object),
+                Object::String(vec![0xFE, 0xFF, 0x00, 0x41], lopdf::StringFormat::Literal),
+                Object::Integer(4),
+                Object::Name(b"junk".to_vec()),
+                Object::Dictionary(dictionary! {
+                    "S" => "BibEntry",
+                    "T" => Object::String(vec![0xFE, 0xFF, 0x00], lopdf::StringFormat::Literal),
+                }),
+            ]),
+        });
+        let catalog = document.add_object(dictionary! {
+            "Type" => "Catalog",
+            "StructTreeRoot" => Object::Reference(root),
+        });
+        document.trailer.set("Root", catalog);
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+        let tree = inspect_pdf_structure(&bytes, None).unwrap();
+        let items = tree.as_array().unwrap();
+        assert_eq!(items.len(), 4, "{tree:?}");
+        assert_eq!(items[0].get("role").and_then(Value::as_str), Some("P"));
+        assert!(items[0].get("title").is_none(), "{tree:?}");
+        assert_eq!(items[3].get("title").and_then(Value::as_str), Some("\0"));
+
+        let mut font_document = Document::with_version("1.7");
+        let first = font_document.add_object(dictionary! { "BaseFont" => "FirstDescendant" });
+        let stream = font_document.add_object(Stream::new(dictionary! {}, vec![1u8; 4]));
+        let descriptor = font_document.add_object(dictionary! {
+            "FontFile2" => Object::Reference(stream),
+        });
+        let second = font_document.add_object(dictionary! {
+            "BaseFont" => "SecondDescendant",
+            "FontDescriptor" => Object::Reference(descriptor),
+        });
+        let font = dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type0",
+            "DescendantFonts" => vec![Object::Reference(first), Object::Reference(second)],
+        };
+        let (name, file) = audit_type0_font(&font_document, &font);
+        assert_eq!(name, "FirstDescendant");
+        assert_eq!(file.as_deref(), Some("FontFile2"));
+    }
 }

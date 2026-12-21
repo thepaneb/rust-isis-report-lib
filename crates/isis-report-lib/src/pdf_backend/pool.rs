@@ -420,4 +420,45 @@ mod tests {
         }
         assert_eq!(counter.load(Ordering::Relaxed), 0);
     }
+
+    #[test]
+    fn worker_threads_exit_on_closed_channels_and_timeouts() {
+        let handle = spawn_worker(0, None).unwrap();
+        let thread = handle.thread.lock().unwrap().take().unwrap();
+        drop(handle);
+        thread.join().unwrap();
+
+        let handle = spawn_worker(1, Some(Duration::from_millis(15))).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        let thread = handle.thread.lock().unwrap().take().unwrap();
+        drop(handle);
+        thread.join().unwrap();
+    }
+
+    #[test]
+    fn shutdown_joins_started_workers_and_invalidate_handles_missing_pool() {
+        let (sender, mut receiver) = mpsc::unbounded_channel::<PoolMessage>();
+        let thread = std::thread::spawn(move || {
+            while let Some(message) = futures::executor::block_on(receiver.recv()) {
+                if matches!(message, PoolMessage::Shutdown) {
+                    break;
+                }
+            }
+        });
+        let pool = PdfPool {
+            workers: vec![WorkerHandle {
+                sender,
+                in_flight: Arc::new(AtomicUsize::new(0)),
+                thread: Mutex::new(Some(thread)),
+            }],
+        };
+        pool.shutdown();
+
+        let (fake, _receivers) = fake_workers(1);
+        let fake = Arc::new(fake);
+        invalidate_pool(&fake);
+        let profile = create_profile_dir().unwrap();
+        assert!(profile.is_dir());
+        std::fs::remove_dir_all(profile).unwrap();
+    }
 }
