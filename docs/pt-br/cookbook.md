@@ -183,6 +183,35 @@ O selo é um envelope de origem/integridade anexado depois do `%%EOF`, não uma
 assinatura PAdES. A verificação nunca entra em panic: confira `info.valid` e
 `info.reason`.
 
+## Estilos de cabeçalho, título, subtítulo e resumo
+
+`meta.style` define cores e tipografia para quatro locais do relatório. Cores
+aceitam `#rgb` ou `#rrggbb` (normalizadas em minúsculas), flags são booleanos, e
+chaves ou cores inválidas falham na validação.
+
+```json
+{
+  "meta": {
+    "title": "Sales",
+    "sub_title": "FY26",
+    "style": {
+      "header": {"background": "#123456", "color": "#ffffff", "bold": true, "italic": false},
+      "title": {"color": "#0a2f46", "italic": true},
+      "subtitle": {"color": "#646c79"},
+      "summary": {"background": "#f5f5f5", "bold": true}
+    }
+  },
+  "layout": {"v": {"label": "V", "format_mask": "int", "aggregate": "sum"}},
+  "data": [{"v": 1}]
+}
+```
+
+No HTML os estilos mapeiam para as células de cabeçalho, título, subtítulo e o
+bloco `.summary`. No XLSX valem para as linhas de cabeçalho de todas as
+planilhas, linhas de título, linhas de subtítulo das tabelas e linhas de dados
+da planilha Summary; o fundo do cabeçalho usa o brand color do tema (ou
+`#0A2F46`) quando não definido.
+
 ## Templates customizados e componentes
 
 Coloque seus próprios templates sobre os embutidos com `--template-dir` (ou

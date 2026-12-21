@@ -128,7 +128,10 @@ Action e a configuração MCP. Os destaques:
   aceita os sete nomes embutidos (`default`, `mono`, `forest`, `sunset`, `ocean`,
   `slate`, `midnight`) ou um objeto parcial de tokens mesclado sobre os padrões,
   com `meta.accent_color` ainda prevalecendo. Os tokens de tema valem para HTML
-  e para o preenchimento de marca do cabeçalho XLSX.
+  e para o preenchimento de marca do cabeçalho XLSX. `meta.style` suporta
+  `header`, `title`, `subtitle` e `summary` com `color`, `background`, `bold` e
+  `italic` em HTML e XLSX (validado e normalizado; o fundo do cabeçalho usa o
+  brand color do tema por padrão).
 - **Opções de XLSX:** `XlsxOptions` adiciona `reproducible`, `excel_table`,
   `totals_formula`, `merge_title` e `native_sparklines` (flags da CLI
   `--reproducible`, `--excel-table`, `--totals-formula`, `--merge-title`,

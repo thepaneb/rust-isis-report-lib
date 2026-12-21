@@ -127,7 +127,10 @@ GitHub Action and MCP setup. The highlights:
   built-in names (`default`, `mono`, `forest`, `sunset`, `ocean`, `slate`,
   `midnight`) or a partial token object merged over the defaults, with
   `meta.accent_color` still winning. Theme tokens apply to HTML and the XLSX
-  header brand fill.
+  header brand fill. `meta.style` supports `header`, `title`, `subtitle` and
+  `summary` with `color`, `background`, `bold` and `italic` in HTML and XLSX
+  (validated and normalized; the header background defaults to the theme brand
+  color).
 - **XLSX options:** `XlsxOptions` adds `reproducible`, `excel_table`,
   `totals_formula`, `merge_title` and `native_sparklines` (CLI flags
   `--reproducible`, `--excel-table`, `--totals-formula`, `--merge-title`,

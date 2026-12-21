@@ -182,6 +182,34 @@ assert!(info.valid);
 The seal is an origin/integrity envelope appended after `%%EOF`, not a PAdES
 signature. Verification never panics: check `info.valid` and `info.reason`.
 
+## Header, title, subtitle and summary styles
+
+`meta.style` sets colors and typography for four report locations. Colors
+accept `#rgb` or `#rrggbb` (normalized to lowercase), flags are booleans, and
+invalid keys or colors fail validation.
+
+```json
+{
+  "meta": {
+    "title": "Sales",
+    "sub_title": "FY26",
+    "style": {
+      "header": {"background": "#123456", "color": "#ffffff", "bold": true, "italic": false},
+      "title": {"color": "#0a2f46", "italic": true},
+      "subtitle": {"color": "#646c79"},
+      "summary": {"background": "#f5f5f5", "bold": true}
+    }
+  },
+  "layout": {"v": {"label": "V", "format_mask": "int", "aggregate": "sum"}},
+  "data": [{"v": 1}]
+}
+```
+
+In HTML the styles map to the header cells, title, subtitle and the `.summary`
+block. In XLSX they apply to the header rows on every sheet, title rows, table
+subtitle rows and the data rows of the Summary sheet; the header background
+falls back to the theme brand color (or `#0A2F46`) when unset.
+
 ## Custom templates and components
 
 Layer your own templates over the bundled ones with `--template-dir` (or
