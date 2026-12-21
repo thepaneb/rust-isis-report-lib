@@ -15,9 +15,9 @@ Enable the feature in `Cargo.toml`:
 
 ```toml
 [dependencies]
-isis-report-lib = { version = "0.2", features = ["polars"] }
+isis-report-lib = { version = "2", features = ["polars"] }
 # or
-isis-report-lib = { version = "0.2", features = ["duckdb"] }
+isis-report-lib = { version = "2", features = ["duckdb"] }
 ```
 
 ## Polars
@@ -32,7 +32,7 @@ fn payload(df: &DataFrame) -> isis_report_lib::Result<Value> {
 ```
 
 `from_polars` keeps the dataframe column order and maps the supported Polars
-dtypes to [`Value`](https://docs.rs/isis-report-lib/0.2.2/isis_report_lib/value/enum.Value.html).
+dtypes to [`Value`](https://docs.rs/isis-report-lib/latest/isis_report_lib/enum.Value.html).
 
 ## DuckDB
 
@@ -96,11 +96,6 @@ The first row of the sheet is the header row; `None` selects the first sheet.
 Integers, floats, booleans and text keep their type, Excel dates become
 `Value::DateTime` and error cells become their error text.
 
-## Related
-
-- [Input adapters on docs.rs](https://docs.rs/isis-report-lib/0.2.2/isis_report_lib/inputs/index.html)
-- [Python migration guide](migration-python.md)
-
 ## XML
 
 ```rust
@@ -116,3 +111,8 @@ by `record_tag`): child elements become fields with their full text and
 attributes become `@name` fields. Values are lightly coerced like the CSV
 adapter. Documents with a DOCTYPE or entity declarations are rejected, and the
 input is capped at the default payload size.
+
+## Related
+
+- [Input adapters on docs.rs](https://docs.rs/isis-report-lib/latest/isis_report_lib/inputs/index.html)
+- [Python migration guide](migration-python.md)

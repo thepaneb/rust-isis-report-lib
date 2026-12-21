@@ -1,6 +1,6 @@
 # Migrando do JasperReports
 
-O JasperReports (`.jrxml`) é uma engine de template orientada a página: você descreve bandas, campos, expressões e estilos, e a engine posiciona tudo. O `isis-report-lib` é orientado a dados: você envia um payload (`meta` + `layout`/`sections` + `data`) e escolhe a saída (PDF, HTML, XLSX, CSV ou texto). A tabela abaixo mapeia os conceitos usuais de JRXML para os equivalentes.
+O JasperReports (`.jrxml`) é uma engine de template orientada a página: você descreve bandas, campos, expressões e estilos, e a engine posiciona tudo. O `isis-report-lib` é orientado a dados: você envia um payload (`meta` + `layout`/`sections` + `data`) e escolhe a saída (PDF, HTML, XLSX, CSV, texto, Markdown, JSON/JSONL ou Parquet). A tabela abaixo mapeia os conceitos usuais de JRXML para os equivalentes.
 
 | JasperReports | isis-report-lib |
 | --- | --- |

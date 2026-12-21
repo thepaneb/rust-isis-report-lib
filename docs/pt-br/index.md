@@ -2,8 +2,8 @@
 
 `isis-report-lib` é uma porta em Rust da biblioteca Python de mesmo nome:
 relatórios tabulares com layouts hierárquicos, renderizados em HTML, PDF, XLSX,
-CSV e texto puro. A biblioteca Python continua sendo a referência de
-comportamento.
+CSV, texto puro, Markdown, JSON/JSONL e Parquet. A biblioteca Python continua
+sendo a referência de comportamento.
 
 O crate também traz um backend de PDF com perfis de conformidade (PDF/A,
 PDF/UA), anexos, criptografia AES-256 e um selo de assinatura à prova de

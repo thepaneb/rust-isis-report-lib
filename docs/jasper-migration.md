@@ -3,7 +3,8 @@
 JasperReports (`.jrxml`) is a page-oriented templating engine: you describe
 bands, fields, expressions and styles, and the engine lays them out.
 `isis-report-lib` is data-first: you send one payload (`meta` + `layout`/
-`sections` + `data`) and choose the output (PDF, HTML, XLSX, CSV or text). The
+`sections` + `data`) and choose the output (PDF, HTML, XLSX, CSV, text,
+Markdown, JSON/JSONL or Parquet). The
 table below maps the usual JRXML concepts onto their equivalents.
 
 | JasperReports | isis-report-lib |

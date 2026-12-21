@@ -11,10 +11,10 @@ accordingly. The Python reference has its own [comparison page](https://thepaneb
 | --- | --- | --- | --- | --- | --- |
 | **Layout model** | MiniJinja HTML + hierarchical data | HTML/CSS | Typst markup | Rust API | Python API |
 | **PDF engine** | Chromium via CDP (default); in-process fulgur (experimental) | own renderer | own engine | own writer | own renderer |
-| **Browser required** | Only for PDF (not for HTML/XLSX/CSV/text) | No | No | No | No |
+| **Browser required** | Only for PDF; every other output runs in-process | No | No | No | No |
 | **CSS support** | Full Chromium | CSS Paged Media | Typst styles, not CSS | None | Own styles |
 | **JavaScript** | Disabled at render | Not executed | Not applicable | Not applicable | Not applicable |
-| **Outputs** | PDF, HTML, XLSX, CSV, plain text | PDF, PNG | PDF, PNG, SVG | PDF | PDF (+ bitmap) |
+| **Outputs** | PDF, HTML, XLSX, CSV, plain text, Markdown, JSON/JSONL, Parquet | PDF, PNG | PDF, PNG, SVG | PDF | PDF (+ bitmap) |
 | **Nested records** | Built in (groups to sections/tables) | Manual | Manual | Manual | Manual |
 | **Tables + totals** | Built in (`aggregate`, crosstab) | Manual HTML | Manual | Manual | Platypus tables |
 | **Charts** | Inline SVG (PDF/HTML); native Excel charts (XLSX) | External/HTML | Native | External | External |
@@ -25,7 +25,7 @@ accordingly. The Python reference has its own [comparison page](https://thepaneb
 ## When to choose each
 
 **isis-report-lib** - data-heavy reports made of nested records, where the same
-payload must also produce XLSX/CSV/text, and where you want quotas, a
+payload must also produce XLSX/CSV/text/Markdown/JSON/Parquet, and where you want quotas, a
 tamper-evident seal, PDF/A or PDF/UA without writing the post-processing. The
 PDF cost is Chromium (or the experimental fulgur renderer); everything else runs
 without a browser.

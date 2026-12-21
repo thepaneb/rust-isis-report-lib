@@ -9,14 +9,15 @@ aqui em vez de no docs.rs:
 | `duckdb` | `from_duckdb`, `from_duckdb_connection` | O `libduckdb-sys` baixa uma biblioteca pré-compilada no build, mas o sandbox do docs.rs não tem rede. |
 | `parquet` | `from_parquet` | Depende de `arrow`, que o docs.rs não compila com suporte a Parquet. |
 | `excel` | `from_excel`, `from_excel_reader` | O `calamine` é mantido fora do build do docs.rs. |
+| `xml` | `from_xml`, `from_xml_str` | O `roxmltree` é mantido fora do build do docs.rs. |
 
 Habilite a feature no `Cargo.toml`:
 
 ```toml
 [dependencies]
-isis-report-lib = { version = "0.2", features = ["polars"] }
+isis-report-lib = { version = "2", features = ["polars"] }
 # ou
-isis-report-lib = { version = "0.2", features = ["duckdb"] }
+isis-report-lib = { version = "2", features = ["duckdb"] }
 ```
 
 ## Polars
@@ -31,7 +32,7 @@ fn payload(df: &DataFrame) -> isis_report_lib::Result<Value> {
 ```
 
 `from_polars` mantém a ordem das colunas do dataframe e mapeia os dtypes Polars
-suportados para [`Value`](https://docs.rs/isis-report-lib/0.2.2/isis_report_lib/value/enum.Value.html).
+suportados para [`Value`](https://docs.rs/isis-report-lib/latest/isis_report_lib/enum.Value.html).
 
 ## DuckDB
 
@@ -95,7 +96,23 @@ A primeira linha da planilha é o cabeçalho; `None` seleciona a primeira aba.
 Inteiros, floats, booleanos e texto mantêm o tipo, datas do Excel viram
 `Value::DateTime` e células de erro viram o texto do erro.
 
+## XML
+
+```rust
+use isis_report_lib::{from_xml, Value};
+
+fn payload() -> isis_report_lib::Result<Value> {
+    from_xml("sales.xml", None, None, Some("row"))
+}
+```
+
+Cada filho direto do elemento raiz vira um registro (ou apenas os nomeados por
+`record_tag`): elementos filhos viram campos com o texto completo e atributos
+viram campos `@nome`. Os valores têm coerção leve como no adaptador CSV.
+Documentos com DOCTYPE ou declarações de entidade são rejeitados, e a entrada é
+limitada ao tamanho padrão de payload.
+
 ## Relacionados
 
-- [Adaptadores de entrada no docs.rs](https://docs.rs/isis-report-lib/0.2.2/isis_report_lib/inputs/index.html)
+- [Adaptadores de entrada no docs.rs](https://docs.rs/isis-report-lib/latest/isis_report_lib/inputs/index.html)
 - [Guia de migração do Python](migration-python.md)

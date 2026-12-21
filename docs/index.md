@@ -1,8 +1,9 @@
 # Introduction
 
 `isis-report-lib` is a Rust port of the Python library of the same name:
-tabular reports with hierarchical layouts, rendered to HTML, PDF, XLSX, CSV and
-plain text. The Python library remains the behavioral reference.
+tabular reports with hierarchical layouts, rendered to HTML, PDF, XLSX, CSV,
+plain text, Markdown, JSON/JSONL and Parquet. The Python library remains the
+behavioral reference.
 
 The crate also ships a PDF backend with conformance profiles (PDF/A, PDF/UA),
 attachments, AES-256 encryption, and a tamper-evident signature seal.

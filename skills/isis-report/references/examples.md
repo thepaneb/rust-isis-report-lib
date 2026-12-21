@@ -30,6 +30,35 @@
 }
 ```
 
+## Theme, missing fields and exact rounding
+
+```json
+{
+  "meta": {"title": "Orders", "locale": "en-US", "theme": {"brand_color": "#0b5c8a"}},
+  "layout": {
+    "product": {"label": "Product", "format_mask": "str"},
+    "note": {"label": "Note", "hide_if_missing": true},
+    "amount": {"label": "Amount", "format_mask": "currency", "aggregate": "sum", "rounding": "half_up", "decimal": true}
+  },
+  "data": [
+    {"product": "Pen", "amount": 12.345},
+    {"product": "Pencil", "note": "Backorder", "amount": 3.0}
+  ]
+}
+```
+
+## Funnel and histogram charts
+
+```json
+{
+  "meta": {"title": "Charts", "locale": "en-US"},
+  "sections": [
+    {"type": "chart", "title": "Pipeline", "chart": {"kind": "funnel", "labels": ["Leads", "Qualified", "Won"], "values": [120, 45, 18]}},
+    {"type": "chart", "title": "Scores", "chart": {"kind": "histogram", "values": [1, 2, 2, 3, 4, 5, 6], "bins": 3}}
+  ]
+}
+```
+
 ## RTL and localized numbers
 
 ```json
@@ -56,3 +85,7 @@
   "data": [{"company": "ACME", "orders": [{"order": 1, "amount": 10.1}, {"order": 2, "amount": 20.2}]}]
 }
 ```
+
+Any payload can be exported to Markdown/JSON/JSONL with
+`isis-report generate --format ...`, validated with `isis-report validate
+--json`, and compared with `isis-report diff`.

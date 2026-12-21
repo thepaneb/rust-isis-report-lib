@@ -12,10 +12,10 @@ referência em Python tem sua própria
 | --- | --- | --- | --- | --- | --- |
 | **Modelo de layout** | HTML MiniJinja + dados hierárquicos | HTML/CSS | Markup Typst | API Rust | API Python |
 | **Engine de PDF** | Chromium via CDP (padrão); fulgur in-process (experimental) | engine própria | engine própria | writer próprio | engine própria |
-| **Precisa de navegador** | Só para PDF (não para HTML/XLSX/CSV/texto) | Não | Não | Não | Não |
+| **Precisa de navegador** | Só para PDF; as demais saídas rodam in-process | Não | Não | Não | Não |
 | **Suporte a CSS** | Chromium completo | CSS Paged Media | estilos Typst, não CSS | Nenhum | Estilos próprios |
 | **JavaScript** | Desabilitado na renderização | Não executa | Não aplicável | Não aplicável | Não aplicável |
-| **Saídas** | PDF, HTML, XLSX, CSV, texto puro | PDF, PNG | PDF, PNG, SVG | PDF | PDF (+ bitmap) |
+| **Saídas** | PDF, HTML, XLSX, CSV, texto puro, Markdown, JSON/JSONL, Parquet | PDF, PNG | PDF, PNG, SVG | PDF | PDF (+ bitmap) |
 | **Registros aninhados** | Embutido (grupos → seções/tabelas) | Manual | Manual | Manual | Manual |
 | **Tabelas + totais** | Embutido (`aggregate`, crosstab) | HTML manual | Manual | Manual | Tabelas Platypus |
 | **Gráficos** | SVG inline (PDF/HTML); gráficos nativos do Excel (XLSX) | Externo/HTML | Nativo | Externo | Externo |
@@ -26,7 +26,7 @@ referência em Python tem sua própria
 ## Quando escolher cada um
 
 **isis-report-lib** - relatórios com muitos dados feitos de registros aninhados,
-quando o mesmo payload também precisa virar XLSX/CSV/texto, e quando você quer
+quando o mesmo payload também precisa virar XLSX/CSV/texto/Markdown/JSON/Parquet, e quando você quer
 quotas, um selo à prova de adulteração, PDF/A ou PDF/UA sem escrever o
 pós-processamento. O custo do PDF é o Chromium (ou o renderer fulgur
 experimental); o resto roda sem navegador.

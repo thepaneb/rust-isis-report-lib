@@ -8,22 +8,28 @@ the common entry points and calls out the differences.
 
 ```toml
 [dependencies]
-isis-report-lib = { version = "1.3.0", features = ["cli"] }
+isis-report-lib = { version = "2", features = ["cli"] }
 ```
 
 | Feature | Enables |
 | --- | --- |
 | `pdf` | Chromium/CDP PDF backend |
 | `xlsx` | Native Excel workbook, charts and data bars |
+| `parquet` | `from_parquet`, `generate_parquet` / `write_parquet` (also implies `arrow`) |
 | `email` | CSS inlining for email-friendly HTML |
 | `sign` | Ed25519 signatures (HMAC-SHA256 is always available) |
+| `barcode` | `qr_code` SVG helper |
 | `arrow` | `from_arrow_batch` |
+| `excel` | `from_excel` / `from_excel_reader` |
+| `xml` | `from_xml` / `from_xml_str` |
 | `polars` | `from_polars` |
 | `duckdb` | `from_duckdb` / `from_duckdb_connection` |
 | `sqlite` | `from_sqlite` / `from_sqlite_connection` |
 | `schema` | Payload JSON Schema (default) |
+| `mcp` | `isis-report-mcp` stdio MCP server |
+| `python` | PyO3 extension module (`isis_report_rs`) |
 | `weasyprint-cli` | Optional external `weasyprint` shim |
-| `cli` | `isis-report` binary plus all browser/export features |
+| `cli` | `isis-report` binary with PDF, XLSX, email and signing support |
 
 The Python extras map to features: `[xlsx]` -> `xlsx`, `[email]` -> `email`,
 `[sign]` -> `sign`, `[arrow]` -> `arrow`, etc.
@@ -70,8 +76,12 @@ of raising exceptions:
 | `render_html(payload)` | `render_html(&payload, None, "tabular.jinja", false, None)?` |
 | `render_text(payload)` | `render_text(&payload, true, None)?` |
 | `generate_csv(payload)` | `generate_csv(&payload, ',', false, None)?` |
+| `generate_markdown(payload)` | `generate_markdown(&payload, None)?` |
+| `generate_json(payload)` | `generate_json(&payload, None)?` |
+| `generate_jsonl(payload)` | `generate_jsonl(&payload, None)?` |
 | `generate_xlsx(payload)` | `generate_xlsx(&payload, None)?` |
 | `generate_pdf(payload)` | `generate_pdf(&payload, None)?` |
+| `write_parquet(payload, stream)` | `generate_parquet(&payload, None, None)?` / `write_parquet(&payload, None, writer, None)?` |
 | `agenerate_csv(payload)` | `agenerate_csv(...)` (alias, sync in Rust) |
 | `render_html_from_toon(text)` | `render_html_from_toon(text, ...) ?` |
 | `prepare_report(payload)` | `prepare_report(&payload, None)?` |
@@ -81,6 +91,43 @@ of raising exceptions:
 `Value::from_json(serde_json::json!({...}))` or parse a TOON document with
 `parse_toon(text)`. Both `render_html` and `generate_*` validate the payload
 envelope, so unknown keys and mistyped values fail closed before rendering.
+
+### Additional exports, options and toolbox
+
+The post-2.0 additions round out the Python exports and add a local toolbox:
+
+- **Exports:** `generate_markdown`, `generate_json`, `generate_jsonl` and
+  `generate_parquet` (`write_parquet`; feature `parquet`) match the Python
+  Markdown, JSON, JSON Lines and Parquet outputs. The CLI exposes them as
+  `--format markdown|json|jsonl|parquet` and reads Markdown tables with
+  `--input-format markdown` (or a `.md`/`.markdown` path).
+- **Preview and validation:** `isis-report serve <input> [--open] [--watch]`
+  re-renders HTML locally, `isis-report init [dir]` scaffolds a starter project,
+  `isis-report schema` prints the payload JSON Schema, `isis-report validate <input> [--json]`
+  validates and summarizes a payload, and `isis-report lint <template> --input <payload>`
+  checks a template against the rendering context.
+- **Comparison and inspection:** `isis-report diff <left> <right> [--format html|csv|text|markdown|json|jsonl]`
+  prints a unified diff of two payloads, `isis-report chart <spec.json>` renders
+  any chart spec to SVG, `isis-report structure <pdf> [--json]` dumps a PDF
+  structure tree, and `isis-report skill [--output FILE]` prints the bundled
+  agent skill.
+- **MCP:** the `mcp` feature builds `isis-report-mcp`, exposing `render_html`,
+  `render_text`, `generate_csv`, `generate_markdown`, `generate_json`,
+  `generate_jsonl`, `render_chart`, `diff_payloads`, `validate_payload`,
+  `export_xlsx` and `write_parquet`, plus the `isis-report://skill` and
+  `isis-report://payload-schema` resources.
+- **Formatting and layout extras:** field options `hide_if_missing`, `markdown`,
+  `rounding` and `decimal` behave as in Python. `meta.theme` accepts the seven
+  built-in names (`default`, `mono`, `forest`, `sunset`, `ocean`, `slate`,
+  `midnight`) or a partial token object merged over the defaults, with
+  `meta.accent_color` still winning. Theme tokens apply to HTML; the XLSX brand
+  fill is not applied yet.
+- **XLSX options:** `XlsxOptions` adds `reproducible`, `excel_table`,
+  `totals_formula`, `merge_title` and `native_sparklines` (CLI flags
+  `--reproducible`, `--excel-table`, `--totals-formula`, `--merge-title`,
+  `--native-sparklines`), and native charts honor `area`, `scatter`, `radar` and
+  `stacked` kinds plus `x_title`, `y_title`, `width`, `height`, `style` and
+  `legend`.
 
 ### Async
 
@@ -361,6 +408,7 @@ not exposed.
 | `from_csv(path)` | `from_csv(path, meta, layout, delimiter)` |
 | `from_csv(handle)` | `from_csv_reader(reader, meta, layout, delimiter)` |
 | `from_jsonl(path)` | `from_jsonl(path, meta, layout)` |
+| `from_markdown(path)` | `from_markdown(path, meta, layout, table, coerce)` / `from_markdown_str(text, meta, layout, table, coerce)` |
 | `from_dataframe(df)` | not provided (pandas is Python-only) |
 | `from_polars(df)` / `from_arrow(t)` | `from_polars(df)` / `from_arrow_batch(&[RecordBatch])` |
 | `from_duckdb(conn, sql)` | `from_duckdb(conn, sql)` / `from_duckdb_connection(...)` |
@@ -370,9 +418,10 @@ not exposed.
 other database adapter. Dates and decimals from columnar/database inputs stay
 native; JSON/TOON dates stay strings.
 
-`from_polars` and `from_duckdb*` are feature-gated and intentionally not built
-on docs.rs. See [feature-gated input adapters](feature-gated-inputs.md) for
-signatures, examples and the docs.rs limitation.
+`from_polars`, `from_duckdb*`, `from_parquet`, `from_excel` and `from_xml` are
+feature-gated and intentionally not built on docs.rs. See
+[feature-gated input adapters](feature-gated-inputs.md) for signatures, examples
+and the docs.rs limitation.
 
 ## Signing
 
@@ -397,9 +446,19 @@ cargo install isis-report-lib --features cli
 isis-report generate report.json -o report.pdf
 isis-report generate report.json --format xlsx -o report.xlsx
 isis-report generate report.json --format csv --bom
+isis-report generate report.json --format markdown -o report.md
+isis-report generate report.json --format json -o report-data.json
 isis-report render report.toon --format html -o report.html
 isis-report render report.json --format text
+isis-report validate report.json --json
+isis-report diff before.json after.json --format html
+isis-report chart chart-spec.json -o chart.svg
+isis-report structure report.pdf --json
 isis-report schema --output schema.json
+isis-report lint tabular.jinja --input report.json
+isis-report init my-report
+isis-report serve report.json --open --watch
+isis-report skill --output SKILL.md
 isis-report keygen --kind hmac --output key.bin
 isis-report sign report.pdf --key-file key.bin -o report.signed.pdf
 isis-report verify report.signed.pdf --key-file key.bin --json
@@ -407,8 +466,9 @@ cat rows.jsonl | isis-report generate - --input-format jsonl --format csv -o -
 cat report.json | isis-report render - --input-format json -o -
 ```
 
-`-` reads stdin and `-o -` writes stdout for CSV, text and HTML. Stdin requires
-an explicit `--input-format`; PDF/XLSX require a file path.
+`-` reads stdin and `-o -` writes text outputs to stdout. Stdin requires an
+explicit `--input-format`; PDF/XLSX require a file path, and Parquet requires the
+`parquet` feature (install with `--features cli,parquet`).
 
 PDF flags: `--page-format`, `--header-template`, `--footer-template`,
 `--allowed-hosts` (repeatable), `--debug-dir`, `--pdf-ua`, `--pdf-ua-2`, `--pdf-a <1a|1b|2a|2b|2u|3a|3b|3u|4|4e|4f>`,
@@ -452,6 +512,11 @@ intentional differences listed below.
 - **Errors/logs:** returned as `Error` values; payload values are not echoed.
 - **Custom templates:** Jinja-compatible minijinja templates, but Python object
   introspection and unsafe constructs are blocked.
+- **Bundled components:** Python ships `components.jinja` (`cover`, `kpi_grid`,
+  `signature_block`, `disclaimer`); Rust does not bundle it yet, so templates
+  importing it need local copies until parity lands.
+- **Themes:** `meta.theme` tokens apply to HTML; the Python XLSX theme fill is
+  not implemented yet (see the [parity audit](parity.md)).
 - **Non-exhaustive options:** public option structs and enums are
   `#[non_exhaustive]` since `0.10.0`. Use `Default` plus builders (or field
   mutation) instead of struct literals, and add a wildcard arm when matching
@@ -465,3 +530,5 @@ intentional differences listed below.
 4. Replace pandas/DBAPI adapters with `from_rows` or a supported adapter.
 5. Move Playwright-specific launch arguments into `PdfOptions`.
 6. Call `shutdown_pdf_pool()` on long-lived process shutdown.
+7. Validate migrated payloads with `isis-report validate --json` and compare
+   outputs with `isis-report diff` (or the MCP tools).

@@ -1,9 +1,10 @@
 # Vindo do ReportLab ou WeasyPrint
 
 Esta biblioteca não é uma API de canvas: você descreve o relatório (metadados,
-layout, dados) e ela renderiza HTML, PDF, XLSX, CSV e texto a partir da mesma
-descrição. Se você vem de uma biblioteca de PDF imperativa, esta página mapeia
-os conceitos e mostra o mesmo documento em cada ferramenta.
+layout, dados) e ela renderiza HTML, PDF, XLSX, CSV, texto, Markdown, JSON/JSONL
+e Parquet a partir da mesma descrição. Se você vem de uma biblioteca de PDF
+imperativa, esta página mapeia os conceitos e mostra o mesmo documento em cada
+ferramenta.
 
 ## Mapeamento de conceitos
 
@@ -14,7 +15,7 @@ os conceitos e mostra o mesmo documento em cada ferramenta.
 | `ParagraphStyle`, `TableStyle` | Regras CSS | Opções de campo (`alignment`, `format_mask`, `cell_rules`) e templates MiniJinja |
 | Callbacks `onPage` | Margin boxes `@page` | Templates de header/footer em `PdfOptions` e o rodapé localizado padrão |
 | `canvas.drawString` para números de página | `counter(page)` | Template de footer do Chromium (`pageNumber`/`totalPages`) |
-| Imagens do `matplotlib` para gráficos | Imagens externas | Seções `chart` (SVG inline) e a máscara `sparkline` |
+| Imagens do `matplotlib` para gráficos | Imagens externas | Seções `chart` (SVG inline, 16 tipos) e a máscara `sparkline` |
 | Larguras de coluna manuais | Tabelas CSS | Layout automático a partir da definição do layout |
 | `pdfencrypt` | - | `PdfEncryption` (AES-256) |
 | Ghostscript para PDF/A | - | `PdfProfile::with_pdf_a(PdfAConformance::...)` |
@@ -72,7 +73,7 @@ let pdf = report.export_pdf(&PdfOptions::default())?;
 ```
 
 O total é calculado pelo `aggregate`, a moeda vem de `meta.locale`, e o mesmo
-`report` também produz HTML, CSV, XLSX e texto.
+payload também produz HTML, CSV, XLSX, texto, Markdown, JSON/JSONL e Parquet.
 
 ## Header, footer e números de página
 
@@ -100,7 +101,10 @@ não é marcado.
  "chart": {"kind": "bar", "labels": ["Q1", "Q2"], "values": [310000, 355000]}}
 ```
 
-Gráficos `bar`, `line` e `pie` são suportados, além da máscara `sparkline`.
+Gráficos `bar` (vertical ou horizontal), `line`, `area`, `scatter`, `pie`,
+`donut`, `gauge`, `stacked`, `heatmap`, `radar`, `waterfall`, `treemap`,
+`funnel`, `bullet`, `boxplot` e `histogram` são suportados, além da máscara
+`sparkline` e de códigos QR via feature `barcode`.
 
 ## PDFs de arquivamento e criptografados
 
@@ -123,8 +127,9 @@ antes de renderizar.
   precisa de um template customizado (`RenderOptions::with_template_dir`).
 - **PDF precisa do Chromium** (ou do renderizador fulgur in-process
   experimental), enquanto ReportLab e WeasyPrint trazem o próprio renderizador.
-- **Você ganha** um payload para cinco saídas, tabelas, agregados, crosstab,
-  notas, gráficos, quotas e selo de assinatura embutidos.
+- **Você ganha** um payload para todas as saídas (HTML, PDF, XLSX, CSV, texto,
+  Markdown, JSON/JSONL e Parquet), tabelas, agregados, crosstab, notas,
+  gráficos, quotas e selo de assinatura embutidos.
 - A referência em Python tem o mesmo contrato de payload, então um payload pode
   transitar entre as duas implementações.
 
