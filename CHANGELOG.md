@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
   `sunset`, `ocean`, `slate`, `midnight`) or a token object (brand color, strips, header contrast, font),
   applied through `normalize_theme`; partial token objects merge over the default tokens, and `meta.accent_color` still wins.
 - XLSX header branding now follows `meta.theme` (`theme_tokens.brand_color`), falling back to `#0A2F46`, matching the Python workbook.
+- `meta.style` is validated and normalized during payload preparation (`header`/`title`/`subtitle`/`summary` accept `#rgb`/`#rrggbb` colors and boolean `bold`/`italic`); XLSX workbooks apply it to header rows, title rows, subtitle rows and Summary data rows, with the header background falling back to the theme brand color.
 - Reusable template components: the crate bundles `components.jinja` with the Python-compatible `cover`, `signature_block`, `disclaimer` and `kpi_grid` macros for custom templates (`template_dir`), with autoescaped values and locale-aware `fmt` formatting.
 - Row-level style rules: `$row_rules` on a layout level match a row and apply `color`/`background`/`bold`/`italic` to the HTML table rows and the XLSX cells (`normalize_row_rules`, `match_row_rule`, `row_style`).
 - Field `tooltip` (static text) and `tooltip_field` (another field's value) render as `title` attributes on the HTML detail cells.
