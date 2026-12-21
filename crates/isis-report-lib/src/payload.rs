@@ -21,7 +21,7 @@ pub const DEFAULT_MAX_ROWS: usize = 1_000_000;
 pub const DEFAULT_MAX_BYTES: usize = 64 * 1024 * 1024;
 
 const LIMIT_KEYS: [&str; 2] = ["max_rows", "max_bytes"];
-const META_KEYS: [&str; 20] = [
+const META_KEYS: [&str; 21] = [
     "title",
     "sub_title",
     "company",
@@ -35,6 +35,7 @@ const META_KEYS: [&str; 20] = [
     "currency",
     "accent_color",
     "theme",
+    "style",
     "logo",
     "watermark",
     "printed_at",
@@ -430,6 +431,8 @@ fn validate_meta(meta: &Value, problems: &mut Problems) {
             problems.push("meta.mode", "Input should be a valid string");
         } else if key == "theme" && !(value.is_null() || value.is_string() || value.is_object()) {
             problems.push("meta.theme", "Input should be a valid string or dictionary");
+        } else if key == "style" && !(value.is_null() || value.is_object()) {
+            problems.push("meta.style", "Input should be a valid dictionary");
         } else if string_field && !is_string_or_null(value) {
             problems.push(&format!("meta.{key}"), "Input should be a valid string");
         }
@@ -519,6 +522,13 @@ pub fn with_meta_defaults(meta: Option<&Value>) -> Result<Meta> {
     if let Some(theme) = object.get("theme").cloned() {
         if let Some(tokens) = crate::themes::normalize_theme(Some(&theme))? {
             object.insert("theme_tokens".to_string(), tokens);
+        }
+    }
+
+    if let Some(style) = object.get("style").cloned() {
+        if !style.is_null() {
+            let normalized = crate::formatting::normalize_part_styles(Some(&style))?;
+            object.insert("style".to_string(), normalized);
         }
     }
 

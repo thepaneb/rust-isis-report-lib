@@ -471,6 +471,49 @@ fn exports_agree_across_threads() {
 
 #[cfg(feature = "xlsx")]
 #[test]
+fn meta_style_reaches_the_xlsx() {
+    use std::io::{Cursor, Read};
+
+    let payload = Value::from_json(json!({
+        "meta": {
+            "title": "Budget",
+            "sub_title": "FY26",
+            "style": {
+                "header": {"background": "#123456", "color": "#00ff00", "bold": false, "italic": true},
+                "title": {"color": "#0a2f46", "background": "#abcdef", "bold": false, "italic": true},
+                "subtitle": {"color": "#112233", "background": "#f5f5f5", "bold": true},
+                "summary": {"background": "#dce7ee", "color": "#334455", "bold": true, "italic": true}
+            }
+        },
+        "layout": {"v": {"label": "V", "format_mask": "int", "aggregate": "sum"}},
+        "data": [{"v": 1}, {"v": 2}]
+    }));
+    let bytes = isis_report_lib::generate_xlsx(&payload, None).unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut styles = String::new();
+    archive.by_name("xl/styles.xml").unwrap().read_to_string(&mut styles).unwrap();
+    let upper = styles.to_uppercase();
+    for color in [
+        "FF123456", "FF00FF00", "FF0A2F46", "FFABCDEF", "FF112233", "FFF5F5F5", "FFDCE7EE", "FF334455",
+    ] {
+        assert!(upper.contains(color), "missing {color} in {styles}");
+    }
+    assert!(styles.contains("<i/>"), "{styles}");
+
+    let plain = Value::from_json(json!({
+        "meta": {"title": "T", "style": {"header": {"bold": false}, "title": {"bold": false}}},
+        "layout": {"v": {"label": "V"}},
+        "data": [{"v": 1}]
+    }));
+    let bytes = isis_report_lib::generate_xlsx(&plain, None).unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut styles = String::new();
+    archive.by_name("xl/styles.xml").unwrap().read_to_string(&mut styles).unwrap();
+    assert!(!styles.contains("<b/>"), "{styles}");
+}
+
+#[cfg(feature = "xlsx")]
+#[test]
 fn theme_brand_color_reaches_the_xlsx_header() {
     use std::io::{Cursor, Read};
 

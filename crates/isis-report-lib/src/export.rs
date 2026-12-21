@@ -1483,16 +1483,63 @@ mod xlsx_impl {
         Color::RGB(u32::from_str_radix(&hex, 16).unwrap_or(0))
     }
 
+    fn style_spec<'a>(meta: Option<&'a Value>, location: &str) -> Option<&'a Value> {
+        meta.and_then(|meta| meta.get("style"))
+            .and_then(|style| style.get(location))
+            .filter(|spec| spec.is_object())
+    }
+
+    fn styled_format(meta: Option<&Value>, location: &str, bold_default: bool, italic_default: bool, size: Option<f64>) -> Format {
+        let spec = style_spec(meta, location);
+        let mut format = Format::new();
+        if let Some(size) = size {
+            format = format.set_font_size(size);
+        }
+        let bold = spec
+            .and_then(|spec| spec.get("bold"))
+            .and_then(Value::as_bool)
+            .unwrap_or(bold_default);
+        let italic = spec
+            .and_then(|spec| spec.get("italic"))
+            .and_then(Value::as_bool)
+            .unwrap_or(italic_default);
+        if bold {
+            format = format.set_bold();
+        }
+        if italic {
+            format = format.set_italic();
+        }
+        if let Some(color) = spec.and_then(|spec| spec.get("color")).and_then(Value::as_str) {
+            format = format.set_font_color(rgb(color));
+        }
+        if let Some(background) = spec.and_then(|spec| spec.get("background")).and_then(Value::as_str) {
+            format = format.set_background_color(rgb(background));
+        }
+        format
+    }
+
     fn xlsx_header_format(meta: Option<&Value>) -> Format {
         let brand = meta
             .and_then(|meta| meta.get("theme_tokens"))
             .and_then(|tokens| tokens.get("brand_color"))
             .and_then(Value::as_str)
             .unwrap_or("#0A2F46");
-        Format::new()
-            .set_bold()
-            .set_font_color(Color::White)
-            .set_background_color(rgb(brand))
+        let spec = style_spec(meta, "header");
+        let mut format = Format::new();
+        let bold = spec.and_then(|spec| spec.get("bold")).and_then(Value::as_bool).unwrap_or(true);
+        let italic = spec.and_then(|spec| spec.get("italic")).and_then(Value::as_bool).unwrap_or(false);
+        if bold {
+            format = format.set_bold();
+        }
+        if italic {
+            format = format.set_italic();
+        }
+        let color = spec.and_then(|spec| spec.get("color")).and_then(Value::as_str).unwrap_or("#FFFFFF");
+        let background = spec
+            .and_then(|spec| spec.get("background"))
+            .and_then(Value::as_str)
+            .unwrap_or(brand);
+        format.set_font_color(rgb(color)).set_background_color(rgb(background))
     }
 
     fn number_format(mask: &str, symbol: &str) -> Option<String> {
@@ -1835,7 +1882,9 @@ mod xlsx_impl {
 
         let header_format = xlsx_header_format(meta);
         let note_format = Format::new().set_italic().set_font_color(Color::RGB(0x6B7280));
-        let title_format = Format::new().set_bold().set_font_size(14);
+        let title_format = styled_format(meta, "title", true, false, Some(14.0));
+        let subtitle_format = styled_format(meta, "subtitle", false, false, None);
+        let summary_format = styled_format(meta, "summary", false, false, None);
 
         if tables.is_empty() && summaries.is_empty() {
             let sheet = workbook.add_worksheet();
@@ -1863,9 +1912,9 @@ mod xlsx_impl {
             }
             if let Some(sub_title) = sub_title {
                 if merge_title {
-                    sheet.merge_range(row_index, 0, row_index, last_column, sub_title, &Format::new())?;
+                    sheet.merge_range(row_index, 0, row_index, last_column, sub_title, &subtitle_format)?;
                 } else {
-                    sheet.write_string(row_index, 0, sub_title)?;
+                    sheet.write_string_with_format(row_index, 0, sub_title, &subtitle_format)?;
                 }
                 row_index += 1;
             }
@@ -2037,11 +2086,12 @@ mod xlsx_impl {
             let mut widths = [4usize, 5usize];
             for row in summaries {
                 row_index += 1;
-                sheet.write_string(row_index, 0, &row.label)?;
+                sheet.write_string_with_format(row_index, 0, &row.label, &summary_format)?;
                 if let Some(number) = numeric_value(&row.value, &row.mask) {
-                    let format = number_format(&row.mask, &symbol)
-                        .map(|format| Format::new().set_num_format(format))
-                        .unwrap_or_default();
+                    let mut format = summary_format.clone();
+                    if let Some(mask_format) = number_format(&row.mask, &symbol) {
+                        format = format.set_num_format(mask_format);
+                    }
                     sheet.write_number_with_format(row_index, 1, number, &format)?;
                 } else {
                     let text = display_text(
@@ -2055,7 +2105,7 @@ mod xlsx_impl {
                         },
                         meta,
                     )?;
-                    sheet.write_string(row_index, 1, &text)?;
+                    sheet.write_string_with_format(row_index, 1, &text, &summary_format)?;
                 }
                 widths[0] = widths[0].max(row.label.chars().count());
                 widths[1] = widths[1].max(16);

@@ -95,6 +95,8 @@ fn payload_schema_has_the_expected_shape() {
     assert_eq!(schema.get("title").and_then(serde_json::Value::as_str), Some("ReportPayload"));
     let definitions = schema.get("$defs").and_then(serde_json::Value::as_object).unwrap();
     assert!(definitions.contains_key("MetaInfo"), "{definitions:?}");
+    assert!(definitions.contains_key("PartStyles"), "{definitions:?}");
+    assert!(definitions["MetaInfo"]["properties"].as_object().unwrap().contains_key("style"));
     assert!(schema
         .get("properties")
         .and_then(serde_json::Value::as_object)

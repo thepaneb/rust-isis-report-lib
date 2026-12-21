@@ -506,6 +506,42 @@ mod tests {
     }
 
     #[test]
+    fn meta_style_reaches_html_and_rejects_invalid_styles() {
+        let payload = value(json!({
+            "meta": {
+                "title": "T",
+                "style": {
+                    "header": {"background": "#123456", "color": "#ffffff", "bold": false},
+                    "title": {"color": "#0A2F46", "italic": true},
+                    "summary": {"background": "#f5f5f5"}
+                }
+            },
+            "layout": {"v": {"label": "V", "format_mask": "int", "aggregate": "sum"}},
+            "data": [{"v": 1}]
+        }));
+        let html = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap();
+        assert!(html.contains(".report thead th { color:#ffffff;background:#123456 }"), "{html}");
+        assert!(html.contains(".header-table h2 { color:#0a2f46;font-style:italic }"), "{html}");
+        assert!(html.contains(".summary { background:#f5f5f5 }"), "{html}");
+
+        let invalid = [
+            (json!({"title": "T", "style": {"body": {}}}), "meta.style"),
+            (json!({"title": "T", "style": {"header": {"shadow": true}}}), "meta.style.header"),
+            (
+                json!({"title": "T", "style": {"header": {"color": "red"}}}),
+                "meta.style.header.color",
+            ),
+            (json!({"title": "T", "style": {"title": {"bold": "yes"}}}), "meta.style.title.bold"),
+            (json!({"title": "T", "style": "bad"}), "meta.style"),
+        ];
+        for (meta, expected) in invalid {
+            let payload = value(json!({"meta": meta, "layout": {"a": {"label": "A"}}, "data": [{"a": 1}]}));
+            let error = crate::api::render_html(&payload, None, "tabular.jinja", false, None).unwrap_err();
+            assert!(error.to_string().contains(expected), "{expected}: {error}");
+        }
+    }
+
+    #[test]
     fn component_library_macros_render() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(

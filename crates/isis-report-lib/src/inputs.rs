@@ -630,6 +630,8 @@ pub fn payload_schema() -> serde_json::Value {
                     "direction": {"anyOf": [{"enum": ["ltr", "rtl"], "type": "string"}, {"type": "null"}]},
                     "currency": {"anyOf": [{"type": "string"}, {"type": "null"}]},
                     "accent_color": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "theme": {"anyOf": [{"type": "string"}, {"type": "object"}, {"type": "null"}]},
+                    "style": {"anyOf": [{"$ref": "#/$defs/PartStyles"}, {"type": "null"}]},
                     "logo": {"anyOf": [{"type": "string"}, {"type": "null"}]},
                     "watermark": {},
                     "printed_at": {},
@@ -637,6 +639,28 @@ pub fn payload_schema() -> serde_json::Value {
                     "source_note": {},
                     "empty_text": {},
                     "limits": {}
+                },
+                "additionalProperties": false
+            },
+            "PartStyle": {
+                "title": "PartStyle",
+                "type": "object",
+                "properties": {
+                    "color": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "background": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                    "bold": {"type": "boolean"},
+                    "italic": {"type": "boolean"}
+                },
+                "additionalProperties": false
+            },
+            "PartStyles": {
+                "title": "PartStyles",
+                "type": "object",
+                "properties": {
+                    "header": {"anyOf": [{"$ref": "#/$defs/PartStyle"}, {"type": "null"}]},
+                    "title": {"anyOf": [{"$ref": "#/$defs/PartStyle"}, {"type": "null"}]},
+                    "subtitle": {"anyOf": [{"$ref": "#/$defs/PartStyle"}, {"type": "null"}]},
+                    "summary": {"anyOf": [{"$ref": "#/$defs/PartStyle"}, {"type": "null"}]}
                 },
                 "additionalProperties": false
             }

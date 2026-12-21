@@ -1874,6 +1874,73 @@ fn py_g(value: f64) -> String {
         .to_string()
 }
 
+const TABLE_PART_LOCATIONS: [&str; 4] = ["header", "title", "subtitle", "summary"];
+const PART_STYLE_KEYS: [&str; 4] = ["color", "background", "bold", "italic"];
+
+/// Validate and normalize location-based styles (``meta.style``).
+///
+/// Colors accept ``#rgb`` or ``#rrggbb`` and are normalized to lowercase
+/// ``#rrggbb``; boolean flags must be booleans. Null locations are dropped.
+pub(crate) fn normalize_part_styles(style: Option<&Value>) -> Result<Value> {
+    let Some(style) = style.filter(|style| !style.is_null()) else {
+        return Ok(Value::Object(IndexMap::new()));
+    };
+    let Some(object) = style.as_object() else {
+        return Err(Error::option_field(
+            "meta.style",
+            format!("Invalid meta.style (must be an object): {style:?}"),
+        ));
+    };
+    for location in object.keys() {
+        if !TABLE_PART_LOCATIONS.contains(&location.as_str()) {
+            return Err(Error::option_field(
+                "meta.style",
+                format!("Invalid meta.style locations {location:?} (expected {TABLE_PART_LOCATIONS:?})"),
+            ));
+        }
+    }
+    let mut out = IndexMap::new();
+    for (location, spec) in object {
+        if spec.is_null() {
+            continue;
+        }
+        let Some(spec_object) = spec.as_object() else {
+            return Err(Error::option_field(
+                format!("meta.style.{location}"),
+                format!("Invalid meta.style.{location} (must be an object): {spec:?}"),
+            ));
+        };
+        for key in spec_object.keys() {
+            if !PART_STYLE_KEYS.contains(&key.as_str()) {
+                return Err(Error::option_field(
+                    format!("meta.style.{location}"),
+                    format!("Invalid meta.style.{location} key {key:?} (expected {PART_STYLE_KEYS:?})"),
+                ));
+            }
+        }
+        let mut normalized = IndexMap::new();
+        for (key, value) in spec_object {
+            if key == "color" || key == "background" {
+                if value.is_null() {
+                    continue;
+                }
+                let (red, green, blue) = parse_hex_color(value, &format!("meta.style.{location}.{key}"))?;
+                normalized.insert(key.clone(), Value::String(format!("#{red:02x}{green:02x}{blue:02x}")));
+            } else {
+                let Some(flag) = value.as_bool() else {
+                    return Err(Error::option_field(
+                        format!("meta.style.{location}.{key}"),
+                        format!("Invalid meta.style.{location}.{key} (must be a boolean): {value:?}"),
+                    ));
+                };
+                normalized.insert(key.clone(), Value::Bool(flag));
+            }
+        }
+        out.insert(location.clone(), Value::Object(normalized));
+    }
+    Ok(Value::Object(out))
+}
+
 /// Inline CSS for one document location ("" when unset).
 ///
 /// `styles` is the payload's `meta.style` object: each location maps to
@@ -1914,6 +1981,33 @@ mod tests {
         assert_eq!(part_style(Some(&styles), "title"), "font-style:italic");
         assert_eq!(part_style(Some(&styles), "summary"), "");
         assert_eq!(part_style(None, "header"), "");
+    }
+
+    #[test]
+    fn normalize_part_styles_validates_and_normalizes() {
+        let normalized = normalize_part_styles(Some(&value(json!({
+            "header": {"color": "#ABC", "background": "#123456", "bold": true, "italic": false},
+            "title": null,
+            "summary": {"background": "#fff"}
+        }))))
+        .unwrap();
+        assert_eq!(
+            normalized,
+            value(json!({
+                "header": {"color": "#aabbcc", "background": "#123456", "bold": true, "italic": false},
+                "summary": {"background": "#ffffff"}
+            }))
+        );
+        assert_eq!(normalize_part_styles(None).unwrap(), value(json!({})));
+        assert_eq!(
+            normalize_part_styles(Some(&value(json!({"header": null})))).unwrap(),
+            value(json!({}))
+        );
+        assert!(normalize_part_styles(Some(&value(json!("bad")))).is_err());
+        assert!(normalize_part_styles(Some(&value(json!({"body": {}})))).is_err());
+        assert!(normalize_part_styles(Some(&value(json!({"header": {"shadow": true}})))).is_err());
+        assert!(normalize_part_styles(Some(&value(json!({"header": {"color": "red"}})))).is_err());
+        assert!(normalize_part_styles(Some(&value(json!({"title": {"bold": "yes"}})))).is_err());
     }
 
     #[test]
