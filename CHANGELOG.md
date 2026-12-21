@@ -60,6 +60,7 @@ All notable changes to this project are documented here. The format follows
 - Performance and benchmarks: `perf_check` and the criterion `pipeline` benchmark now cover Markdown, JSON, JSON Lines, payload validation and QR generation, with 100k-row Markdown/JSON/JSONL budgets and tightened budgets for QR (0.25 s) and large JSON-family exports (10 s). Markdown and JSON-family renderers stream or borrow into preallocated/reused buffers, `Value` serializes directly, locale normalization and ICU decimal formatters are cached, custom-mask lookup skips locking when empty, and QR SVG generation writes into a preallocated buffer; outputs stay byte-identical to the Python reference.
 
 ### Documentation
+- Refreshed the PDF/UA-2 and PDF/A-4e + PDF/UA-2 gallery assets with the hardened output (TOC links and outline targets now point to headings).
 - Refreshed the EN/PT performance pages with the expanded `perf_check` workloads, tighter budgets, new local numbers and the renderer optimizations.
 - Added a migration toolbox page (init, schema, validate, serve, lint, diff,
   chart, PDF inspection, MCP, GitHub Action and GHCR container) and a
