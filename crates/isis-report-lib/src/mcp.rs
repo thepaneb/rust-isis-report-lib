@@ -296,6 +296,12 @@ fn tools() -> Vec<Value> {
             &[("spec", "object", true)],
             &["spec"],
         ),
+        tool(
+            "validate_payload",
+            "Validate a JSON payload and summarize its tables, columns, summary and sections.",
+            &payload,
+            &["payload"],
+        ),
     ];
     #[cfg(feature = "xlsx")]
     items.push(tool(
@@ -344,6 +350,11 @@ fn call_tool(params: &Value) -> Result<String> {
         "generate_markdown" => crate::api::generate_markdown(&payload, None),
         "generate_json" => crate::api::generate_json(&payload, None),
         "generate_jsonl" => crate::api::generate_jsonl(&payload, None),
+        "validate_payload" => {
+            let summary = crate::service::validate_payload_summary(&payload, None)?;
+            serde_json::to_string_pretty(&summary.to_json())
+                .map_err(|error| Error::message(format!("Cannot serialize the validation summary: {error}")))
+        }
         "export_xlsx" => {
             let bytes = crate::api::generate_xlsx(&payload, None)?;
             Ok(base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes))
@@ -431,7 +442,7 @@ mod tests {
             .and_then(|result| result.get("tools"))
             .and_then(Value::as_array)
             .unwrap();
-        let expected_tools = 8 + usize::from(cfg!(feature = "xlsx")) + usize::from(cfg!(feature = "parquet"));
+        let expected_tools = 9 + usize::from(cfg!(feature = "xlsx")) + usize::from(cfg!(feature = "parquet"));
         assert_eq!(tools.len(), expected_tools);
 
         let notification = value(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
@@ -518,6 +529,45 @@ mod tests {
             "id": 7,
             "method": "tools/call",
             "params": {"name": "render_chart", "arguments": {"spec": {"kind": "nope"}}}
+        })))
+        .unwrap();
+        assert_eq!(
+            response
+                .get("result")
+                .and_then(|result| result.get("isError"))
+                .and_then(Value::as_bool),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn validate_payload_tool_summarizes_the_payload() {
+        let payload = json!({"meta": {"title": "Hi"}, "layout": {"a": {"label": "A"}}, "data": [{"a": 1}, {"a": 2}]}).to_string();
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 20,
+            "method": "tools/call",
+            "params": {"name": "validate_payload", "arguments": {"payload": payload}}
+        })))
+        .unwrap();
+        let result = response.get("result").unwrap();
+        assert_eq!(result.get("isError").and_then(Value::as_bool), Some(false));
+        let text = result
+            .get("content")
+            .and_then(Value::as_array)
+            .and_then(|items| items[0].get("text"))
+            .and_then(Value::as_str)
+            .unwrap();
+        let summary: serde_json::Value = serde_json::from_str(text).unwrap();
+        assert_eq!(summary["valid"], true);
+        assert_eq!(summary["title"], "Hi");
+        assert_eq!(summary["tables"][0]["rows"], 2);
+
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 21,
+            "method": "tools/call",
+            "params": {"name": "validate_payload", "arguments": {"payload": "{\"data\":\"nope\"}"}}
         })))
         .unwrap();
         assert_eq!(

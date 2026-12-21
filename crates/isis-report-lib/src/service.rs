@@ -469,6 +469,40 @@ pub fn prepare_report(payload: &Value, operator_limits: Option<Limits>) -> Resul
     })
 }
 
+/// Validate a payload and return a JSON summary of its prepared shape.
+pub(crate) fn validate_payload_summary(payload: &Value, limits: Option<Limits>) -> Result<Value> {
+    let prepared = prepare_report(payload, limits)?;
+    let meta = prepared.meta.to_value();
+    let (tables, summaries) = crate::export::collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
+    let tables_json = tables
+        .iter()
+        .map(|table| {
+            let mut entry = IndexMap::new();
+            entry.insert("key".to_string(), Value::String(table.key.clone()));
+            entry.insert("rows".to_string(), Value::Int(table.rows.len() as i64));
+            entry.insert(
+                "columns".to_string(),
+                Value::Array(table.columns.iter().map(|column| Value::String(column.key.clone())).collect()),
+            );
+            Value::Object(entry)
+        })
+        .collect();
+    let sections = prepared
+        .dataset
+        .get("sections")
+        .and_then(Value::as_array)
+        .map(Vec::len)
+        .unwrap_or(0);
+    let mut summary = IndexMap::new();
+    summary.insert("valid".to_string(), Value::Bool(true));
+    summary.insert("title".to_string(), meta.get("title").cloned().unwrap_or(Value::Null));
+    summary.insert("locale".to_string(), Value::String(prepared.meta.locale()));
+    summary.insert("tables".to_string(), Value::Array(tables_json));
+    summary.insert("summary".to_string(), Value::Int(summaries.len() as i64));
+    summary.insert("sections".to_string(), Value::Int(sections as i64));
+    Ok(Value::Object(summary))
+}
+
 /// Default pipeline service.
 #[derive(Debug, Clone)]
 #[non_exhaustive]

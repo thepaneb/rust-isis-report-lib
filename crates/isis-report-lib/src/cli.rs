@@ -59,6 +59,29 @@ pub enum Command {
     Lint(LintArgs),
     /// Compare the rendered output of two payloads.
     Diff(DiffArgs),
+    /// Validate a report payload and print a summary.
+    Validate {
+        /// Input file (.json, .jsonl, .toon, .csv or .md).
+        input: PathBuf,
+        /// Override input format detection.
+        #[arg(long, value_enum, default_value = "auto")]
+        input_format: InputFormat,
+        /// CSV delimiter (one ASCII character).
+        #[arg(long, default_value = ",")]
+        delimiter: String,
+        /// Emit JSON instead of text.
+        #[arg(long)]
+        json: bool,
+        /// Operator row cap.
+        #[arg(long)]
+        max_rows: Option<usize>,
+        /// Operator payload byte cap.
+        #[arg(long)]
+        max_bytes: Option<usize>,
+        /// Disable operator caps.
+        #[arg(long)]
+        unlimited: bool,
+    },
     /// Render a chart spec as an SVG file.
     Chart {
         /// Chart spec JSON file (`-` reads stdin).
@@ -1343,6 +1366,47 @@ fn run_skill(output: Option<&Path>) -> Result<()> {
     Ok(())
 }
 
+fn run_validate(
+    input: &Path,
+    input_format: &InputFormat,
+    delimiter: &str,
+    json: bool,
+    max_rows: Option<usize>,
+    max_bytes: Option<usize>,
+    unlimited: bool,
+) -> Result<()> {
+    let format = detect_input_format(input, input_format)?;
+    let delimiter = first_delimiter(delimiter)?;
+    let limits = limits_from_args(unlimited, max_rows, max_bytes)?;
+    let payload = load_payload_with_limits(input, format, delimiter, limits)?;
+    let summary = crate::service::validate_payload_summary(&payload, limits)?;
+    if json {
+        let text = serde_json::to_string_pretty(&summary.to_json())
+            .map_err(|error| Error::option(format!("Cannot encode the validation summary as JSON: {error}")))?;
+        println!("{text}");
+        return Ok(());
+    }
+    println!("valid");
+    if let Some(title) = summary.get("title").and_then(Value::as_str).filter(|title| !title.is_empty()) {
+        println!("title: {title}");
+    }
+    if let Some(locale) = summary.get("locale").and_then(Value::as_str).filter(|locale| !locale.is_empty()) {
+        println!("locale: {locale}");
+    }
+    if let Some(tables) = summary.get("tables").and_then(Value::as_array) {
+        println!("tables: {}", tables.len());
+        for table in tables {
+            let key = table.get("key").and_then(Value::as_str).unwrap_or_default();
+            let rows = table.get("rows").and_then(Value::as_i64).unwrap_or(0);
+            let columns = table.get("columns").and_then(Value::as_array).map(Vec::len).unwrap_or(0);
+            println!("  {key}: {rows} rows, {columns} columns");
+        }
+    }
+    println!("summary: {}", summary.get("summary").and_then(Value::as_i64).unwrap_or(0));
+    println!("sections: {}", summary.get("sections").and_then(Value::as_i64).unwrap_or(0));
+    Ok(())
+}
+
 fn run_chart(input: &Path, output: Option<&Path>) -> Result<()> {
     let text = if input == Path::new("-") {
         let mut text = String::new();
@@ -1944,6 +2008,15 @@ pub fn main() -> std::process::ExitCode {
         Command::Serve(args) => run_serve(args).map(|_| true),
         Command::Init(args) => run_init(args).map(|_| true),
         Command::Diff(args) => run_diff(args),
+        Command::Validate {
+            input,
+            input_format,
+            delimiter,
+            json,
+            max_rows,
+            max_bytes,
+            unlimited,
+        } => run_validate(&input, &input_format, &delimiter, json, max_rows, max_bytes, unlimited).map(|_| true),
         Command::Chart { input, output } => run_chart(&input, output.as_deref()).map(|_| true),
         Command::Lint(args) => run_lint(args),
         Command::Schema { output } => {
@@ -2032,6 +2105,15 @@ pub fn run_with_args(args: &[&str]) -> i32 {
         Command::Serve(args) => run_serve(args).map(|_| true),
         Command::Init(args) => run_init(args).map(|_| true),
         Command::Diff(args) => run_diff(args),
+        Command::Validate {
+            input,
+            input_format,
+            delimiter,
+            json,
+            max_rows,
+            max_bytes,
+            unlimited,
+        } => run_validate(&input, &input_format, &delimiter, json, max_rows, max_bytes, unlimited).map(|_| true),
         Command::Chart { input, output } => run_chart(&input, output.as_deref()).map(|_| true),
         Command::Lint(args) => run_lint(args),
         Command::Schema { output } => {
@@ -3304,6 +3386,26 @@ mod extra_tests {
     fn structure_command_dumps_the_tree() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/assets/gallery/board_pack-ua.pdf");
         assert_eq!(run_with_args(&["isis-report", "structure", path, "--json"]), 0);
+    }
+
+    #[test]
+    fn validate_command_reports_a_summary() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(
+            &input,
+            r#"{"meta":{"title":"T"},"layout":{"a":{"label":"A"}},"data":[{"a":1},{"a":2}]}"#,
+        )
+        .unwrap();
+        assert_eq!(run_with_args(&["isis-report", "validate", input.to_str().unwrap()]), 0);
+        assert_eq!(run_with_args(&["isis-report", "validate", input.to_str().unwrap(), "--json"]), 0);
+        let invalid = directory.path().join("invalid.json");
+        std::fs::write(&invalid, r#"{"data":"nope"}"#).unwrap();
+        assert_eq!(run_with_args(&["isis-report", "validate", invalid.to_str().unwrap()]), 2);
+        assert_eq!(
+            run_with_args(&["isis-report", "validate", input.to_str().unwrap(), "--max-rows", "1"]),
+            2
+        );
     }
 
     #[cfg(feature = "parquet")]
