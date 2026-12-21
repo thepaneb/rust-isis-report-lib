@@ -26,6 +26,7 @@ All notable changes to this project are documented here. The format follows
 - Markdown input (`from_markdown`, `from_markdown_str`, `from_markdown_reader`/`from_markdown_reader_with_options`, and CLI `--input-format markdown` or `.md`/`.markdown` files): reads the nth GitHub-flavored table with trimmed cells, escaped pipes, duplicate/empty header handling and light type coercion.
 - Markdown, JSON and JSON Lines dataset exports (`generate_markdown`, `generate_json`, `generate_jsonl` plus `render_markdown`/`render_json`/`render_jsonl`, and CLI `--format markdown|json|jsonl`), matching the reference outputs.
 - `isis-report chart <spec.json>` renders any chart spec (from a file or stdin) to SVG (with `--output`), and the MCP server exposes a `render_chart` tool.
+- `isis-report qr <value>` (alias `barcode`) generates a QR code as SVG with `--scale`, `--border`, `--dark`, `--light`, `--error` (`l`/`m`/`q`/`h`) and `--output` (`-` reads the value from stdin); the MCP server exposes `qr_code` when built with the `barcode` feature, and the `cli` feature now enables `barcode`.
 - `isis-report structure <pdf>` dumps the PDF structure tree (roles, alt text, MCIDs) as text or JSON (`inspect_pdf_structure`/`structure_text`).
 - `isis-report diff <left> <right>`: compares the rendered HTML, CSV, text, Markdown, JSON or JSONL of two payloads with a line-based unified diff (exit 0 when identical, 1 when different).
 - `isis-report serve <input>`: a localhost HTML preview (re-rendered per request,
