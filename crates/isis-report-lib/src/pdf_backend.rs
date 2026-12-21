@@ -1659,6 +1659,7 @@ mod tests {
         });
         let first_outline = document.add_object(dictionary! {
             "Title" => Object::string_literal("First"),
+            "SE" => Object::Reference(document_element),
             "Dest" => Object::Array(vec![
                 Object::Reference(page_id),
                 Object::Name(b"XYZ".to_vec()),
@@ -1692,10 +1693,16 @@ mod tests {
         apply_structure_destinations(&mut document).unwrap();
 
         let first = document.get_dictionary(first_outline).unwrap();
-        assert!(first.get(b"Dest").unwrap().as_array().unwrap()[0].as_reference().is_ok());
+        assert_eq!(
+            first.get(b"Dest").unwrap().as_array().unwrap()[0].as_reference().ok(),
+            Some(document_element)
+        );
         let second = document.get_dictionary(second_outline).unwrap();
         let action = second.get(b"A").unwrap().as_dict().unwrap();
-        assert!(action.get(b"D").unwrap().as_array().unwrap()[0].as_reference().is_ok());
+        assert_eq!(
+            action.get(b"D").unwrap().as_array().unwrap()[0].as_reference().ok(),
+            Some(paragraph)
+        );
         let named_dest = named_destination(&document, b"target").unwrap();
         assert!(structure_destination(
             &document,
@@ -1708,6 +1715,281 @@ mod tests {
             }
         )
         .is_some());
+    }
+
+    #[test]
+    fn ua2_repairs_lists_tables_and_caption_order() {
+        let mut document = Document::with_version("1.7");
+        let pages_id = document.new_object_id();
+        let page_id = document.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 100.into(), 100.into()],
+        });
+        document.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![Object::Reference(page_id)],
+                "Count" => 1,
+            }),
+        );
+
+        let mut colspan_attributes = lopdf::Dictionary::new();
+        colspan_attributes.set("O", Object::Name(b"Table".to_vec()));
+        colspan_attributes.set("ColSpan", Object::Integer(2));
+        let wide_cell = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TD",
+            "A" => Object::Dictionary(colspan_attributes.clone()),
+            "K" => Object::Array(Vec::new()),
+        });
+        let referenced_attributes = document.add_object(Object::Dictionary(colspan_attributes));
+        let referenced_cell = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TD",
+            "A" => Object::Reference(referenced_attributes),
+            "K" => Object::Array(Vec::new()),
+        });
+        let layout_attributes = document.add_object(dictionary! { "O" => "Layout", "ColSpan" => 3 });
+        let layout_cell = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TD",
+            "A" => Object::Reference(layout_attributes),
+            "K" => Object::Array(Vec::new()),
+        });
+        assert_eq!(table_cell_colspan(&document, wide_cell), 2);
+        assert_eq!(table_cell_colspan(&document, referenced_cell), 2);
+        assert_eq!(table_cell_colspan(&document, layout_cell), 1);
+
+        let header_row = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TR",
+            "K" => vec![Object::Reference(wide_cell)],
+        });
+        let caption = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Caption",
+            "K" => Object::Array(Vec::new()),
+        });
+        let mut rowspan_attributes = lopdf::Dictionary::new();
+        rowspan_attributes.set("O", Object::Name(b"Table".to_vec()));
+        rowspan_attributes.set("RowSpan", Object::Integer(2));
+        let tall_cell = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TD",
+            "A" => Object::Array(vec![Object::Dictionary(rowspan_attributes)]),
+            "K" => Object::Array(Vec::new()),
+        });
+        let second_cell = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TD",
+            "K" => Object::Array(Vec::new()),
+        });
+        let tall_row = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TR",
+            "K" => vec![Object::Reference(tall_cell), Object::Reference(second_cell)],
+        });
+        let after_rowspan_cell = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TD",
+            "K" => Object::Array(Vec::new()),
+        });
+        let after_rowspan_row = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TR",
+            "K" => Object::Reference(after_rowspan_cell),
+        });
+        let short_cell = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TD",
+            "K" => Object::Array(Vec::new()),
+        });
+        let short_row = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "TR",
+            "K" => Object::Reference(short_cell),
+        });
+        let table = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Table",
+            "K" => vec![
+                Object::Reference(header_row),
+                Object::Reference(caption),
+                Object::Reference(tall_row),
+                Object::Reference(after_rowspan_row),
+                Object::Reference(short_row),
+            ],
+        });
+        assert_eq!(table_cell_rowspan(&document, tall_cell), 2);
+        let rows = vec![header_row, tall_row, after_rowspan_row, short_row];
+        let (widths, widest) = table_grid_widths(&document, &rows);
+        assert_eq!(widths, vec![2, 2, 2, 1]);
+        assert_eq!(widest, 2);
+
+        let label = document.add_object(dictionary! { "Type" => "StructElem", "S" => "Lbl" });
+        let paragraph = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "P",
+            "K" => 0,
+        });
+        let nested_list = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "L",
+            "K" => Object::Array(Vec::new()),
+        });
+        let list_item = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "LI",
+            "K" => vec![
+                Object::Reference(label),
+                Object::Reference(paragraph),
+                Object::Reference(nested_list),
+            ],
+        });
+        let content_item = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "LI",
+            "K" => 1,
+        });
+        let list = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "L",
+            "K" => vec![Object::Reference(list_item), Object::Reference(content_item)],
+        });
+        let table_head = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "THead",
+            "K" => 2,
+        });
+        let document_element = document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "S" => "Document",
+            "K" => vec![
+                Object::Reference(table),
+                Object::Reference(list),
+                Object::Reference(table_head),
+            ],
+        });
+        let struct_root = document.add_object(dictionary! {
+            "Type" => "StructTreeRoot",
+            "K" => Object::Reference(document_element),
+        });
+        let catalog = document.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+            "StructTreeRoot" => Object::Reference(struct_root),
+        });
+        document.trailer.set("Root", catalog);
+
+        prepare_pdf_ua2(&mut document).unwrap();
+
+        let table_children = structure_k(&document, table);
+        let first = table_children[0].as_reference().unwrap();
+        assert_eq!(structure_kind(&document, first).as_deref(), Some(b"Caption".as_slice()));
+        assert_eq!(table_cells(&document, after_rowspan_row).len(), 1);
+        let padded_cells = table_cells(&document, short_row);
+        assert_eq!(padded_cells.len(), 2, "{padded_cells:?}");
+        let (widths, widest) = table_grid_widths(&document, &rows);
+        assert_eq!(widths, vec![2, 2, 2, 2]);
+        assert_eq!(widest, 2);
+
+        let list_item_children = structure_k(&document, list_item);
+        assert_eq!(list_item_children.len(), 2, "{list_item_children:?}");
+        let first_kind = structure_kind(&document, list_item_children[0].as_reference().unwrap());
+        assert_eq!(first_kind.as_deref(), Some(b"Lbl".as_slice()));
+        let body = list_item_children[1].as_reference().unwrap();
+        assert_eq!(structure_kind(&document, body).as_deref(), Some(b"LBody".as_slice()));
+        let body_children = structure_k(&document, body);
+        let body_kinds: Vec<Vec<u8>> = body_children
+            .iter()
+            .map(|item| structure_kind(&document, item.as_reference().unwrap()).unwrap())
+            .collect();
+        assert_eq!(body_kinds, vec![b"P".to_vec(), b"L".to_vec()]);
+        assert_eq!(
+            document.get_dictionary(paragraph).unwrap().get(b"P").unwrap().as_reference().ok(),
+            Some(body)
+        );
+
+        let content_item_children = structure_k(&document, content_item);
+        assert_eq!(content_item_children.len(), 1);
+        let content_body = content_item_children[0].as_reference().unwrap();
+        assert_eq!(structure_kind(&document, content_body).as_deref(), Some(b"LBody".as_slice()));
+        assert_eq!(structure_k(&document, content_body), vec![Object::Integer(1)]);
+
+        let head_children = structure_k(&document, table_head);
+        assert_eq!(head_children.len(), 1);
+        let head_row = head_children[0].as_reference().unwrap();
+        assert_eq!(structure_kind(&document, head_row).as_deref(), Some(b"TR".as_slice()));
+        let head_row_children = structure_k(&document, head_row);
+        assert_eq!(head_row_children.len(), 1);
+        let head_cell = head_row_children[0].as_reference().unwrap();
+        assert_eq!(structure_kind(&document, head_cell).as_deref(), Some(b"TD".as_slice()));
+    }
+
+    #[test]
+    fn page_text_positions_apply_graphics_and_text_matrices() {
+        let mut document = Document::with_version("1.7");
+        let pages_id = document.new_object_id();
+        let operations = vec![
+            Operation::new("q", Vec::new()),
+            Operation::new("cm", vec![Object::Integer(1)]),
+            Operation::new("cm", vec![0.5.into(), 0.into(), 0.into(), 0.5.into(), 10.into(), 20.into()]),
+            Operation::new("BDC", vec![Object::Name(b"P".to_vec()), dictionary! { "MCID" => 0 }.into()]),
+            Operation::new("BT", Vec::new()),
+            Operation::new("Tm", vec![1.into(), 0.into(), 0.into(), 1.into(), 0.into(), Object::Integer(100)]),
+            Operation::new("Tj", vec![Object::string_literal("a")]),
+            Operation::new("Td", vec![Object::Integer(0), Object::Integer(-10)]),
+            Operation::new("Tj", vec![Object::string_literal("b")]),
+            Operation::new("TD", vec![Object::Integer(0), Object::Integer(-10)]),
+            Operation::new("Tj", vec![Object::string_literal("c")]),
+            Operation::new("T*", Vec::new()),
+            Operation::new("Tj", vec![Object::string_literal("d")]),
+            Operation::new("TL", vec![Object::Integer(4)]),
+            Operation::new("'", vec![Object::string_literal("e")]),
+            Operation::new("\"", vec![Object::Integer(0), Object::Integer(0), Object::string_literal("f")]),
+            Operation::new("ET", Vec::new()),
+            Operation::new("EMC", Vec::new()),
+            Operation::new("BDC", vec![Object::Name(b"P".to_vec()), dictionary! { "MCID" => 1 }.into()]),
+            Operation::new("BT", Vec::new()),
+            Operation::new("Tm", vec![1.into(), 0.into(), 0.into(), 1.into(), 0.into(), Object::Integer(50)]),
+            Operation::new("Tj", vec![Object::string_literal("x")]),
+            Operation::new("ET", Vec::new()),
+            Operation::new("EMC", Vec::new()),
+            Operation::new("Q", Vec::new()),
+            Operation::new("BDC", vec![Object::Name(b"P".to_vec()), dictionary! { "MCID" => 2 }.into()]),
+            Operation::new("BT", Vec::new()),
+            Operation::new("Tm", vec![1.into(), 0.into(), 0.into(), 1.into(), 0.into(), Object::Integer(30)]),
+            Operation::new("Tj", vec![Object::string_literal("y")]),
+            Operation::new("ET", Vec::new()),
+            Operation::new("EMC", Vec::new()),
+        ];
+        let content = Content { operations }.encode().unwrap();
+        let content_id = document.add_object(Stream::new(dictionary! {}, content));
+        let page_id = document.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 200.into(), 200.into()],
+            "Contents" => Object::Reference(content_id),
+        });
+        document.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![Object::Reference(page_id)],
+                "Count" => 1,
+            }),
+        );
+
+        let mut positions = page_text_positions(&document, page_id);
+        positions.sort_by_key(|(mcid, _)| *mcid);
+        let expected = [(0, 51.0), (1, 45.0), (2, 30.0)];
+        assert_eq!(positions.len(), expected.len(), "{positions:?}");
+        for ((mcid, y), (expected_mcid, expected_y)) in positions.into_iter().zip(expected) {
+            assert_eq!(mcid, expected_mcid);
+            assert!((y - expected_y).abs() < 1e-6, "{y} != {expected_y}");
+        }
     }
 
     #[test]
@@ -2325,6 +2607,155 @@ mod tests {
             assert!(
                 output.status.success(),
                 "veraPDF rejected the {name} corpus document:\n{stdout}\n{stderr}"
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "requires a local Chromium/Chrome installation"]
+    fn pdf_ua2_generated_destinations_target_structure() {
+        let _cleanup = PoolCleanup;
+        let board: serde_json::Value = serde_json::from_str(include_str!("../../../demo/board_pack.json")).unwrap();
+        let report = crate::Report::from_value(crate::Value::from_json(board)).unwrap();
+        let pdf = report
+            .export_pdf_with_profile(
+                &Default::default(),
+                &PdfOptions::default().with_outline(true),
+                &PdfProfile::new().with_pdf_ua2(true),
+            )
+            .unwrap();
+        let document = Document::load_mem(&pdf).unwrap();
+        let outlines = document.catalog().unwrap().get(b"Outlines").unwrap().as_reference().unwrap();
+        let first_item = document
+            .get_dictionary(outlines)
+            .unwrap()
+            .get(b"First")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        let destination = document.get_dictionary(first_item).unwrap().get(b"Dest").unwrap();
+        let outline_target = destination.as_array().unwrap()[0].as_reference().unwrap();
+        assert_eq!(structure_kind(&document, outline_target), Some(b"H1".to_vec()));
+
+        let mut targets = HashSet::new();
+        let mut kinds = HashSet::new();
+        for page_id in document.get_pages().into_values() {
+            let annots = document
+                .get_dictionary(page_id)
+                .ok()
+                .and_then(|page| page.get(b"Annots").ok())
+                .and_then(|object| object.as_array().ok())
+                .cloned()
+                .unwrap_or_default();
+            for annot in annots {
+                let Ok(annot_id) = annot.as_reference() else {
+                    continue;
+                };
+                let Some(dictionary) = document.get_dictionary(annot_id).ok() else {
+                    continue;
+                };
+                if dictionary.get(b"Subtype").and_then(Object::as_name).ok() != Some(b"Link") {
+                    continue;
+                }
+                let Some(destination) = dictionary.get(b"Dest").ok().and_then(|object| object.as_array().ok()) else {
+                    continue;
+                };
+                let target = destination[0].as_reference().unwrap();
+                let kind = structure_kind(&document, target).unwrap();
+                assert_ne!(kind, b"Figure".to_vec(), "link {:?} -> {:?}", dictionary.get(b"Contents"), target);
+                kinds.insert(kind);
+                targets.insert(target);
+            }
+        }
+        assert!(targets.len() >= 2, "expected distinct TOC targets, got {targets:?}");
+        assert!(
+            kinds.iter().any(|kind| kind.starts_with(b"H")),
+            "expected heading targets, got {kinds:?}"
+        );
+    }
+
+    #[test]
+    #[ignore = "requires Chromium and VERAPDF pointing to the veraPDF executable"]
+    fn verapdf_accepts_pdf_ua2_edge_corpus() {
+        let Some(binary) = std::env::var_os("VERAPDF") else {
+            eprintln!("VERAPDF is not set; install veraPDF and set VERAPDF to its executable to run this test.");
+            return;
+        };
+        let _cleanup = PoolCleanup;
+        let metadata = PdfMetadata::new().with_title("PDF/UA-2 edges").with_language("en-US");
+        let html = r##"<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>PDF/UA-2 edges</title></head>
+<body>
+<h1>Report</h1>
+<nav><ul><li><a href="#merged">Merged cells</a></li><li><a href="#nested">Nested lists</a></li></ul></nav>
+<h2 id="merged">Merged cells</h2>
+<table><caption>Spans</caption>
+<thead>
+<tr><th colspan="2" scope="colgroup">Group</th><th scope="col">C</th></tr>
+<tr><th scope="col">A</th><th scope="col">B</th><th scope="col">C</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row">Row 1</th><td>1</td><td>2</td></tr>
+<tr><td colspan="2">Wide</td><td>3</td></tr>
+<tr><td>4</td><td colspan="2">Wide 2</td></tr>
+<tr><td rowspan="2">Tall</td><td>x</td><td>y</td></tr>
+<tr><td>z</td><td>w</td></tr>
+</tbody>
+<tfoot><tr><td colspan="2">Total</td><td>10</td></tr></tfoot>
+</table>
+<h2 id="nested">Nested lists</h2>
+<ul><li>Outer<ul><li>Inner one</li><li>Inner two</li></ul></li><li>Second</li></ul>
+<ol><li><p>Paragraph inside item</p></li><li>Plain</li></ol>
+<figure><img alt="Sample chart" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" /><figcaption>Sample chart</figcaption></figure>
+</body></html>"##;
+        let html_pdf = futures::executor::block_on(render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
+            html,
+            &PdfOptions::default(),
+            &metadata,
+            false,
+            true,
+            None,
+            &[],
+            &BTreeMap::new(),
+            None,
+        ))
+        .unwrap();
+
+        let payload = serde_json::json!({
+            "meta": {"title": "Spanner report", "locale": "en-US"},
+            "sections": [{
+                "type": "table",
+                "title": "Sales",
+                "layout": {
+                    "company": {"label": "Company", "format_mask": "str"},
+                    "items": {
+                        "qty": {"label": "Qty", "format_mask": "int", "spanner": "Amounts"},
+                        "price": {"label": "Price", "format_mask": "float", "spanner": "Amounts"},
+                        "status": {"label": "Status", "format_mask": "str"}
+                    }
+                },
+                "data": [{"company": "ACME", "items": [{"qty": 1, "price": 2.5, "status": "ok"}]}]
+            }]
+        });
+        let report = crate::Report::from_value(crate::Value::from_json(payload)).unwrap();
+        let spanner_pdf = report
+            .export_pdf_with_profile(&Default::default(), &Default::default(), &PdfProfile::new().with_pdf_ua2(true))
+            .unwrap();
+
+        for (name, pdf) in [("html_edges", html_pdf), ("spanner_report", spanner_pdf)] {
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join(format!("{name}.pdf"));
+            std::fs::write(&path, &pdf).unwrap();
+            let output = std::process::Command::new(&binary)
+                .args(["--flavour", "ua2", "--format", "text"])
+                .arg(&path)
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                output.status.success(),
+                "veraPDF rejected the {name} edge document:\n{stdout}\n{stderr}"
             );
         }
     }
@@ -3330,15 +3761,23 @@ mod tests {
             mcid_positions: HashMap::from([((page_id, 0), 10.0), ((page_id, 1), 20.0)]),
             fallback: widget,
         };
-        let destination = Object::Array(vec![
-            Object::Reference(page_id),
-            Object::Name(b"XYZ".to_vec()),
-            Object::Integer(0),
-            Object::Integer(19),
-            Object::Integer(0),
-        ]);
-        let converted = structure_destination(&document, &destination, &map).unwrap();
+        let destination_at = |y: i64| {
+            Object::Array(vec![
+                Object::Reference(page_id),
+                Object::Name(b"XYZ".to_vec()),
+                Object::Integer(0),
+                Object::Integer(y),
+                Object::Integer(0),
+            ])
+        };
+        // A destination y is the top of the target block: the nearest baseline at
+        // or below it wins over a line that sits above the target.
+        let converted = structure_destination(&document, &destination_at(19), &map).unwrap();
+        assert_eq!(converted.as_array().unwrap()[0].as_reference().unwrap(), link_dest);
+        let converted = structure_destination(&document, &destination_at(21), &map).unwrap();
         assert_eq!(converted.as_array().unwrap()[0].as_reference().unwrap(), link_uri);
+        let preferred = structure_destination_with_preferred(&document, &destination_at(21), &map, Some(widget)).unwrap();
+        assert_eq!(preferred.as_array().unwrap()[0].as_reference().unwrap(), widget);
         let fallback_dest = Object::Array(vec![Object::Reference(page_id), Object::Name(b"Fit".to_vec())]);
         assert_eq!(
             structure_destination(&document, &fallback_dest, &map).unwrap().as_array().unwrap()[0]

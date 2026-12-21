@@ -103,6 +103,25 @@ foram corrigidos:
 Os cinco passam agora. A checagem está no teste ignorado
 `verapdf_accepts_pdf_ua2_complex_corpus`, executável via `verapdf_docker`.
 
+Uma segunda passada de endurecimento adicionou um corpus de borda validado
+contra o veraPDF `ua2`: tabelas com células mescladas (`ColSpan`/`RowSpan`) e
+cabeçalhos com spanner, listas aninhadas e parágrafos dentro de itens, legendas
+de figura e links internos. Ele revelou e corrigiu mais quatro gaps:
+
+- qualquer filho de item de lista que não seja `Lbl`/`LBody` (`P`, `L`, `Link`,
+  ...) é agrupado em um único `LBody`;
+- o preenchimento de linhas de tabela considera a ocupação da grade por
+  `ColSpan` e `RowSpan`;
+- um `Caption` no meio da tabela é movido para o primeiro filho;
+- structure destinations usam o `ParentTree` da página e as matrizes
+  gráfica/texto do content stream para apontar para o título ou bloco real na
+  página, convertem ações `GoTo` do outline e preferem o `/SE` do item de
+  outline.
+
+O corpus de borda está no teste `verapdf_accepts_pdf_ua2_edge_corpus`, e
+`pdf_ua2_generated_destinations_target_structure` verifica que links do sumário
+e outlines apontam para elementos de título em vez de cair no `Figure` do logo.
+
 ## Critérios de aceite para uma implementação futura
 
 - [ ] Um relatório simples e um board pack passam no veraPDF `ua2`.

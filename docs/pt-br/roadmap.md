@@ -25,9 +25,9 @@ Atualizado após a release `1.3.0`.
 - Trusted Publishing (OIDC) está ativo; o token de longa duração do crates.io
   foi removido.
 - Branch padrão: `main`; releases guiadas por tag (`vX.Y.Z`).
-- **587 entradas de teste Rust**, incluindo **11 doctests**; a suíte Python tem
+- **591 entradas de teste Rust**, incluindo **11 doctests**; a suíte Python tem
   **38 arquivos / 743 testes** mapeados na [auditoria de paridade](../parity.md).
-- Cobertura de linhas: **95,47%** localmente com `--include-ignored` (`pdf_backend` 92,33%, `structure.rs` 97,07%, `inspect.rs` 97,65%, `pool.rs` 91,10%; a referência anterior da CI com os testes opcionais do veraPDF era 96,20%); o gate da CI é 90%.
+- Cobertura de linhas: **95,23%** localmente com `--include-ignored` (`pdf_backend` 90,99%, `structure.rs` 94,21%, `inspect.rs` 97,65%, `pool.rs` 91,10%; a referência anterior da CI com os testes opcionais do veraPDF era 96,20%); o gate da CI é 90%.
 - Rustdoc: `#![warn(missing_docs)]` com **zero docs faltando** nas features
   padrão e todas; os doctests cobrem o builder, o service e os adaptadores de
   entrada.
@@ -41,6 +41,9 @@ Atualizado após a release `1.3.0`.
 
 ## Agora
 
+- Hardening de PDF/UA-2 no `main`: tabelas com células mescladas
+  (`ColSpan`/`RowSpan`), itens de lista com `LBody`, ordem de `Caption`,
+  structure destinations via `ParentTree` e corpus de borda no veraPDF.
 - `1.2.0` entregou o endurecimento do corpus PDF/UA-2 (`LBody` sob `LI`, alt text
   de fallback para `Figure`), uma checagem de quota com counting writer que evita
   o buffer JSON completo, budgets de HTML/texto grandes e PDF concorrente, e

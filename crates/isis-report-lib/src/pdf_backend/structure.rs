@@ -235,11 +235,43 @@ pub(super) fn repair_content_items(
     let kind = structure_kind(document, id);
     let items = structure_k(document, id);
     let mut repaired = Vec::with_capacity(items.len());
+    if kind.as_deref() == Some(b"LI") {
+        let mut body_items = Vec::new();
+        let mut body_index = None;
+        for item in items {
+            if let Ok(child_id) = item.as_reference() {
+                repair_content_items(document, child_id, visited, depth + 1)?;
+            }
+            let is_label = item
+                .as_reference()
+                .ok()
+                .is_some_and(|child| matches!(structure_kind(document, child).as_deref(), Some(b"Lbl" | b"LBody")));
+            if is_label {
+                repaired.push(item);
+            } else {
+                if body_index.is_none() {
+                    body_index = Some(repaired.len());
+                    repaired.push(Object::Null);
+                }
+                body_items.push(item);
+            }
+        }
+        if let Some(index) = body_index {
+            let kid = if body_items.len() == 1 {
+                body_items.into_iter().next().unwrap()
+            } else {
+                Object::Array(body_items)
+            };
+            let body = new_structure_element(document, b"LBody", id, kid);
+            repaired[index] = Object::Reference(body);
+        }
+        return set_structure_k(document, id, repaired);
+    }
     for item in items {
         if is_content_item(&item) {
             let wrapper = match kind.as_deref() {
                 Some(b"Document") => new_structure_element(document, b"P", id, item),
-                Some(b"Table") => {
+                Some(b"Table" | b"THead" | b"TBody" | b"TFoot") => {
                     let cell = new_structure_element(document, b"TD", id, item);
                     let row = new_structure_element(document, b"TR", id, Object::Reference(cell));
                     if let Ok(cell) = document.get_dictionary_mut(cell) {
@@ -248,6 +280,14 @@ pub(super) fn repair_content_items(
                     row
                 }
                 Some(b"TR") => new_structure_element(document, b"TD", id, item),
+                Some(b"L") => {
+                    let body = new_structure_element(document, b"LBody", id, item);
+                    let list_item = new_structure_element(document, b"LI", id, Object::Reference(body));
+                    if let Ok(body) = document.get_dictionary_mut(body) {
+                        body.set("P", Object::Reference(list_item));
+                    }
+                    list_item
+                }
                 Some(b"LI") => new_structure_element(document, b"LBody", id, item),
                 _ => new_structure_element(document, b"Span", id, item),
             };
@@ -286,6 +326,92 @@ pub(super) fn table_cells(document: &Document, row: ObjectId) -> Vec<ObjectId> {
         .collect()
 }
 
+fn table_attribute_value(document: &Document, object: &Object, key: &[u8], depth: usize) -> Option<i64> {
+    if depth > 8 {
+        return None;
+    }
+    match object {
+        Object::Reference(_) => {
+            let (_, resolved) = document.dereference(object).ok()?;
+            table_attribute_value(document, resolved, key, depth + 1)
+        }
+        Object::Array(items) => items.iter().find_map(|item| table_attribute_value(document, item, key, depth + 1)),
+        Object::Dictionary(dictionary) => {
+            let owner = dictionary.get(b"O").ok().and_then(|object| object.as_name().ok());
+            if matches!(owner, None | Some(b"Table")) {
+                dictionary
+                    .get(key)
+                    .ok()
+                    .and_then(|object| object.as_i64().ok())
+                    .filter(|value| *value > 0)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn table_cell_span(document: &Document, cell: ObjectId, key: &[u8]) -> usize {
+    document
+        .get_dictionary(cell)
+        .ok()
+        .and_then(|dictionary| dictionary.get(b"A").ok())
+        .and_then(|attributes| table_attribute_value(document, attributes, key, 0))
+        .map(|value| (value as usize).min(1024))
+        .unwrap_or(1)
+}
+
+pub(super) fn table_cell_colspan(document: &Document, cell: ObjectId) -> usize {
+    table_cell_span(document, cell, b"ColSpan")
+}
+
+pub(super) fn table_cell_rowspan(document: &Document, cell: ObjectId) -> usize {
+    table_cell_span(document, cell, b"RowSpan")
+}
+
+pub(super) fn table_grid_widths(document: &Document, rows: &[ObjectId]) -> (Vec<usize>, usize) {
+    let row_limit = rows.len().max(1);
+    let mut remaining: Vec<usize> = Vec::new();
+    let mut widths = Vec::with_capacity(rows.len());
+    let mut widest = 0usize;
+    for row in rows {
+        let occupied_from_above: Vec<bool> = remaining.iter().map(|value| *value > 0).collect();
+        let mut occupied = occupied_from_above.clone();
+        let mut next_remaining: Vec<usize> = remaining.iter().map(|value| value.saturating_sub(1)).collect();
+        let mut columns = occupied_from_above
+            .iter()
+            .rposition(|value| *value)
+            .map(|index| index + 1)
+            .unwrap_or(0);
+        let mut column = 0usize;
+        for cell in table_cells(document, *row) {
+            while column < occupied.len() && occupied[column] {
+                column += 1;
+            }
+            let colspan = table_cell_colspan(document, cell);
+            let rowspan = table_cell_rowspan(document, cell).min(row_limit);
+            let end = column + colspan;
+            if occupied.len() < end {
+                occupied.resize(end, false);
+                next_remaining.resize(end, 0);
+            }
+            for slot in column..end {
+                occupied[slot] = true;
+                if rowspan > 1 {
+                    next_remaining[slot] = next_remaining[slot].max(rowspan - 1);
+                }
+            }
+            columns = columns.max(end);
+            column = end;
+        }
+        widths.push(columns);
+        widest = widest.max(columns);
+        remaining = next_remaining;
+    }
+    (widths, widest)
+}
+
 pub(super) fn pad_table_rows(document: &mut Document, id: ObjectId, visited: &mut HashSet<ObjectId>, depth: usize) -> Result<(), PdfError> {
     if depth > MAX_STRUCTURE_DEPTH || !visited.insert(id) {
         return Ok(());
@@ -293,14 +419,13 @@ pub(super) fn pad_table_rows(document: &mut Document, id: ObjectId, visited: &mu
     if structure_kind(document, id).as_deref() == Some(b"Table") {
         let mut rows = Vec::new();
         collect_table_rows(document, id, &mut rows, 0);
-        let widest = rows.iter().map(|row| table_cells(document, *row).len()).max().unwrap_or(0);
-        for row in rows {
-            let cells = table_cells(document, row).len();
-            if cells >= widest {
+        let (widths, widest) = table_grid_widths(document, &rows);
+        for (row, width) in rows.into_iter().zip(widths) {
+            if width >= widest {
                 continue;
             }
             let mut items = structure_k(document, row);
-            for _ in cells..widest {
+            for _ in width..widest {
                 let cell = new_structure_element(document, b"TD", row, Object::Array(Vec::new()));
                 items.push(Object::Reference(cell));
             }
@@ -382,6 +507,39 @@ pub(super) fn collect_destination_map(
     }
 }
 
+type Matrix = [f64; 6];
+
+fn matrix_mul(left: Matrix, right: Matrix) -> Matrix {
+    let [a1, b1, c1, d1, e1, f1] = left;
+    let [a2, b2, c2, d2, e2, f2] = right;
+    [
+        a1 * a2 + b1 * c2,
+        a1 * b2 + b1 * d2,
+        c1 * a2 + d1 * c2,
+        c1 * b2 + d1 * d2,
+        e1 * a2 + f1 * c2 + e2,
+        e1 * b2 + f1 * d2 + f2,
+    ]
+}
+
+fn matrix_translation(x: f64, y: f64) -> Matrix {
+    [1.0, 0.0, 0.0, 1.0, x, y]
+}
+
+fn matrix_operands(operation: &Operation) -> Option<Matrix> {
+    if operation.operands.len() < 6 {
+        return None;
+    }
+    Some([
+        object_number(&operation.operands[0])?,
+        object_number(&operation.operands[1])?,
+        object_number(&operation.operands[2])?,
+        object_number(&operation.operands[3])?,
+        object_number(&operation.operands[4])?,
+        object_number(&operation.operands[5])?,
+    ])
+}
+
 pub(super) fn page_text_positions(document: &Document, page: ObjectId) -> Vec<(i64, f64)> {
     let data = document.get_page_content(page);
     if data.is_empty() {
@@ -390,11 +548,48 @@ pub(super) fn page_text_positions(document: &Document, page: ObjectId) -> Vec<(i
     let Ok(content) = Content::decode(&data) else {
         return Vec::new();
     };
+    let identity: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
     let mut positions: Vec<(i64, f64)> = Vec::new();
     let mut stack: Vec<Option<i64>> = Vec::new();
-    let mut text_y = 0.0f64;
+    let mut ctm = identity;
+    let mut ctm_stack: Vec<Matrix> = Vec::new();
+    let mut text_line = identity;
+    let mut leading = 0.0f64;
     for operation in content.operations {
         match operation.operator.as_str() {
+            "q" => ctm_stack.push(ctm),
+            "Q" => {
+                if let Some(restored) = ctm_stack.pop() {
+                    ctm = restored;
+                }
+            }
+            "cm" => {
+                if let Some(matrix) = matrix_operands(&operation) {
+                    ctm = matrix_mul(matrix, ctm);
+                }
+            }
+            "BT" => text_line = identity,
+            "Tm" => {
+                if let Some(matrix) = matrix_operands(&operation) {
+                    text_line = matrix;
+                }
+            }
+            "Td" | "TD" => {
+                let tx = operation.operands.first().and_then(object_number);
+                let ty = operation.operands.get(1).and_then(object_number);
+                if let (Some(tx), Some(ty)) = (tx, ty) {
+                    if operation.operator == "TD" {
+                        leading = -ty;
+                    }
+                    text_line = matrix_mul(matrix_translation(tx, ty), text_line);
+                }
+            }
+            "TL" => {
+                if let Some(value) = operation.operands.first().and_then(object_number) {
+                    leading = value;
+                }
+            }
+            "T*" => text_line = matrix_mul(matrix_translation(0.0, -leading), text_line),
             "BDC" => {
                 let mcid = operation
                     .operands
@@ -408,28 +603,26 @@ pub(super) fn page_text_positions(document: &Document, page: ObjectId) -> Vec<(i
             "EMC" => {
                 stack.pop();
             }
-            "Tm" => {
-                if let Some(y) = operation.operands.get(5).and_then(object_number) {
-                    text_y = y;
-                }
+            "'" | "\"" => {
+                text_line = matrix_mul(matrix_translation(0.0, -leading), text_line);
+                record_text_position(&stack, &text_line, &ctm, &mut positions);
             }
-            "Td" | "TD" => {
-                if let Some(y) = operation.operands.get(1).and_then(object_number) {
-                    text_y += y;
-                }
-            }
-            "Tj" | "TJ" | "'" | "\"" => {
-                if let Some(Some(mcid)) = stack.last() {
-                    match positions.iter_mut().find(|(existing, _)| existing == mcid) {
-                        Some((_, position)) => *position = position.min(text_y),
-                        None => positions.push((*mcid, text_y)),
-                    }
-                }
-            }
+            "Tj" | "TJ" => record_text_position(&stack, &text_line, &ctm, &mut positions),
             _ => {}
         }
     }
     positions
+}
+
+fn record_text_position(stack: &[Option<i64>], text_line: &Matrix, ctm: &Matrix, positions: &mut Vec<(i64, f64)>) {
+    let Some(Some(mcid)) = stack.last() else {
+        return;
+    };
+    let y = matrix_mul(*text_line, *ctm)[5];
+    match positions.iter_mut().find(|(existing, _)| existing == mcid) {
+        Some((_, position)) => *position = position.min(y),
+        None => positions.push((*mcid, y)),
+    }
 }
 
 pub(super) fn lookup_name_tree(document: &Document, node: &lopdf::Dictionary, name: &[u8], depth: usize) -> Option<Object> {
@@ -512,25 +705,41 @@ pub(super) fn destination_y(array: &[Object]) -> Option<f64> {
 }
 
 pub(super) fn structure_destination(document: &Document, destination: &Object, map: &DestinationMap) -> Option<Object> {
+    structure_destination_with_preferred(document, destination, map, None)
+}
+
+pub(super) fn structure_destination_with_preferred(
+    document: &Document,
+    destination: &Object,
+    map: &DestinationMap,
+    preferred: Option<ObjectId>,
+) -> Option<Object> {
     let array = destination_array(document, destination)?;
     let page = array.first()?.as_reference().ok()?;
-    let element = destination_y(&array)
-        .and_then(|y| {
-            let candidates: Vec<(i64, f64)> = map
-                .mcid_positions
-                .iter()
-                .filter(|((candidate_page, _), _)| *candidate_page == page)
-                .map(|((_, mcid), position)| (*mcid, *position))
-                .collect();
-            candidates
-                .into_iter()
-                .min_by(|(_, left), (_, right)| {
-                    (left - y)
-                        .abs()
-                        .partial_cmp(&(right - y).abs())
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                })
-                .and_then(|(mcid, _)| map.mcid_elements.get(&(page, mcid)).copied())
+    let element = preferred
+        .filter(|id| document.get_dictionary(*id).is_ok())
+        .or_else(|| {
+            destination_y(&array).and_then(|y| {
+                let candidates: Vec<(i64, f64)> = map
+                    .mcid_positions
+                    .iter()
+                    .filter(|((candidate_page, _), _)| *candidate_page == page)
+                    .map(|((_, mcid), position)| (*mcid, *position))
+                    .collect();
+                let chosen = candidates
+                    .iter()
+                    .filter(|(_, position)| *position <= y + 0.5)
+                    .max_by(|(_, left), (_, right)| left.partial_cmp(right).unwrap_or(std::cmp::Ordering::Equal))
+                    .or_else(|| {
+                        candidates.iter().min_by(|(_, left), (_, right)| {
+                            (left - y)
+                                .abs()
+                                .partial_cmp(&(right - y).abs())
+                                .unwrap_or(std::cmp::Ordering::Equal)
+                        })
+                    });
+                chosen.and_then(|(mcid, _)| map.mcid_elements.get(&(page, *mcid)).copied())
+            })
         })
         .or_else(|| map.page_first.get(&page).copied())
         .unwrap_or(map.fallback);
@@ -538,6 +747,118 @@ pub(super) fn structure_destination(document: &Document, destination: &Object, m
     converted.push(Object::Reference(element));
     converted.extend(array.into_iter().skip(1));
     Some(Object::Array(converted))
+}
+
+fn collect_structure_ids(document: &Document, id: ObjectId, ids: &mut HashSet<ObjectId>, visited: &mut HashSet<ObjectId>, depth: usize) {
+    if depth > MAX_STRUCTURE_DEPTH || !visited.insert(id) {
+        return;
+    }
+    ids.insert(id);
+    for item in structure_k(document, id) {
+        if let Ok(child) = item.as_reference() {
+            collect_structure_ids(document, child, ids, visited, depth + 1);
+        }
+    }
+}
+
+fn lookup_number_tree(document: &Document, node: &lopdf::Dictionary, key: i64, depth: usize) -> Option<Vec<Object>> {
+    if depth > MAX_STRUCTURE_DEPTH {
+        return None;
+    }
+    if let Ok(numbers) = node.get(b"Nums").and_then(Object::as_array) {
+        for pair in numbers.chunks(2) {
+            if pair.len() != 2 {
+                continue;
+            }
+            if pair[0].as_i64().ok() == Some(key) {
+                let (_, value) = document.dereference(&pair[1]).ok()?;
+                return value.as_array().ok().cloned();
+            }
+        }
+    }
+    if let Ok(kids) = node.get(b"Kids").and_then(Object::as_array) {
+        for kid in kids {
+            if let Ok((_, kid)) = document.dereference(kid) {
+                if let Ok(kid) = kid.as_dict() {
+                    if let Some(found) = lookup_number_tree(document, kid, key, depth + 1) {
+                        return Some(found);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn populate_parent_tree_destinations(document: &Document, document_element: ObjectId, map: &mut DestinationMap) {
+    let Some(struct_root_id) = document
+        .catalog()
+        .ok()
+        .and_then(|catalog| catalog.get(b"StructTreeRoot").ok())
+        .and_then(|object| object.as_reference().ok())
+    else {
+        return;
+    };
+    let Ok(struct_root) = document.get_dictionary(struct_root_id) else {
+        return;
+    };
+    let Ok(parent_tree_object) = struct_root.get(b"ParentTree") else {
+        return;
+    };
+    let Some(parent_tree) = document
+        .dereference(parent_tree_object)
+        .ok()
+        .and_then(|(_, object)| object.as_dict().ok())
+    else {
+        return;
+    };
+    let mut tree_ids = HashSet::new();
+    collect_structure_ids(document, document_element, &mut tree_ids, &mut HashSet::new(), 0);
+    let pages: Vec<ObjectId> = document.get_pages().into_values().collect();
+    for page in pages {
+        let Some(key) = document
+            .get_dictionary(page)
+            .ok()
+            .and_then(|page| page.get(b"StructParents").ok())
+            .and_then(|object| object.as_i64().ok())
+        else {
+            continue;
+        };
+        let Some(entries) = lookup_number_tree(document, parent_tree, key, 0) else {
+            continue;
+        };
+        let mut first = None;
+        for (index, entry) in entries.iter().enumerate() {
+            let Some(mut current) = entry.as_reference().ok() else {
+                continue;
+            };
+            let mut target = None;
+            for _ in 0..=MAX_STRUCTURE_DEPTH {
+                if tree_ids.contains(&current) {
+                    target = Some(current);
+                    break;
+                }
+                let Some(parent) = document
+                    .get_dictionary(current)
+                    .ok()
+                    .and_then(|dictionary| dictionary.get(b"P").ok())
+                    .and_then(|object| object.as_reference().ok())
+                else {
+                    break;
+                };
+                current = parent;
+            }
+            if let Some(target) = target {
+                map.mcid_elements.insert((page, index as i64), target);
+                if first.is_none() && structure_kind(document, target).as_deref() != Some(b"Document") {
+                    first = Some(target);
+                }
+            }
+        }
+        if let Some(first) = first {
+            map.page_first.insert(page, first);
+        }
+    }
 }
 
 pub(super) fn apply_structure_destinations(document: &mut Document) -> Result<(), PdfError> {
@@ -558,6 +879,7 @@ pub(super) fn apply_structure_destinations(document: &mut Document) -> Result<()
     };
     let mut visited = HashSet::new();
     collect_destination_map(document, document_element, &mut map, None, &mut visited, 0);
+    populate_parent_tree_destinations(document, document_element, &mut map);
     let pages: Vec<ObjectId> = document.get_pages().into_values().collect();
     for page in pages {
         for (mcid, position) in page_text_positions(document, page) {
@@ -573,16 +895,33 @@ pub(super) fn apply_structure_destinations(document: &mut Document) -> Result<()
         }
     }
     for item in outline_items {
-        let destination = document
-            .get_dictionary(item)
-            .ok()
-            .and_then(|dictionary| dictionary.get(b"Dest").ok())
-            .cloned();
+        let dictionary = document.get_dictionary(item).ok();
+        let preferred = dictionary
+            .and_then(|dictionary| dictionary.get(b"SE").ok())
+            .and_then(|object| object.as_reference().ok());
+        let destination = dictionary.and_then(|dictionary| dictionary.get(b"Dest").ok()).cloned();
         let converted = destination
             .as_ref()
-            .and_then(|destination| structure_destination(document, destination, &map));
-        if let (Some(converted), Ok(dictionary)) = (converted, document.get_dictionary_mut(item)) {
-            dictionary.set("Dest", converted);
+            .and_then(|destination| structure_destination_with_preferred(document, destination, &map, preferred));
+        let action_converted = dictionary
+            .and_then(|dictionary| dictionary.get(b"A").ok())
+            .and_then(|action| action.as_dict().ok())
+            .and_then(|action| {
+                if action.get(b"S").and_then(Object::as_name).ok() != Some(b"GoTo") {
+                    return None;
+                }
+                let destination = action.get(b"D").ok()?;
+                structure_destination_with_preferred(document, destination, &map, preferred)
+            });
+        if let Ok(dictionary) = document.get_dictionary_mut(item) {
+            if let Some(converted) = converted {
+                dictionary.set("Dest", converted);
+            }
+            if let Some(converted) = action_converted {
+                if let Ok(action) = dictionary.get_mut(b"A").and_then(Object::as_dict_mut) {
+                    action.set("D", converted);
+                }
+            }
         }
     }
 
@@ -710,6 +1049,47 @@ pub(super) fn ensure_figure_alt(document: &mut Document, id: ObjectId, visited: 
     }
 }
 
+fn is_caption(document: &Document, item: &Object) -> bool {
+    item.as_reference()
+        .ok()
+        .is_some_and(|child| structure_kind(document, child).as_deref() == Some(b"Caption"))
+}
+
+pub(super) fn fix_caption_positions(
+    document: &mut Document,
+    id: ObjectId,
+    visited: &mut HashSet<ObjectId>,
+    depth: usize,
+) -> Result<(), PdfError> {
+    if depth > MAX_STRUCTURE_DEPTH || !visited.insert(id) {
+        return Ok(());
+    }
+    let items = structure_k(document, id);
+    if items.len() > 2 && !is_caption(document, &items[0]) && !is_caption(document, items.last().unwrap()) {
+        let mut captions = Vec::new();
+        let mut rest = Vec::new();
+        for item in items {
+            if is_caption(document, &item) {
+                captions.push(item);
+            } else {
+                rest.push(item);
+            }
+        }
+        if !captions.is_empty() {
+            captions.append(&mut rest);
+            set_structure_k(document, id, captions)?;
+        }
+    }
+    let children: Vec<ObjectId> = structure_k(document, id)
+        .iter()
+        .filter_map(|item| item.as_reference().ok())
+        .collect();
+    for child in children {
+        fix_caption_positions(document, child, visited, depth + 1)?;
+    }
+    Ok(())
+}
+
 /// Structural repairs required by PDF/UA-2 on top of Chromium's tagging.
 pub(super) fn prepare_pdf_ua2(document: &mut Document) -> Result<(), PdfError> {
     document.version = "2.0".to_string();
@@ -740,6 +1120,7 @@ pub(super) fn prepare_pdf_ua2(document: &mut Document) -> Result<(), PdfError> {
     repair_content_items(document, document_element, &mut HashSet::new(), 0)?;
     pad_table_rows(document, document_element, &mut HashSet::new(), 0)?;
     fix_parent_entries(document, document_element, &mut HashSet::new(), 0);
+    fix_caption_positions(document, document_element, &mut HashSet::new(), 0)?;
     ensure_figure_alt(document, document_element, &mut HashSet::new(), 0);
     apply_structure_destinations(document)?;
     Ok(())

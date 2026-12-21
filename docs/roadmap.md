@@ -24,9 +24,9 @@ Updated after the `2.0.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **587 Rust test entries**, including **11 doctests**; the Python suite has
+- **591 Rust test entries**, including **11 doctests**; the Python suite has
   **38 files / 743 tests** mapped in the [parity audit](parity.md).
-- Line coverage: **95.47%** locally with `--include-ignored` (`pdf_backend` 92.33%, `structure.rs` 97.07%, `inspect.rs` 97.65%, `pool.rs` 91.10%; the previous CI reference with the optional veraPDF tests was 96.20%); the CI gate is 90%.
+- Line coverage: **95.23%** locally with `--include-ignored` (`pdf_backend` 90.99%, `structure.rs` 94.21%, `inspect.rs` 97.65%, `pool.rs` 91.10%; the previous CI reference with the optional veraPDF tests was 96.20%); the CI gate is 90%.
 - Rustdoc: `#![warn(missing_docs)]` with **zero missing docs** under default and
   all features; doctests cover the builder, service and input adapters.
 - CI: 14 jobs covering fmt, clippy, semver, fuzz compilation, Linux/Windows/macOS
@@ -45,6 +45,9 @@ Updated after the `2.0.0` release.
 - Post-2.0 evolutions on `main`: `diff`, `structure`, `skill`, `chart` CLI/MCP,
   Markdown/JSON/JSONL exports and Markdown input, treemap/funnel/bullet/box
   plot charts, reproducible XLSX and the MCP export tools.
+- PDF/UA-2 hardening on `main`: merged-cell tables with `ColSpan`/`RowSpan`,
+  list-item `LBody` wrapping, caption ordering, ParentTree-backed structure
+  destinations and an edge-case veraPDF corpus.
 - `1.2.0` shipped the PDF/UA-2 corpus hardening (`LBody` under `LI`, fallback `Figure` alt text), a counting-writer quota check that avoids a full JSON buffer, large HTML/text and concurrent PDF budgets, and `audit_pdf_fonts_with_password` for encrypted documents.
 - `1.1.0` shipped PDF/UA-2 behind `--pdf-ua-2` (PDF 2.0 namespace,
   structure-tree repairs, structure destinations), PDF/A-1b with CIDSet

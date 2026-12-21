@@ -102,6 +102,23 @@ All five now pass. The check is committed as the ignored
 `verapdf_accepts_pdf_ua2_complex_corpus` test, runnable through
 `verapdf_docker`.
 
+A second hardening pass added an edge-case corpus validated against veraPDF
+`ua2`: merged-cell tables (`ColSpan`/`RowSpan`) and spanner headers, nested
+lists and paragraphs inside list items, figure captions and internal links. It
+surfaced and fixed four more gaps:
+
+- any non-`Lbl`/`LBody` list-item child (`P`, `L`, `Link`, ...) is grouped into
+  a single `LBody`;
+- table row padding accounts for `ColSpan` and `RowSpan` grid occupancy;
+- a `Caption` in the middle of a table is moved to the first child;
+- structure destinations use the page `ParentTree` and content-stream
+  graphics/text matrices to target the heading or block on the page, convert
+  outline `GoTo` actions, and prefer an outline item's `/SE`.
+
+The edge corpus is committed as `verapdf_accepts_pdf_ua2_edge_corpus`, and
+`pdf_ua2_generated_destinations_target_structure` checks that TOC links and
+outlines point at heading elements instead of falling back to the logo figure.
+
 ## Acceptance criteria for a future implementation
 
 - [ ] A simple report and a board-pack report pass veraPDF `ua2`.

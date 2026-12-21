@@ -79,8 +79,11 @@ VERAPDF=target/debug/examples/verapdf_docker cargo test -p isis-report-lib --fea
 ```
 
 The tests cover PDF/A (`1a`, `1b`, `2a`, `2b`, `2u`, `3a`, `3b`, `3u`, `4`,
-`4e`, `4f`), PDF/UA-1, PDF/UA-2 (simple, board pack and a five-document corpus)
-and the `2a`/`3a` level-A path through `Report`.
+`4e`, `4f`), PDF/UA-1, PDF/UA-2 (simple, board pack, a five-document corpus and
+an edge-case corpus with merged-cell tables, nested lists, captions and
+internal links) and the `2a`/`3a` level-A path through `Report`. A separate
+Chromium test checks that generated TOC links and outlines target structure
+elements.
 
 ## Limits
 

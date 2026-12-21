@@ -79,8 +79,11 @@ VERAPDF=target/debug/examples/verapdf_docker cargo test -p isis-report-lib --fea
 ```
 
 Os testes cobrem PDF/A (`1a`, `1b`, `2a`, `2b`, `2u`, `3a`, `3b`, `3u`, `4`,
-`4e`, `4f`), PDF/UA-1, PDF/UA-2 (simples, board pack e um corpus de cinco
-documentos) e o caminho nível A `2a`/`3a` pelo `Report`.
+`4e`, `4f`), PDF/UA-1, PDF/UA-2 (simples, board pack, um corpus de cinco
+documentos e um corpus de borda com tabelas de células mescladas, listas
+aninhadas, legendas e links internos) e o caminho nível A `2a`/`3a` pelo
+`Report`. Um teste separado de Chromium verifica que links do sumário e outlines
+gerados apontam para elementos de estrutura.
 
 ## Limites
 
