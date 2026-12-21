@@ -200,6 +200,7 @@ isis-report generate table.md --format csv -o table.csv
 isis-report generate report.json -o report.pdf --pdf-a 3b --attach data.csv
 isis-report generate report.json -o invoice.pdf --factur-x factur-x.xml
 isis-report lint tabular.jinja --input report.json
+isis-report validate report.json --json
 isis-report diff antes.json depois.json --format csv
 isis-report sign report.pdf --key-file secret.key -o signed.pdf
 isis-report verify signed.pdf --key-file secret.key

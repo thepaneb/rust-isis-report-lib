@@ -13,6 +13,7 @@ wraps the library so an agent can render reports without spawning the CLI:
 | `generate_json` | `payload` | JSON dataset document |
 | `generate_jsonl` | `payload` | JSON Lines rows |
 | `render_chart` | `spec` (chart spec object) | the chart SVG |
+| `validate_payload` | `payload` | JSON summary (validity, tables, columns, summary, sections) |
 | `export_xlsx` | `payload` | base64-encoded `.xlsx` workbook (`xlsx` feature) |
 | `write_parquet` | `payload`, optional `table` | base64-encoded Parquet file (`parquet` feature) |
 | `payload_schema` | - | the payload JSON Schema |
