@@ -541,7 +541,7 @@ fn collect_inner(dataset: &Value, layout: &Value, meta: Option<&Value>, default_
                         chart.insert("title".to_string(), Value::String(key.clone()));
                         chart.insert("color".to_string(), spec.get("color").cloned().unwrap_or(Value::Null));
                         chart.insert("orientation".to_string(), spec.get("orientation").cloned().unwrap_or(Value::Null));
-                        for key in ["x_title", "y_title"] {
+                        for key in ["x_title", "y_title", "width", "height", "style", "legend"] {
                             if let Some(value) = spec.get(key) {
                                 chart.insert(key.to_string(), value.clone());
                             }
@@ -1778,7 +1778,27 @@ mod xlsx_impl {
         if let Some(y_title) = spec.get("y_title").and_then(Value::as_str).filter(|title| !title.is_empty()) {
             chart.y_axis().set_name(y_title);
         }
-        chart.set_style(10).set_width(600).set_height(300);
+        let width = spec
+            .get("width")
+            .and_then(|value| pyops::py_int(value).ok())
+            .and_then(|value| u32::try_from(value).ok())
+            .filter(|value| *value > 0)
+            .unwrap_or(600);
+        let height = spec
+            .get("height")
+            .and_then(|value| pyops::py_int(value).ok())
+            .and_then(|value| u32::try_from(value).ok())
+            .filter(|value| *value > 0)
+            .unwrap_or(300);
+        let style = spec
+            .get("style")
+            .and_then(|value| pyops::py_int(value).ok())
+            .filter(|value| (1..=48).contains(value))
+            .unwrap_or(10) as u8;
+        chart.set_style(style).set_width(width).set_height(height);
+        if spec.get("legend").and_then(Value::as_bool) == Some(false) {
+            chart.legend().set_hidden();
+        }
         sheet.insert_chart(header_row, 3, &chart)?;
         Ok(())
     }

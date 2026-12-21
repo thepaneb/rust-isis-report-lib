@@ -207,6 +207,41 @@ fn native_charts_match_the_requested_kind() {
     assert!(chart.contains("<c:radarChart>"), "{chart}");
     assert!(chart.contains("FF0000"), "{chart}");
     assert!(chart.contains("Stage") && chart.contains("Score"), "{chart}");
+
+    let payload = Value::from_json(json!({
+        "meta": {"title": "T"},
+        "sections": [{
+            "type": "chart",
+            "title": "C",
+            "chart": {"kind": "bar", "labels": ["A"], "values": [1], "width": 900, "height": 450, "style": 42, "legend": false}
+        }]
+    }));
+    let bytes = isis_report_lib::generate_xlsx(&payload, None).unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut chart = String::new();
+    archive.by_name("xl/charts/chart1.xml").unwrap().read_to_string(&mut chart).unwrap();
+    assert!(chart.contains("<c:style val=\"42\"/>"), "{chart}");
+    assert!(!chart.contains("<c:legend>"), "{chart}");
+    let mut drawing = String::new();
+    archive
+        .by_name("xl/drawings/drawing1.xml")
+        .unwrap()
+        .read_to_string(&mut drawing)
+        .unwrap();
+
+    let default_payload = Value::from_json(json!({
+        "meta": {"title": "T"},
+        "sections": [{"type": "chart", "title": "C", "chart": {"kind": "bar", "labels": ["A"], "values": [1]}}]
+    }));
+    let default_bytes = isis_report_lib::generate_xlsx(&default_payload, None).unwrap();
+    let mut default_archive = zip::ZipArchive::new(Cursor::new(default_bytes)).unwrap();
+    let mut default_drawing = String::new();
+    default_archive
+        .by_name("xl/drawings/drawing1.xml")
+        .unwrap()
+        .read_to_string(&mut default_drawing)
+        .unwrap();
+    assert_ne!(drawing, default_drawing, "width/height should resize the chart anchor");
 }
 
 #[test]
