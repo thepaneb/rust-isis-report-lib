@@ -10,6 +10,7 @@ The book is published at <https://thepaneb.github.io/rust-isis-report-lib/book/>
 - [Migrating from Python](https://thepaneb.github.io/rust-isis-report-lib/book/migration-python.html)
 - [Migrating from JasperReports](https://thepaneb.github.io/rust-isis-report-lib/book/jasper-migration.html)
 - [Coming from ReportLab or WeasyPrint](https://thepaneb.github.io/rust-isis-report-lib/book/coming-from-reportlab-weasyprint.html)
+- [Migration toolbox](https://thepaneb.github.io/rust-isis-report-lib/book/migration-toolbox.html)
 - [PDF conformance](https://thepaneb.github.io/rust-isis-report-lib/book/pdf-conformance.html)
 - [Feature-gated inputs](https://thepaneb.github.io/rust-isis-report-lib/book/feature-gated-inputs.html)
 - [API stability](https://thepaneb.github.io/rust-isis-report-lib/book/stability.html)
@@ -22,5 +23,6 @@ The book is published at <https://thepaneb.github.io/rust-isis-report-lib/book/>
 - [Python parity audit](https://thepaneb.github.io/rust-isis-report-lib/book/parity.html)
 - [Roadmap](https://thepaneb.github.io/rust-isis-report-lib/book/roadmap.html)
 - [Português (BR)](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/index.html)
+- [Toolbox de migração (PT-BR)](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/migration-toolbox.html)
 
 The API reference lives on [docs.rs](https://docs.rs/isis-report-lib).

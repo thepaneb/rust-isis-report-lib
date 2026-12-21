@@ -9,11 +9,32 @@ envolve a biblioteca para que um agente renderize relatórios sem lançar a CLI:
 | `render_html` | `payload` (string JSON) | o HTML do relatório |
 | `render_text` | `payload` | a exportação em texto puro, só do visível |
 | `generate_csv` | `payload` | texto CSV |
+| `generate_markdown` | `payload` | texto Markdown compatível com GitHub |
+| `generate_json` | `payload` | documento JSON do dataset |
+| `generate_jsonl` | `payload` | linhas JSON Lines |
+| `render_chart` | `spec` (objeto de spec de gráfico) | o SVG do gráfico |
+| `validate_payload` | `payload` | resumo JSON (validade, tabelas, colunas, sumário, seções) |
+| `diff_payloads` | `left`, `right`, `format` opcional | diff unificado das saídas renderizadas (ou `identical`) |
+| `export_xlsx` | `payload` | `.xlsx` em base64 (feature `xlsx`) |
+| `write_parquet` | `payload`, `table` opcional | arquivo Parquet em base64 (feature `parquet`) |
 | `payload_schema` | - | o JSON Schema do payload |
 
 O transporte é JSON-RPC delimitado por linha em stdin/stdout: uma mensagem por
-linha. O servidor implementa `initialize`, `ping`, `tools/list` e `tools/call`;
-métodos desconhecidos retornam erro `-32601`.
+linha. O servidor implementa `initialize`, `ping`, `tools/list`, `tools/call`,
+`resources/list`, `resources/read`, `prompts/list` e `prompts/get`; métodos
+desconhecidos retornam `-32601` e recursos/prompts desconhecidos `-32602`.
+`initialize` anuncia as capacidades `tools`, `resources` e `prompts`.
+
+## Recursos e prompts
+
+| URI do recurso | Conteúdo |
+| --- | --- |
+| `isis-report://skill` | a skill de agente embutida (`SKILL.md`, Markdown) |
+| `isis-report://payload-schema` | o JSON Schema do payload do relatório |
+
+| Prompt | Argumentos | Propósito |
+| --- | --- | --- |
+| `render_report` | `format` (opcional, padrão `html`) | orienta um agente a ler a skill/schema, montar um payload e chamar a ferramenta correspondente |
 
 ## Instalar e configurar
 
@@ -40,3 +61,5 @@ Aponte um cliente MCP para o binário:
   um payload inválido volta como erro de ferramenta (`isError: true`) com
   mensagem clara.
 - O backend de PDF não é exposto pelas ferramentas MCP.
+- `export_xlsx` e `write_parquet` só aparecem quando o servidor é compilado com
+  as features `xlsx` / `parquet`; os resultados são texto em base64.

@@ -139,6 +139,7 @@ for the accepted combinations and the veraPDF validation.
 - [Documentation site](https://thepaneb.github.io/rust-isis-report-lib/)
 - [Quickstart (PT-BR)](https://thepaneb.github.io/rust-isis-report-lib/quickstart-pt-br.html)
 - [Migration from Python](https://thepaneb.github.io/rust-isis-report-lib/migration-python.html)
+- [Migration toolbox](https://thepaneb.github.io/rust-isis-report-lib/migration-toolbox.html)
 - [API stability](https://thepaneb.github.io/rust-isis-report-lib/stability.html)
 - [Support policy](https://thepaneb.github.io/rust-isis-report-lib/support.html)
 - [Roadmap](https://thepaneb.github.io/rust-isis-report-lib/roadmap.html)

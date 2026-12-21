@@ -126,6 +126,7 @@ cat rows.jsonl | isis-report generate - --input-format jsonl --format csv -o -
 
 ## References
 
-- `references/book.md` - the documentation site pages (cookbook, gallery, MCP,
-  PDF conformance, migration guides, parity, API stability).
+- `references/book.md` - the documentation site pages (migration toolbox,
+  cookbook, gallery, MCP, PDF conformance, migration guides, parity, API
+  stability).
 - `references/examples.md` - small working payloads to adapt.

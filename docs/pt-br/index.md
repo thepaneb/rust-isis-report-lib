@@ -33,6 +33,8 @@ let csv = report.export_csv(CsvOptions::default())?;
 - [Guia rápido (PT-BR)](../quickstart-pt-br.md) para um passo a passo curto em
   português.
 - [Migração do Python](../migration-python.md) para o mapeamento de APIs.
+- [Toolbox de migração](migration-toolbox.md) para receitas de scaffold,
+  validação, preview, comparação, MCP e CI.
 - [Conformidade PDF](pdf-conformance.md) para a matriz PDF/A e PDF/UA.
 - [Galeria](../gallery.md) para saídas reais de cada formato.
 - [Estabilidade da API](../stability.md) e [política de suporte](../support.md)

@@ -94,7 +94,9 @@ envelope, so unknown keys and mistyped values fail closed before rendering.
 
 ### Additional exports, options and toolbox
 
-The post-2.0 additions round out the Python exports and add a local toolbox:
+The post-2.0 additions round out the Python exports and add a local toolbox;
+the [migration toolbox](migration-toolbox.md) indexes every command with the
+GitHub Action and MCP setup. The highlights:
 
 - **Exports:** `generate_markdown`, `generate_json`, `generate_jsonl` and
   `generate_parquet` (`write_parquet`; feature `parquet`) match the Python

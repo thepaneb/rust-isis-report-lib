@@ -79,6 +79,56 @@ Dinheiro permanece exato: `10.1 + 20.2` soma `30.3` em `Decimal`, não
 - Posicionamento de bandas com precisão de pixel: a saída é HTML/CSS, então o layout flui em vez de ser absoluto.
 - Agendamento e repositórios do lado do servidor: use a CLI, o Docker ou a GitHub Action.
 
+## Checklist de migração
+
+Use esta sequência para cada relatório JRXML; o
+[toolbox de migração](migration-toolbox.md) indexa cada comando.
+
+- [ ] **Inventarie o relatório.** Registre parâmetros, fonte/consulta de dados,
+  campos, grupos, bandas de detalhe, variáveis/expressões, subrelatórios,
+  gráficos/imagens/QR, locales, formatos de saída e qualquer agendamento no
+  servidor; anote quais saídas os consumidores ainda usam.
+- [ ] **Mapeie a forma dos dados.** Transforme cabeçalhos/detalhes/rodapés de
+  grupo em grupos aninhados no `layout` ou em `sections`; mapeie variáveis
+  `Sum`/`Count`/`Average` para `aggregate`; troque expressões Java por opções
+  declarativas (`$print_when`, `$order_by`, `visible_when`, `format_mask`,
+  `$row_rules`).
+- [ ] **Crie e valide o payload.**
+  ```console
+  isis-report init my-report
+  # edite my-report/payload.json ou monte em código com from_csv/from_rows
+  isis-report validate my-report/payload.json --json
+  isis-report schema --output schema.json
+  ```
+  O schema documenta `meta` + `layout`/`sections` + `data`; `validate --json` é
+  seguro em CI e aplica quotas cedo.
+- [ ] **Pré-visualize e itere.** Rode
+  `isis-report serve my-report/payload.json --open --watch`, compare com uma
+  renderização de referência do Jasper e rode `isis-report lint` para templates
+  customizados. Leve o carregamento de dados para a aplicação com
+  JSON/JSONL/TOON/CSV/Markdown, `from_rows`, Arrow/Polars/DuckDB/SQLite ou as
+  features de Parquet/Excel/XML.
+- [ ] **Verifique as saídas.** Renderize cada formato exigido (`isis-report
+  generate payload.json --format ... -o ...`) e compare com a renderização
+  legada; use `isis-report diff before.json after.json --format html` (ou
+  `csv`/`json`/`markdown`) para proteger refatorações de payload ou locale e
+  confira totais, RTL, estados vazios e campos ausentes (`hide_if_missing`).
+- [ ] **Valide a conformidade.** Para relatórios de arquivamento ou acessíveis,
+  adicione as flags de perfil (`--pdf-a 3b`, `--pdf-ua`, `--pdf-ua-2`,
+  `--attach`, `--factur-x`) e rode o veraPDF; veja
+  [Conformidade PDF](pdf-conformance.md) para as combinações aceitas. Use
+  `isis-report structure report.pdf --json` para inspecionar a marcação e
+  `inspect` para criptografia.
+- [ ] **Ligue a entrega e proteja.** Mantenha senhas em variáveis de ambiente
+  (`--user-password-env`/`--owner-password-env`, ou `--password-env` para
+  inspeção), assine com `isis-report sign`/`verify` só quando um selo de origem
+  for necessário (não é PAdES), e renderize no CI com a GitHub Action ou o
+  container GHCR. Nunca carregue templates de fontes não confiáveis nem caminhos
+  ou URLs vindos do payload.
+- [ ] **Descomissione.** Mantenha o JRXML/servidor Jasper legado em somente
+  leitura até um ciclo completo de relatórios bater, depois arquive os arquivos
+  `.jrxml` e jobs agendados e remova suas credenciais.
+
 ## Segurança
 
 Expressões JRXML são código e rodam dentro da JVM. Aqui, os dados do payload são tratados como não confiáveis e escapados, e os templates são MiniJinja com autoescape HTML: veja o [modelo de segurança](security-model.md). Nunca carregue templates de uma fonte não confiável.

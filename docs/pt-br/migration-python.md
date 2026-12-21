@@ -95,7 +95,9 @@ antes da renderização.
 
 ### Exports, opções e toolbox adicionais
 
-As adições pós-2.0 completam as exportações do Python e trazem um toolbox local:
+As adições pós-2.0 completam as exportações do Python e trazem um toolbox local;
+o [toolbox de migração](migration-toolbox.md) indexa cada comando com a GitHub
+Action e a configuração MCP. Os destaques:
 
 - **Exports:** `generate_markdown`, `generate_json`, `generate_jsonl` e
   `generate_parquet` (`write_parquet`; feature `parquet`) batem com as saídas

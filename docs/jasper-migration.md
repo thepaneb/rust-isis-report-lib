@@ -91,6 +91,53 @@ Money stays exact: `10.1 + 20.2` sums to `30.3` in `Decimal`, not
 - Server-side scheduling and repositories: use the CLI, Docker or the GitHub
   Action.
 
+## Migration checklist
+
+Use this sequence for each JRXML report; the
+[migration toolbox](migration-toolbox.md) indexes every command.
+
+- [ ] **Inventory the report.** Record parameters, data source/query, fields,
+  groups, detail bands, variables/expressions, subreports, charts/images/QR,
+  locales, output formats and any server-side schedule; note which outputs
+  consumers still use.
+- [ ] **Map the data shape.** Turn group headers/details/footers into nested
+  `layout` groups or `sections`; map `Sum`/`Count`/`Average` variables to
+  `aggregate`; replace Java expressions with declarative options
+  (`$print_when`, `$order_by`, `visible_when`, `format_mask`, `$row_rules`).
+- [ ] **Create and validate the payload.**
+  ```console
+  isis-report init my-report
+  # edit my-report/payload.json, or build it in code with from_csv/from_rows
+  isis-report validate my-report/payload.json --json
+  isis-report schema --output schema.json
+  ```
+  The schema documents `meta` + `layout`/`sections` + `data`; `validate --json`
+  is safe to run in CI and enforces quotas early.
+- [ ] **Preview and iterate.** Run
+  `isis-report serve my-report/payload.json --open --watch`, compare against a
+  reference Jasper render, and run `isis-report lint` for custom templates. Move
+  data loading into the application with JSON/JSONL/TOON/CSV/Markdown,
+  `from_rows`, Arrow/Polars/DuckDB/SQLite, or the Parquet/Excel/XML features.
+- [ ] **Verify outputs.** Render every required format (`isis-report generate
+  payload.json --format ... -o ...`) and compare with the legacy render; use
+  `isis-report diff before.json after.json --format html` (or `csv`/`json`/
+  `markdown`) to guard payload or locale refactors and check totals, RTL, empty
+  states and missing fields (`hide_if_missing`).
+- [ ] **Validate conformance.** For archival or accessible reports add the
+  profile flags (`--pdf-a 3b`, `--pdf-ua`, `--pdf-ua-2`, `--attach`,
+  `--factur-x`) and run veraPDF; see [PDF conformance](pdf-conformance.md) for
+  the accepted combinations. Use `isis-report structure report.pdf --json` to
+  inspect tagging and `inspect` for encryption.
+- [ ] **Wire delivery and secure it.** Keep passwords in environment variables
+  (`--user-password-env`/`--owner-password-env`, or `--password-env` for
+  inspection), sign with `isis-report sign`/`verify` only when an origin seal is
+  required (not PAdES), and render in CI with the GitHub Action or the GHCR
+  container. Never load templates from untrusted sources or payload-provided
+  paths/URLs.
+- [ ] **Decommission.** Keep the legacy JRXML/Jasper server read-only until a
+  full reporting cycle matches, then archive `.jrxml` files and scheduled jobs
+  and remove their credentials.
+
 ## Security
 
 JRXML expressions are code and run inside the JVM. Here, payload data is

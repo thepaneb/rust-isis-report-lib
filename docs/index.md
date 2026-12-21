@@ -31,6 +31,8 @@ let csv = report.export_csv(CsvOptions::default())?;
 
 - [Quickstart (PT-BR)](quickstart-pt-br.md) for a short Portuguese walkthrough.
 - [Python migration](migration-python.md) for the API mapping.
+- [Migration toolbox](migration-toolbox.md) for scaffolding, validation,
+  preview, comparison, MCP and CI recipes.
 - [PDF conformance](pdf-conformance.md) for the PDF/A and PDF/UA matrix.
 - [Gallery](gallery.md) for real output of every format.
 - [API stability](stability.md) and [support policy](support.md) for the

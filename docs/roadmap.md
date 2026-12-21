@@ -169,5 +169,7 @@ Updated after the `2.0.0` release.
 - [Feature-gated input adapters](feature-gated-inputs.md)
 - [Parity audit](parity.md)
 - [Python migration guide](migration-python.md)
+- [Migration toolbox](migration-toolbox.md)
+- [JasperReports migration](jasper-migration.md)
 - [ADRs](adr/index.md)
 - [Changelog](https://github.com/thepaneb/rust-isis-report-lib/blob/main/CHANGELOG.md)
