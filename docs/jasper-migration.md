@@ -23,7 +23,7 @@ table below maps the usual JRXML concepts onto their equivalents.
 | column width | field `width: "12ch"` (or a percentage) |
 | new page per group | `$page_break: "before"` or `"after"` |
 | `<image>` from a file or URL | an `image` section with a data URI (paths and URLs are never read) |
-| `<barcode>` / QR | generate it outside and pass a data URI, or `qr_code()` with the `barcode` feature |
+| `<barcode>` / QR | generate an SVG with `isis-report qr <value> -o qr.svg` (or `qr_code()` with the `barcode` feature) and embed it as a data URI |
 | `<crosstab>` | a `crosstab` section |
 | `<subreport>` | extra entries in `sections` (`table`, `text`, `kpi`, `chart`, `image`, `toc`, `html`) |
 | JasperReports Server / scheduler | the CLI, the Docker image or the GitHub Action |

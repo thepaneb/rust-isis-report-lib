@@ -253,6 +253,7 @@ isis-report sign report.pdf --key-file secret.key -o signed.pdf
 isis-report verify signed.pdf --key-file secret.key
 isis-report structure report.pdf --json
 isis-report chart spec.json --output chart.svg
+isis-report qr "https://example.com/order/42" --output qr.svg
 isis-report skill --output SKILL.md
 cat rows.jsonl | isis-report generate - --input-format jsonl --format csv -o -
 isis-report completions zsh > _isis-report   # bash | fish | powershell | elvish

@@ -19,7 +19,7 @@ isis-report-lib = { version = "2", features = ["cli"] }
 | `parquet` | `from_parquet`, `generate_parquet` / `write_parquet` (também implica `arrow`) |
 | `email` | Inline de CSS para HTML de e-mail |
 | `sign` | Assinaturas Ed25519 (HMAC-SHA256 está sempre disponível) |
-| `barcode` | Helper SVG `qr_code` |
+| `barcode` | Helper SVG `qr_code` (CLI `qr`, MCP `qr_code`) |
 | `arrow` | `from_arrow_batch` |
 | `excel` | `from_excel` / `from_excel_reader` |
 | `xml` | `from_xml` / `from_xml_str` |
@@ -30,7 +30,7 @@ isis-report-lib = { version = "2", features = ["cli"] }
 | `mcp` | Servidor MCP stdio `isis-report-mcp` |
 | `python` | Módulo de extensão PyO3 (`isis_report_rs`) |
 | `weasyprint-cli` | Shim opcional do `weasyprint` externo |
-| `cli` | Binário `isis-report` com PDF, XLSX, e-mail e assinatura |
+| `cli` | Binário `isis-report` com PDF, XLSX, e-mail, assinatura e QR |
 
 Os extras do Python mapeiam para features: `[xlsx]` → `xlsx`, `[email]` →
 `email`, `[sign]` → `sign`, `[arrow]` → `arrow`, etc.
@@ -121,8 +121,12 @@ Action e a configuração MCP. Os destaques:
 - **MCP:** a feature `mcp` compila `isis-report-mcp`, expondo `render_html`,
   `render_text`, `generate_csv`, `generate_markdown`, `generate_json`,
   `generate_jsonl`, `render_chart`, `diff_payloads`, `validate_payload`,
-  `export_xlsx` e `write_parquet`, além dos recursos `isis-report://skill` e
-  `isis-report://payload-schema`.
+  `export_xlsx`, `write_parquet` e `qr_code` (com `barcode`), além dos recursos
+  `isis-report://skill` e `isis-report://payload-schema`.
+- **QR codes:** `qr_code()` gera um QR code SVG com `scale`, `border`, `dark`,
+  `light` e `error` (`l`/`m`/`q`/`h`); a CLI expõe `isis-report qr <value>`
+  (alias `barcode`) e o servidor MCP expõe `qr_code` quando compilado com a
+  feature `barcode`.
 - **Extras de formatação e layout:** as opções de campo `hide_if_missing`,
   `markdown`, `rounding` e `decimal` funcionam como no Python. `meta.theme`
   aceita os sete nomes embutidos (`default`, `mono`, `forest`, `sunset`, `ocean`,

@@ -4,7 +4,7 @@ Reference: Python `tests/test_*.py` in
 [`thepaneb/isis-report-lib`](https://github.com/thepaneb/isis-report-lib/tree/main/tests).
 
 The Python suite has **38 test files / 743 test functions**. The Rust workspace
-currently has **548 test entries** (including 11 doctests); the counts are not
+currently has **550 test entries** (including 11 doctests); the counts are not
 directly comparable
 because several Python tests are parametrized or cover Python-only integrations,
 while Rust groups related cases into larger tests.
@@ -28,7 +28,7 @@ Status legend:
 | `test_artifacts.py` | 8 | `pdf_backend::tests` (artifact marking/wrapping of untagged page content and idempotence) | Covered |
 | `test_charts.py` | 18 | `charts::tests`, `charts::extra_tests` | Covered |
 | `test_cli.py` | 63 | `cli::tests`, `cli::extra_tests`, `tests/cli_e2e.rs` | Covered |
-| `test_codes.py` | 3 | `codes::tests` (feature `barcode`) | Covered |
+| `test_codes.py` | 3 | `codes::tests`, CLI `qr` and MCP `qr_code` tests (feature `barcode`) | Covered |
 | `test_concurrency.py` | 1 | `tests/regressions/export_edges.rs` (CSV, reproducible XLSX and HTML agree across threads) | Covered |
 | `test_crosstab.py` | 9 | `crosstab::tests`, `crosstab::extra_tests`, export/service tests | Covered |
 | `test_demo.py` | 1 | `examples/quickstart`, README examples | N/A |
@@ -90,7 +90,7 @@ leaves ungrouped by default, the locale-specific currency symbols and
 placement, and the Gregorian calendar (CLDR would use the Buddhist calendar
 for `th-TH` and the Persian calendar for `fa-IR`).
 
-The Rust suite is now at **548 entries**: the tests cover attachment limits and
+The Rust suite is now at **550 entries**: the tests cover attachment limits and
 encrypted reading, section validation, CLI error paths, formatting fallbacks,
 payload defaults, signing failures, the post-2.0 exports and tools, and the new
 chart kinds and themes.

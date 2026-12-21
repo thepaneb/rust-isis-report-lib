@@ -73,6 +73,7 @@ isis-report render report.json --format html -o report.html
 isis-report validate report.json --json
 isis-report diff before.json after.json --format html
 isis-report chart chart-spec.json -o chart.svg
+isis-report qr "https://example.com/order/42" -o qr.svg
 isis-report structure report.pdf --json
 isis-report schema --output schema.json
 isis-report lint tabular.jinja --input report.json
@@ -99,6 +100,9 @@ cat rows.jsonl | isis-report generate - --input-format jsonl --format csv -o -
   file (flat layout with labels/format masks and up to 5 sample rows; `--sheet`
   for Excel, `--sample-rows N`; Parquet/Excel require the `parquet`/`excel`
   features).
+- `isis-report qr <value>` (alias `barcode`) writes a QR SVG with `--scale`,
+  `--border`, `--dark`, `--light`, `--error` (`l`/`m`/`q`/`h`) and `--output`;
+  `-` reads the value from stdin. The `cli` feature enables `barcode`.
 - Custom templates: layer files with `--template-dir`; the bundled
   `components.jinja` provides `cover`, `signature_block`, `disclaimer` and
   `kpi_grid` macros.
@@ -120,7 +124,9 @@ cat rows.jsonl | isis-report generate - --input-format jsonl --format csv -o -
 `write_parquet`, plus the `isis-report://skill` and
 `isis-report://payload-schema` resources and the `render_report` prompt.
 `validate_payload` accepts optional `template_name`, `template_dir`, `max_rows`
-and `max_bytes` arguments and returns one consolidated JSON report.
+and `max_bytes` arguments and returns one consolidated JSON report. `qr_code`
+is available when built with the `barcode` feature and accepts `value`, optional
+`scale`, `border`, `dark`, `light` and `error`.
 
 ## Guardrails
 

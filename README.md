@@ -93,6 +93,7 @@ isis-report generate report.json --format json -o report-data.json
 isis-report validate report.json --json
 isis-report diff before.json after.json --format html
 isis-report chart chart-spec.json -o chart.svg
+isis-report qr "https://example.com/order/42" -o qr.svg
 isis-report skill
 cat rows.jsonl | isis-report generate - --input-format jsonl --format csv -o -
 isis-report generate report.json -o report.pdf --pdf-ua-2
@@ -130,9 +131,10 @@ for the accepted combinations and the veraPDF validation.
 | `sign` | Ed25519 signatures (HMAC-SHA256 is always available) |
 | `arrow`, `polars`, `duckdb`, `sqlite` | Input adapters |
 | `parquet` | Parquet input/output (`from_parquet`, `generate_parquet`) |
+| `barcode` | QR code SVG helper (`qr_code`, CLI `qr`) |
 | `schema` | Payload JSON Schema (default) |
 | `weasyprint-cli` | Optional external `weasyprint` PDF shim |
-| `cli` | `isis-report` binary with PDF, XLSX, email and signing support |
+| `cli` | `isis-report` binary with PDF, XLSX, email, signing and QR support |
 
 ## Documentation
 

@@ -104,7 +104,8 @@ tagged.
 `bar` (vertical or horizontal), `line`, `area`, `scatter`, `pie`, `donut`,
 `gauge`, `stacked`, `heatmap`, `radar`, `waterfall`, `treemap`, `funnel`,
 `bullet`, `boxplot` and `histogram` charts are supported, plus the `sparkline`
-field mask and QR codes through the `barcode` feature.
+field mask and QR codes through the `barcode` feature (`qr_code()`,
+`isis-report qr` or MCP `qr_code`).
 
 ## Archival and encrypted PDFs
 

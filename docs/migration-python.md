@@ -18,7 +18,7 @@ isis-report-lib = { version = "2", features = ["cli"] }
 | `parquet` | `from_parquet`, `generate_parquet` / `write_parquet` (also implies `arrow`) |
 | `email` | CSS inlining for email-friendly HTML |
 | `sign` | Ed25519 signatures (HMAC-SHA256 is always available) |
-| `barcode` | `qr_code` SVG helper |
+| `barcode` | `qr_code` SVG helper (CLI `qr`, MCP `qr_code`) |
 | `arrow` | `from_arrow_batch` |
 | `excel` | `from_excel` / `from_excel_reader` |
 | `xml` | `from_xml` / `from_xml_str` |
@@ -29,7 +29,7 @@ isis-report-lib = { version = "2", features = ["cli"] }
 | `mcp` | `isis-report-mcp` stdio MCP server |
 | `python` | PyO3 extension module (`isis_report_rs`) |
 | `weasyprint-cli` | Optional external `weasyprint` shim |
-| `cli` | `isis-report` binary with PDF, XLSX, email and signing support |
+| `cli` | `isis-report` binary with PDF, XLSX, email, signing and QR support |
 
 The Python extras map to features: `[xlsx]` -> `xlsx`, `[email]` -> `email`,
 `[sign]` -> `sign`, `[arrow]` -> `arrow`, etc.
@@ -120,8 +120,12 @@ GitHub Action and MCP setup. The highlights:
 - **MCP:** the `mcp` feature builds `isis-report-mcp`, exposing `render_html`,
   `render_text`, `generate_csv`, `generate_markdown`, `generate_json`,
   `generate_jsonl`, `render_chart`, `diff_payloads`, `validate_payload`,
-  `export_xlsx` and `write_parquet`, plus the `isis-report://skill` and
-  `isis-report://payload-schema` resources.
+  `export_xlsx`, `write_parquet` and `qr_code` (with `barcode`), plus the
+  `isis-report://skill` and `isis-report://payload-schema` resources.
+- **QR codes:** `qr_code()` renders an SVG QR code with `scale`, `border`,
+  `dark`, `light` and `error` (`l`/`m`/`q`/`h`); the CLI exposes
+  `isis-report qr <value>` (alias `barcode`) and the MCP server exposes
+  `qr_code` when built with the `barcode` feature.
 - **Formatting and layout extras:** field options `hide_if_missing`, `markdown`,
   `rounding` and `decimal` behave as in Python. `meta.theme` accepts the seven
   built-in names (`default`, `mono`, `forest`, `sunset`, `ocean`, `slate`,

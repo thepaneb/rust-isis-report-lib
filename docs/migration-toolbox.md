@@ -17,6 +17,7 @@ Everything runs locally and fails closed on invalid input; run
 | Lint a custom template | `isis-report lint <template> --input <payload> [--template-dir DIR]` | Reports variables and unknown names |
 | Compare two payloads | `isis-report diff <left> <right> [--format ...] [--context N]` | Unified diff of HTML, CSV, text, Markdown, JSON or JSONL |
 | Render a chart spec | `isis-report chart <spec.json> [-o chart.svg]` | Any supported chart kind, independent of a report; `-` reads stdin |
+| Generate a QR code | `isis-report qr <value> [-o qr.svg]` | SVG QR code (`barcode` feature, enabled by `cli`); `--scale`, `--border`, `--dark`, `--light`, `--error l/m/q/h`; `-` reads stdin |
 | Inspect PDFs | `isis-report inspect` / `structure` | Encryption/permissions and the structure tree (roles, alt text, MCIDs) |
 | Print the agent skill | `isis-report skill [--output SKILL.md]` | Bundled `SKILL.md` for coding assistants |
 | MCP server | `isis-report-mcp` (`mcp` feature) | [MCP server](mcp.md) |
@@ -78,6 +79,7 @@ isis-report diff left.json right.json --format csv --context 5
 isis-report lint tabular.jinja --input report.json
 isis-report chart chart-spec.json -o chart.svg
 cat chart-spec.json | isis-report chart - > chart.svg
+isis-report qr "https://example.com/order/42" --scale 4 --border 2 --error m -o qr.svg
 isis-report inspect report.pdf --json
 isis-report structure report.pdf --json
 ```
@@ -88,6 +90,10 @@ isis-report structure report.pdf --json
 - `lint` checks template syntax and lists variables and unknown names.
 - `chart` renders any chart spec (`kind`, `labels`/`values`, `series`, ...) to
   SVG; `-` reads the spec from stdin.
+- `qr` (alias `barcode`) renders a QR code as SVG with `--scale`, `--border`,
+  `--dark`, `--light` and `--error` (`l`/`m`/`q`/`h`); `-` reads the value from
+  stdin. The `cli` feature enables `barcode`; the MCP server exposes `qr_code`
+  when built with `barcode`.
 - `inspect` reports encryption, cipher, version, key length and permissions;
   `structure` dumps roles, alt text and MCIDs. Encrypted PDFs take passwords
   only through `--password-env VAR`.
@@ -101,9 +107,9 @@ cargo install isis-report-lib --features mcp
 `isis-report-mcp` speaks MCP over stdio and exposes `render_html`,
 `render_text`, `generate_csv`, `generate_markdown`, `generate_json`,
 `generate_jsonl`, `render_chart`, `validate_payload`, `diff_payloads`,
-`export_xlsx`, `write_parquet` and `payload_schema`, plus the
-`isis-report://skill` and `isis-report://payload-schema` resources and the
-`render_report` prompt. Point a client at the binary:
+`export_xlsx`, `write_parquet`, `qr_code` (with `barcode`) and `payload_schema`,
+plus the `isis-report://skill` and `isis-report://payload-schema` resources and
+the `render_report` prompt. Point a client at the binary:
 
 ```json
 {

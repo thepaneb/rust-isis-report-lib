@@ -17,6 +17,7 @@ wraps the library so an agent can render reports without spawning the CLI:
 | `diff_payloads` | `left`, `right`, optional `format` | unified diff of the rendered outputs (or `identical`) |
 | `export_xlsx` | `payload` | base64-encoded `.xlsx` workbook (`xlsx` feature) |
 | `write_parquet` | `payload`, optional `table` | base64-encoded Parquet file (`parquet` feature) |
+| `qr_code` | `value`, optional `scale`, `border`, `dark`, `light`, `error` | SVG QR code (`barcode` feature) |
 | `payload_schema` | - | the payload JSON Schema |
 
 The transport is newline-delimited JSON-RPC on stdin/stdout: one message per
@@ -68,3 +69,6 @@ Point an MCP client at the binary:
 - The PDF backend is not exposed by the MCP tools.
 - `export_xlsx` and `write_parquet` are listed only when the server is built
   with the `xlsx` / `parquet` features; their results are base64 text.
+- `qr_code` is listed only when the server is built with the `barcode` feature
+  (`cargo install isis-report-lib --features mcp,barcode`). It accepts `scale`,
+  `border`, `dark`, `light` and `error` (`l`/`m`/`q`/`h`) and returns SVG text.

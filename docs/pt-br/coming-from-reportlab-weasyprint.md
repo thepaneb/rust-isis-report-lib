@@ -104,7 +104,8 @@ não é marcado.
 Gráficos `bar` (vertical ou horizontal), `line`, `area`, `scatter`, `pie`,
 `donut`, `gauge`, `stacked`, `heatmap`, `radar`, `waterfall`, `treemap`,
 `funnel`, `bullet`, `boxplot` e `histogram` são suportados, além da máscara
-`sparkline` e de códigos QR via feature `barcode`.
+`sparkline` e de códigos QR via feature `barcode` (`qr_code()`,
+`isis-report qr` ou MCP `qr_code`).
 
 ## PDFs de arquivamento e criptografados
 

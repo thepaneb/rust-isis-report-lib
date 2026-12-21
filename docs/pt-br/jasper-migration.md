@@ -18,7 +18,7 @@ O JasperReports (`.jrxml`) é uma engine de template orientada a página: você 
 | Largura de coluna | `width: "12ch"` no campo (ou um percentual) |
 | Nova página por grupo | `$page_break: "before"` ou `"after"` |
 | `<image>` de arquivo ou URL | Seção `image` com data URI (caminhos e URLs nunca são lidos) |
-| `<barcode>` / QR | Gere fora e passe uma data URI, ou `qr_code()` com a feature `barcode` |
+| `<barcode>` / QR | Gere um SVG com `isis-report qr <value> -o qr.svg` (ou `qr_code()` com a feature `barcode`) e incorpore como data URI |
 | `<crosstab>` | Seção `crosstab` |
 | `<subreport>` | Entradas extras em `sections` (`table`, `text`, `kpi`, `chart`, `image`, `toc`, `html`) |
 | JasperReports Server / agendador | A CLI, a imagem Docker ou a GitHub Action |
