@@ -463,6 +463,89 @@ mod tests {
 
     #[cfg(feature = "pades-timestamp")]
     #[test]
+    fn signature_slot_skips_non_signature_objects() {
+        fn pdf_with_objects(objects: Vec<lopdf::Object>) -> Vec<u8> {
+            let mut document = lopdf::Document::with_version("1.7");
+            let pages = document.new_object_id();
+            let page = document.add_object(dictionary! {
+                "Type" => "Page",
+                "Parent" => pages,
+                "MediaBox" => vec![0.into(), 0.into(), 10.into(), 10.into()],
+            });
+            document.objects.insert(
+                pages,
+                lopdf::Object::Dictionary(dictionary! {
+                    "Type" => "Pages",
+                    "Kids" => vec![lopdf::Object::Reference(page)],
+                    "Count" => 1,
+                }),
+            );
+            let catalog = document.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+            document.trailer.set("Root", catalog);
+            for object in objects {
+                document.add_object(object);
+            }
+            let mut bytes = Vec::new();
+            document.save_to(&mut bytes).unwrap();
+            bytes
+        }
+
+        let bytes = pdf_with_objects(vec![
+            lopdf::Object::Integer(7),
+            lopdf::Object::Dictionary(dictionary! { "Type" => "NotSig" }),
+        ]);
+        let error = match timestamp::signature_slot(&bytes) {
+            Ok(_) => panic!("expected missing signature error"),
+            Err(error) => error,
+        };
+        assert!(error.to_string().contains("no signature ByteRange"), "{error}");
+    }
+
+    #[cfg(feature = "pades-timestamp")]
+    #[test]
+    fn timestamp_cms_rejects_wrong_content_type_and_missing_signer() {
+        use cms::content_info::ContentInfo;
+        use cms::signed_data::{SignedData, SignerInfos};
+        use der::asn1::{Any, ObjectIdentifier, SetOfVec};
+        use der::{Decode, Encode};
+
+        let wrong_type = ContentInfo {
+            content_type: ObjectIdentifier::new_unwrap("1.2.840.113549.1.7.1"),
+            content: Any::from_der(&[0x05, 0x00]).unwrap(),
+        }
+        .to_der()
+        .unwrap();
+        let error = timestamp::signature_imprint(&wrong_type).unwrap_err();
+        assert!(error.to_string().contains("not a SignedData"), "{error}");
+
+        let pdf = std::fs::read("../../docs/assets/gallery/board_pack-2u.pdf").unwrap();
+        let signed = sign_pdf_pades_with_key(&pdf, KEY, [CERT]).unwrap();
+        let slot = timestamp::signature_slot(&signed).unwrap();
+        let mut signed_data: SignedData = {
+            let content_info = ContentInfo::from_der(&slot.cms).unwrap();
+            content_info.content.decode_as().unwrap()
+        };
+        signed_data.signer_infos = SignerInfos(SetOfVec::new());
+        let signed_der = signed_data.to_der().unwrap();
+        let content = Any::from_der(&signed_der).unwrap();
+        let no_signer_cms = ContentInfo {
+            content_type: ObjectIdentifier::new_unwrap("1.2.840.113549.1.7.2"),
+            content,
+        }
+        .to_der()
+        .unwrap();
+        let error = timestamp::signature_imprint(&no_signer_cms).unwrap_err();
+        assert!(error.to_string().contains("no signer"), "{error}");
+        let fake_token = [0x30u8, 0x03, 0x02, 0x01, 0x07];
+        let error = timestamp::embed_timestamp_attribute(&no_signer_cms, &fake_token).unwrap_err();
+        assert!(
+            error.to_string().contains("exactly one signer") || error.to_string().contains("no signer"),
+            "{error}"
+        );
+    }
+
+    #[cfg(feature = "pades-timestamp")]
+    #[test]
     fn signature_digest_handles_all_supported_algorithms() {
         assert_eq!(timestamp::signature_digest(timestamp::ID_SHA_256, b"data").unwrap().len(), 32);
         assert_eq!(timestamp::signature_digest(timestamp::ID_SHA_384, b"data").unwrap().len(), 48);
