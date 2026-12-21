@@ -114,7 +114,7 @@ weasyprint-cli = ["pdf"]
 fulgur = ["pdf", "dep:fulgur"]
 pades = ["pdf", "dep:underskrift"]
 pades-timestamp = ["pades", "underskrift/tsp"]
-cli = ["dep:clap", "dep:clap_complete", "dep:clap_mangen", "pdf", "xlsx", "email", "sign", "schema"]
+cli = ["dep:clap", "dep:clap_complete", "dep:clap_mangen", "pdf", "xlsx", "email", "sign", "schema", "barcode"]
 
 [dependencies]
 serde.workspace = true

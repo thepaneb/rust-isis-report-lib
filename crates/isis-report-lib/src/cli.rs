@@ -104,6 +104,30 @@ pub enum Command {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
+    /// Generate a QR code as SVG.
+    #[command(alias = "barcode")]
+    Qr {
+        /// Value to encode (`-` reads it from stdin).
+        value: String,
+        /// Pixel size of each module.
+        #[arg(long, default_value_t = 4)]
+        scale: u32,
+        /// Quiet zone in modules.
+        #[arg(long, default_value_t = 2)]
+        border: u32,
+        /// Foreground color (`#rgb`/`#rrggbb` or a CSS color name).
+        #[arg(long, default_value = "#0A2F46")]
+        dark: String,
+        /// Background color.
+        #[arg(long, default_value = "#ffffff")]
+        light: String,
+        /// Error-correction level (`l`, `m`, `q` or `h`).
+        #[arg(long, default_value = "m")]
+        error: String,
+        /// Write the SVG here instead of stdout.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
     /// Generate a signing key.
     Keygen {
         /// Key type.
@@ -1503,6 +1527,33 @@ fn run_chart(input: &Path, output: Option<&Path>) -> Result<()> {
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)] // mirrors the CLI flag set
+fn run_qr(value: &str, scale: u32, border: u32, dark: &str, light: &str, error: &str, output: Option<&Path>) -> Result<()> {
+    #[cfg(not(feature = "barcode"))]
+    {
+        let _ = (value, scale, border, dark, light, error, output);
+        return Err(Error::FeatureDisabled(
+            "QR generation requires the 'barcode' feature (rebuild with --features cli,barcode)",
+        ));
+    }
+    #[cfg(feature = "barcode")]
+    {
+        let value = if value == "-" {
+            let mut text = String::new();
+            std::io::stdin().read_to_string(&mut text).map_err(Error::from)?;
+            text.trim_end_matches(['\r', '\n']).to_string()
+        } else {
+            value.to_string()
+        };
+        let svg = crate::codes::qr_code(&Value::String(value), scale, border, dark, light, error)?;
+        match output {
+            Some(path) => std::fs::write(path, svg.as_bytes()).map_err(Error::from)?,
+            None => print!("{svg}"),
+        }
+        Ok(())
+    }
+}
+
 fn run_lint(args: LintArgs) -> Result<bool> {
     let meta = match &args.input {
         Some(path) => {
@@ -2056,6 +2107,15 @@ pub fn main() -> std::process::ExitCode {
             &template_name,
         ),
         Command::Chart { input, output } => run_chart(&input, output.as_deref()).map(|_| true),
+        Command::Qr {
+            value,
+            scale,
+            border,
+            dark,
+            light,
+            error,
+            output,
+        } => run_qr(&value, scale, border, &dark, &light, &error, output.as_deref()).map(|_| true),
         Command::Lint(args) => run_lint(args),
         Command::Schema { output } => {
             let text = serde_json::to_string_pretty(&payload_schema()).unwrap_or_default();
@@ -2165,6 +2225,15 @@ pub fn run_with_args(args: &[&str]) -> i32 {
             &template_name,
         ),
         Command::Chart { input, output } => run_chart(&input, output.as_deref()).map(|_| true),
+        Command::Qr {
+            value,
+            scale,
+            border,
+            dark,
+            light,
+            error,
+            output,
+        } => run_qr(&value, scale, border, &dark, &light, &error, output.as_deref()).map(|_| true),
         Command::Lint(args) => run_lint(args),
         Command::Schema { output } => {
             let text = serde_json::to_string_pretty(&payload_schema()).unwrap_or_default();
@@ -3776,6 +3845,50 @@ mod extra_tests {
         assert!(text.starts_with("---\nname: isis-report\n"), "{text}");
         assert_eq!(run_with_args(&["isis-report", "skill"]), 0);
         assert_eq!(run_with_args(&["isis-report", "skill", "--output", "missing/dir/SKILL.md"]), 2);
+    }
+
+    #[cfg(feature = "barcode")]
+    #[test]
+    fn qr_command_renders_svg_and_validates_options() {
+        let directory = tempfile::tempdir().unwrap();
+        let output = directory.path().join("qr.svg");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "qr",
+                "hello",
+                "--scale",
+                "2",
+                "--border",
+                "1",
+                "--dark",
+                "#123456",
+                "--light",
+                "#ffffff",
+                "--error",
+                "h",
+                "--output",
+                output.to_str().unwrap()
+            ]),
+            0
+        );
+        let svg = std::fs::read_to_string(&output).unwrap();
+        assert!(svg.starts_with("<svg"), "{svg}");
+        assert!(svg.contains("aria-label=\"QR code\""), "{svg}");
+        assert!(svg.contains("fill=\"#123456\""), "{svg}");
+        assert!(svg.contains("width=\"46\" height=\"46\""), "{svg}");
+
+        let alias = directory.path().join("alias.svg");
+        assert_eq!(
+            run_with_args(&["isis-report", "barcode", "hello", "--output", alias.to_str().unwrap()]),
+            0
+        );
+        assert!(std::fs::read_to_string(&alias).unwrap().starts_with("<svg"));
+
+        assert_eq!(run_with_args(&["isis-report", "qr", "hello", "--scale", "0"]), 2);
+        assert_eq!(run_with_args(&["isis-report", "qr", "hello", "--error", "x"]), 2);
+        assert_eq!(run_with_args(&["isis-report", "qr", "hello", "--dark", "bad color;"]), 2);
+        assert_eq!(run_with_args(&["isis-report", "qr", "hello", "--border", "-1"]), 2);
     }
 
     #[test]

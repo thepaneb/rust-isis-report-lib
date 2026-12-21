@@ -329,6 +329,20 @@ fn tools() -> Vec<Value> {
         &[("payload", "string", true), ("table", "string", false)],
         &["payload"],
     ));
+    #[cfg(feature = "barcode")]
+    items.push(tool(
+        "qr_code",
+        "Generate a QR code as an SVG string from a value and optional scale, border, colors and error-correction level.",
+        &[
+            ("value", "string", true),
+            ("scale", "integer", false),
+            ("border", "integer", false),
+            ("dark", "string", false),
+            ("light", "string", false),
+            ("error", "string", false),
+        ],
+        &["value"],
+    ));
     items.push(tool("payload_schema", "Return the JSON Schema of the report payload.", &[], &[]));
     items
 }
@@ -352,6 +366,19 @@ fn call_tool(params: &Value) -> Result<String> {
             .as_object()
             .ok_or_else(|| Error::option("Missing chart spec (a JSON object is required)"))?;
         return crate::charts::build_chart(object);
+    }
+    #[cfg(feature = "barcode")]
+    if name == "qr_code" {
+        let value = match arguments.get("value") {
+            Some(Value::Null) | None => return Err(Error::option("Missing QR value (a value is required)")),
+            Some(value) => value.clone(),
+        };
+        let scale = optional_u32_argument(&arguments, "scale", 4)?;
+        let border = optional_u32_argument(&arguments, "border", 2)?;
+        let dark = arguments.get("dark").and_then(Value::as_str).unwrap_or("#0A2F46");
+        let light = arguments.get("light").and_then(Value::as_str).unwrap_or("#ffffff");
+        let error = arguments.get("error").and_then(Value::as_str).unwrap_or("m");
+        return crate::codes::qr_code(&value, scale, border, dark, light, error);
     }
     if name == "diff_payloads" {
         let left = parse_payload(arguments.get("left").and_then(Value::as_str).unwrap_or_default())?;
@@ -437,6 +464,17 @@ fn optional_limit_argument(arguments: &Value, name: &str) -> Result<Option<usize
     Ok(Some(number))
 }
 
+#[cfg(feature = "barcode")]
+fn optional_u32_argument(arguments: &Value, name: &str, default: u32) -> Result<u32> {
+    let Some(value) = arguments.get(name).filter(|value| !value.is_null()) else {
+        return Ok(default);
+    };
+    crate::pyops::py_int(value)
+        .ok()
+        .and_then(|value| u32::try_from(value).ok())
+        .ok_or_else(|| Error::option_field(name, format!("Invalid {name} (expected a non-negative integer)")))
+}
+
 /// Build a payload value from a JSON string.
 pub fn parse_payload(text: &str) -> Result<Value> {
     if text.trim().is_empty() {
@@ -511,7 +549,8 @@ mod tests {
             .and_then(|result| result.get("tools"))
             .and_then(Value::as_array)
             .unwrap();
-        let expected_tools = 10 + usize::from(cfg!(feature = "xlsx")) + usize::from(cfg!(feature = "parquet"));
+        let expected_tools =
+            10 + usize::from(cfg!(feature = "xlsx")) + usize::from(cfg!(feature = "parquet")) + usize::from(cfg!(feature = "barcode"));
         assert_eq!(tools.len(), expected_tools);
 
         let notification = value(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
@@ -791,6 +830,63 @@ mod tests {
                 .and_then(Value::as_bool),
             Some(true)
         );
+    }
+
+    #[cfg(feature = "barcode")]
+    #[test]
+    fn qr_code_tool_renders_svg_and_validates_options() {
+        let response = handle(&value(json!({
+            "jsonrpc": "2.0",
+            "id": 30,
+            "method": "tools/call",
+            "params": {
+                "name": "qr_code",
+                "arguments": {
+                    "value": "hello",
+                    "scale": 2,
+                    "border": 1,
+                    "dark": "#123456",
+                    "light": "#ffffff",
+                    "error": "h"
+                }
+            }
+        })))
+        .unwrap();
+        let result = response.get("result").unwrap();
+        assert_eq!(result.get("isError").and_then(Value::as_bool), Some(false));
+        let text = result
+            .get("content")
+            .and_then(Value::as_array)
+            .and_then(|items| items[0].get("text"))
+            .and_then(Value::as_str)
+            .unwrap();
+        assert!(text.starts_with("<svg"), "{text}");
+        assert!(text.contains("aria-label=\"QR code\""), "{text}");
+        assert!(text.contains("fill=\"#123456\""), "{text}");
+        assert!(text.contains("width=\"46\" height=\"46\""), "{text}");
+
+        for arguments in [
+            json!({"value": "hello", "scale": 0}),
+            json!({"value": "hello", "border": -1}),
+            json!({"value": "hello", "error": "x"}),
+            json!({"value": "hello", "dark": "bad color;"}),
+            json!({"scale": 4}),
+        ] {
+            let response = handle(&value(json!({
+                "jsonrpc": "2.0",
+                "id": 31,
+                "method": "tools/call",
+                "params": {"name": "qr_code", "arguments": arguments}
+            })))
+            .unwrap();
+            assert_eq!(
+                response
+                    .get("result")
+                    .and_then(|result| result.get("isError"))
+                    .and_then(Value::as_bool),
+                Some(true)
+            );
+        }
     }
 
     #[test]
