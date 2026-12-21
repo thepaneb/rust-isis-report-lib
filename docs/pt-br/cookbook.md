@@ -183,6 +183,27 @@ O selo é um envelope de origem/integridade anexado depois do `%%EOF`, não uma
 assinatura PAdES. A verificação nunca entra em panic: confira `info.valid` e
 `info.reason`.
 
+## Templates customizados e componentes
+
+Coloque seus próprios templates sobre os embutidos com `--template-dir` (ou
+`RenderOptions::with_template_dir`). O crate traz `components.jinja` com macros
+reutilizáveis:
+
+```jinja
+{% from 'components.jinja' import cover, disclaimer, kpi_grid, signature_block %}
+{{ cover('Annual report', subtitle='2026', company='ACME', lines=[('Period', 'FY26')]) }}
+{{ kpi_grid([{'label': 'Revenue', 'value': 1234.5, 'format_mask': 'currency'}], fmt) }}
+{{ signature_block('Gil Barboza', role='CFO', date='2026-12-17') }}
+{{ disclaimer('Figures are unaudited.') }}
+```
+
+As macros recebem os dados como argumentos (macros importadas não veem o
+contexto de quem chama); `fmt` é o formatador ciente de locale do relatório e
+todo valor é autoescapado como dado do relatório. Selecione um template
+customizado com
+`isis-report generate report.json --template-dir templates --template-name report.jinja`
+ou `RenderOptions::default().with_template_dir("templates").with_template_name("report.jinja")`.
+
 ## Comandos de uma linha
 
 ```console

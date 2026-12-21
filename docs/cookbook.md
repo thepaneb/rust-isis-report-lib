@@ -182,6 +182,26 @@ assert!(info.valid);
 The seal is an origin/integrity envelope appended after `%%EOF`, not a PAdES
 signature. Verification never panics: check `info.valid` and `info.reason`.
 
+## Custom templates and components
+
+Layer your own templates over the bundled ones with `--template-dir` (or
+`RenderOptions::with_template_dir`). The crate ships `components.jinja` with
+reusable macros:
+
+```jinja
+{% from 'components.jinja' import cover, disclaimer, kpi_grid, signature_block %}
+{{ cover('Annual report', subtitle='2026', company='ACME', lines=[('Period', 'FY26')]) }}
+{{ kpi_grid([{'label': 'Revenue', 'value': 1234.5, 'format_mask': 'currency'}], fmt) }}
+{{ signature_block('Gil Barboza', role='CFO', date='2026-12-17') }}
+{{ disclaimer('Figures are unaudited.') }}
+```
+
+Macros receive their data as arguments (imported macros do not see the caller
+context); `fmt` is the report's locale-aware formatter and every value is
+autoescaped like report data. Select a custom template with
+`isis-report generate report.json --template-dir templates --template-name report.jinja`
+or `RenderOptions::default().with_template_dir("templates").with_template_name("report.jinja")`.
+
 ## CLI one-liners
 
 ```console

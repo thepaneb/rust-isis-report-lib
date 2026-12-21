@@ -90,6 +90,9 @@ cat rows.jsonl | isis-report generate - --input-format jsonl --format csv -o -
   `jsonl` and exits 0 when identical, 1 when different.
 - `isis-report validate` checks the payload and quota limits and prints a
   summary; `isis-report lint` checks a template against a payload.
+- Custom templates: layer files with `--template-dir`; the bundled
+  `components.jinja` provides `cover`, `signature_block`, `disclaimer` and
+  `kpi_grid` macros.
 - XLSX flags: `--reproducible`, `--excel-table`, `--totals-formula`,
   `--merge-title`, `--native-sparklines`.
 - PDF flags: `--pdf-ua`, `--pdf-ua-2`,

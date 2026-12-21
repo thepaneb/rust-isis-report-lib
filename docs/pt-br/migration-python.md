@@ -519,10 +519,9 @@ dos arquivos de teste e as diferenças intencionais abaixo.
 - **Erros/logs:** devolvidos como valores `Error`; valores do payload não são
   ecoados.
 - **Templates customizados:** templates minijinja compatíveis com Jinja, mas
-  introspecção de objetos Python e construções inseguras são bloqueadas.
-- **Componentes embutidos:** o Python traz `components.jinja` (`cover`,
-  `kpi_grid`, `signature_block`, `disclaimer`); o Rust ainda não o embute, então
-  templates que o importam precisam de cópias locais até a paridade chegar.
+  introspecção de objetos Python e construções inseguras são bloqueadas; as
+  macros embutidas de `components.jinja` (`cover`, `kpi_grid`, `signature_block`,
+  `disclaimer`) estão disponíveis (veja o [cookbook](cookbook.md)).
 - **Temas:** tokens de `meta.theme` valem para HTML; o preenchimento de tema no
   XLSX do Python ainda não está implementado (veja a
   [auditoria de paridade](../parity.md)).

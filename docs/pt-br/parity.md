@@ -7,7 +7,7 @@ Referência: `tests/test_*.py` do Python em
 [`thepaneb/isis-report-lib`](https://github.com/thepaneb/isis-report-lib/tree/main/tests).
 
 A suíte Python tem **38 arquivos de teste / 743 funções de teste**. O workspace
-Rust tem hoje **534 entradas de teste** (incluindo 11 doctests); as contagens
+Rust tem hoje **535 entradas de teste** (incluindo 11 doctests); as contagens
 não são diretamente comparáveis porque vários testes Python são parametrizados
 ou cobrem integrações só de Python, enquanto o Rust agrupa casos relacionados em
 testes maiores.
@@ -59,7 +59,7 @@ Legenda de status:
 | `test_report.py` | 8 | `report::tests` (builder, reuso de preparação, exports, TOON/JSON/value, limites, pipeline PDF); repr de Jupyter e context manager são só Python | Covered |
 | `test_rtl.py` | 3 | `parity::rtl`, `rendering::tests` | Covered |
 | `test_security.py` | 18 | `regressions/security.rs`, testes de permissão em rendering/email/signing/CLI | Covered |
-| `test_service.py` | 96 | `service::tests`, `service_edges`, `api_aliases`, testes de PDF/payload/export | Distributed |
+| `test_service.py` | 96 | `service::tests`, `service_edges`, `api_aliases`, testes de PDF/payload/export, macros de componentes | Distributed |
 | `test_signing.py` | 31 | `signing::tests`, `signing_edges`, testes de sign/verify da CLI | Covered |
 | `test_sparkline.py` | 5 | `charts`, `formatting`, `expressiveness` | Covered |
 | `test_text_export.py` | 7 | `text::tests`, `regressions/text_export.rs`, aliases async | Covered |
@@ -101,7 +101,7 @@ sem agrupar por padrão, os símbolos e posicionamento de moeda por locale, e o
 calendário gregoriano (o CLDR usaria o calendário budista para `th-TH` e o persa
 para `fa-IR`).
 
-A suíte Rust está em **534 entradas**: os testes cobrem limites de anexos e
+A suíte Rust está em **535 entradas**: os testes cobrem limites de anexos e
 leitura criptografada, validação de seções, caminhos de erro da CLI, fallbacks de
 formatação, padrões de payload, falhas de assinatura, os exports e ferramentas
 pós-2.0 e os novos tipos de gráfico e temas.

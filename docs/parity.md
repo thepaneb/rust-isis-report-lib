@@ -4,7 +4,7 @@ Reference: Python `tests/test_*.py` in
 [`thepaneb/isis-report-lib`](https://github.com/thepaneb/isis-report-lib/tree/main/tests).
 
 The Python suite has **38 test files / 743 test functions**. The Rust workspace
-currently has **534 test entries** (including 11 doctests); the counts are not
+currently has **535 test entries** (including 11 doctests); the counts are not
 directly comparable
 because several Python tests are parametrized or cover Python-only integrations,
 while Rust groups related cases into larger tests.
@@ -55,7 +55,7 @@ Status legend:
 | `test_report.py` | 8 | `report::tests` (builder, prepare-once exports, TOON/JSON/value, limits, PDF pipeline); Jupyter repr and context manager are Python-only | Covered |
 | `test_rtl.py` | 3 | `parity::rtl`, `rendering::tests` | Covered |
 | `test_security.py` | 18 | `regressions/security.rs`, rendering/email/signing/CLI permission tests | Covered |
-| `test_service.py` | 96 | `service::tests`, `service_edges`, `api_aliases`, PDF/payload/export tests | Distributed |
+| `test_service.py` | 96 | `service::tests`, `service_edges`, `api_aliases`, PDF/payload/export tests, component macros | Distributed |
 | `test_signing.py` | 31 | `signing::tests`, `signing_edges`, CLI sign/verify tests | Covered |
 | `test_sparkline.py` | 5 | `charts`, `formatting`, `expressiveness` | Covered |
 | `test_text_export.py` | 7 | `text::tests`, `regressions/text_export.rs`, async aliases | Covered |
@@ -90,7 +90,7 @@ leaves ungrouped by default, the locale-specific currency symbols and
 placement, and the Gregorian calendar (CLDR would use the Buddhist calendar
 for `th-TH` and the Persian calendar for `fa-IR`).
 
-The Rust suite is now at **534 entries**: the tests cover attachment limits and
+The Rust suite is now at **535 entries**: the tests cover attachment limits and
 encrypted reading, section validation, CLI error paths, formatting fallbacks,
 payload defaults, signing failures, the post-2.0 exports and tools, and the new
 chart kinds and themes.

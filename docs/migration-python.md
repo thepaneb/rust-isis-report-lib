@@ -511,10 +511,9 @@ intentional differences listed below.
   edge cases.
 - **Errors/logs:** returned as `Error` values; payload values are not echoed.
 - **Custom templates:** Jinja-compatible minijinja templates, but Python object
-  introspection and unsafe constructs are blocked.
-- **Bundled components:** Python ships `components.jinja` (`cover`, `kpi_grid`,
-  `signature_block`, `disclaimer`); Rust does not bundle it yet, so templates
-  importing it need local copies until parity lands.
+  introspection and unsafe constructs are blocked; the bundled `components.jinja`
+  macros (`cover`, `kpi_grid`, `signature_block`, `disclaimer`) are available
+  (see the [cookbook](cookbook.md)).
 - **Themes:** `meta.theme` tokens apply to HTML; the Python XLSX theme fill is
   not implemented yet (see the [parity audit](parity.md)).
 - **Non-exhaustive options:** public option structs and enums are
