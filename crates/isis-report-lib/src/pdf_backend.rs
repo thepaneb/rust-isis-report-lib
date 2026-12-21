@@ -150,6 +150,19 @@ pub(crate) async fn render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
             "PDF/A requires the Chromium backend; WeasyPrint output is not post-processed for PDF/A".to_string(),
         ));
     }
+    if options.backend == PdfBackend::ExternalWeasyPrint {
+        if !attachments.is_empty() {
+            return Err(PdfError::Message("WeasyPrint backend does not support PDF attachments".to_string()));
+        }
+        if encryption.is_some() {
+            return Err(PdfError::Message("WeasyPrint backend does not support PDF encryption".to_string()));
+        }
+        if !metadata.is_empty() {
+            return Err(PdfError::Message(
+                "WeasyPrint backend does not support PDF metadata overrides".to_string(),
+            ));
+        }
+    }
     if !pdf_ua2 && pdf_ua && pdf_a.is_some_and(|pdf_a| pdf_a.part() == 4) {
         return Err(PdfError::Message(
             "PDF/A-4 uses PDF 2.0 and cannot be combined with PDF/UA-1; use PDF/UA-2".to_string(),
@@ -2661,11 +2674,35 @@ mod tests {
             ),
             (
                 PdfOptions {
+                    scale: Some(0.5),
+                    ..base.clone()
+                },
+                "<html></html>",
+                "scale",
+            ),
+            (
+                PdfOptions {
+                    timeout_ms: Some(1000),
+                    ..base.clone()
+                },
+                "<html></html>",
+                "timeout",
+            ),
+            (
+                PdfOptions {
                     header_template: Some("header".to_string()),
                     ..base.clone()
                 },
                 "<html></html>",
                 "header_template",
+            ),
+            (
+                PdfOptions {
+                    footer_template: Some("footer".to_string()),
+                    ..base.clone()
+                },
+                "<html></html>",
+                "footer_template",
             ),
             (
                 PdfOptions {
@@ -2675,12 +2712,84 @@ mod tests {
                 "<html></html>",
                 "Playwright header/footer",
             ),
+            (
+                PdfOptions {
+                    prefer_css_page_size: true,
+                    ..base.clone()
+                },
+                "<html></html>",
+                "prefer_css_page_size",
+            ),
+            (
+                PdfOptions {
+                    print_background: false,
+                    ..base.clone()
+                },
+                "<html></html>",
+                "print_background",
+            ),
+            (
+                PdfOptions {
+                    width: Some("8in".to_string()),
+                    ..base.clone()
+                },
+                "<html></html>",
+                "width and height",
+            ),
             (base.clone(), "<img src=\"https://example.com/x.png\">", "external resources"),
         ];
         for (options, html, expected) in cases {
             let error = render_weasyprint(html, &options).await.unwrap_err();
             assert!(error.to_string().contains(expected), "{expected}: {error}");
         }
+    }
+
+    #[test]
+    fn weasyprint_page_css_matches_reference_structure() {
+        let margin = Margins {
+            top: "1in".to_string(),
+            right: "2in".to_string(),
+            ..Margins::default()
+        };
+        let options = PdfOptions {
+            backend: PdfBackend::ExternalWeasyPrint,
+            format: PageFormat::Letter,
+            landscape: true,
+            margin,
+            outline: false,
+            ..PdfOptions::default()
+        }
+        .with_weasyprint_footer_left("Printed on X");
+        let css = weasyprint_page_css(&options);
+        assert!(css.contains("size: Letter landscape"), "{css}");
+        assert!(css.contains("margin: 1in 2in .4in .15in"), "{css}");
+        assert!(
+            css.contains("@bottom-center { content: \"Page \" counter(page) \" of \" counter(pages)"),
+            "{css}"
+        );
+        assert!(css.contains("@bottom-left { content: \"Printed on X\""), "{css}");
+        assert!(css.contains("@bottom-right { content: \"powered by\";"), "{css}");
+        assert!(css.contains("data:image/svg+xml"), "{css}");
+        assert!(css.contains("background-size: 28px 28px"), "{css}");
+        assert!(css.contains("hr.divider"), "{css}");
+        assert!(css.contains("bookmark-level: none"), "{css}");
+        assert!(css.contains("font-size: 10px"), "{css}");
+        assert!(css.contains("vertical-align: top"), "{css}");
+        assert!(css.contains("padding-left: 0.25in"), "{css}");
+        assert!(css.contains("padding-right: 52px"), "{css}");
+
+        let options = PdfOptions {
+            width: Some("8in".to_string()),
+            height: Some("11in".to_string()),
+            margin: Margins::all("1in"),
+            outline: true,
+            ..PdfOptions::default()
+        };
+        let css = weasyprint_page_css(&options);
+        assert!(css.contains("size: 8in 11in"), "{css}");
+        assert!(css.contains("margin: 1in 1in 1in 1in"), "{css}");
+        assert!(!css.contains("bookmark-level: none"), "{css}");
+        assert!(!css.contains("@bottom-left"), "{css}");
     }
 
     #[tokio::test]

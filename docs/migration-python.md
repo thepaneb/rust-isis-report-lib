@@ -179,9 +179,14 @@ let pdf = generate_pdf_with(&payload, &options, None, "tabular.jinja", None)?;
   automatically.
 - `debug_dir` writes `report.html`, `report.png` and `trace.json`.
 - `allowed_hosts` is deny-by-default; external HTTP(S) is blocked unless listed.
-- WeasyPrint is an optional external shim (`weasyprint-cli`); it rejects RTL,
-  `allowed_hosts`, `debug_dir`, page ranges/scale/timeout, header/footer
-  templates and external resources.
+- WeasyPrint is an optional external shim (`weasyprint-cli`); select it
+  explicitly with `PdfOptions::with_backend(PdfBackend::ExternalWeasyPrint)` or
+  `ISIS_REPORT_PDF_BACKEND=weasyprint` (an explicit backend wins; an invalid
+  value fails closed). It rejects RTL, `allowed_hosts`, `debug_dir`, page
+  ranges/scale/timeout, header/footer templates, `prefer_css_page_size`,
+  `print_background=false`, PDF/A, PDF/UA, metadata overrides, attachments,
+  encryption and external resources, and writes the shared footer CSS with the
+  localized footer label.
 
 ### Document metadata and PDF/UA
 

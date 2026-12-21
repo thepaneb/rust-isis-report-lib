@@ -5,6 +5,7 @@
 //! The Chromium implementation lives in [`crate::pdf_backend`].
 
 use std::collections::BTreeMap;
+use std::env;
 use std::fmt;
 use std::path::PathBuf;
 
@@ -933,6 +934,12 @@ pub struct PdfOptions {
     pub allowed_hosts: Option<Vec<String>>,
     /// Write `report.html`, `report.png` and `trace.json` here.
     pub debug_dir: Option<PathBuf>,
+    /// Left side of the WeasyPrint page footer (set from `printed_at` by the service).
+    #[serde(default)]
+    pub weasyprint_footer_left: Option<String>,
+    /// Whether `with_backend` selected the backend explicitly.
+    #[serde(skip)]
+    pub(crate) backend_explicit: bool,
 }
 
 impl Default for PdfOptions {
@@ -956,15 +963,45 @@ impl Default for PdfOptions {
             prefer_css_page_size: false,
             allowed_hosts: None,
             debug_dir: None,
+            weasyprint_footer_left: None,
+            backend_explicit: false,
         }
     }
 }
 
 impl PdfOptions {
-    /// Select the PDF backend.
+    /// Select the PDF backend explicitly.
     pub fn with_backend(mut self, backend: PdfBackend) -> Self {
         self.backend = backend;
+        self.backend_explicit = true;
         self
+    }
+
+    /// Resolve the effective backend: explicit selection, then
+    /// `ISIS_REPORT_PDF_BACKEND`, then Chromium.
+    ///
+    /// Mirrors the Python reference's `resolve_backend`: an explicit
+    /// [`with_backend`](Self::with_backend) wins over the environment variable;
+    /// an empty variable falls back to Chromium and an unknown value fails
+    /// closed.
+    pub fn resolve_backend(&self) -> Result<PdfBackend, PdfError> {
+        if self.uses_explicit_backend() {
+            return Ok(self.backend);
+        }
+        let value = match env::var("ISIS_REPORT_PDF_BACKEND") {
+            Ok(value) => Some(value),
+            Err(env::VarError::NotPresent) => None,
+            Err(env::VarError::NotUnicode(_)) => {
+                return Err(PdfError::Message(
+                    "Invalid PDF backend (non-Unicode value) (expected one of: chromium, weasyprint)".to_string(),
+                ))
+            }
+        };
+        resolve_backend_value(None, value.as_deref())
+    }
+
+    fn uses_explicit_backend(&self) -> bool {
+        self.backend_explicit || self.backend != PdfBackend::Chromium
     }
 
     /// Set the page size.
@@ -1064,6 +1101,12 @@ impl PdfOptions {
         self
     }
 
+    /// Set the WeasyPrint left footer text.
+    pub fn with_weasyprint_footer_left(mut self, text: impl Into<String>) -> Self {
+        self.weasyprint_footer_left = Some(text.into());
+        self
+    }
+
     /// Validate option ranges before launching a browser.
     pub fn validate(&self) -> Result<(), PdfError> {
         if self.width.is_some() != self.height.is_some() {
@@ -1121,18 +1164,46 @@ impl PdfOptions {
     }
 }
 
-const FOOTER_STRINGS: [(&str, &str, &str); 2] = [("Impresso em", "Página", "de"), ("Printed on", "Page", "of")];
+const FOOTER_STRINGS: [(&str, &str, &str, &str); 7] = [
+    ("pt", "Impresso em", "Página", "de"),
+    ("en", "Printed on", "Page", "of"),
+    ("es", "Impreso el", "Página", "de"),
+    ("fr", "Imprimé le", "Page", "sur"),
+    ("de", "Gedruckt am", "Seite", "von"),
+    ("it", "Stampato il", "Pagina", "di"),
+    ("nl", "Afgedrukt op", "Pagina", "van"),
+];
 
-const FOOTER_LOGO: &str = r##"<svg width="28" height="28" viewBox="0 0 86 86" fill="none" xmlns="http://www.w3.org/2000/svg" style="vertical-align:middle"><path d="M27.3331 25.9999C22.9331 27.8666 18.2665 29.3332 17.0665 29.3332C15.7332 29.3332 14.6665 30.2666 14.6665 31.4666C14.6665 33.9999 19.8665 33.0666 28.5331 29.1999C35.5998 25.9999 44.9331 25.9999 52.133 29.3332C55.733 30.9332 58.533 31.3332 59.1997 30.6666C60.7997 29.0666 60.7997 29.0666 52.3997 25.5999C43.4664 21.8666 37.1997 21.9999 27.3331 25.9999Z" fill="#0A2F46"/><path d="M64.7998 23.8666C62.9331 24.5333 62.6664 25.1999 63.7331 25.8666C64.9331 26.5332 62.9331 29.7332 57.3331 35.9999C50.3998 43.7332 48.7998 45.0665 46.7998 43.7332C44.9332 42.5332 43.1998 43.7332 36.2665 50.5332C28.7999 58.1331 27.5999 58.7998 23.0666 58.3998C18.7999 58.1331 17.8666 57.4665 17.5999 54.6665C17.1999 51.8665 17.3333 51.7332 19.1999 53.1998C21.3333 55.0665 25.3332 54.3998 25.3332 52.1331C25.3332 49.5998 21.3333 46.9332 18.5333 47.5998C15.0666 48.5332 13.3333 53.0665 14.9333 57.3331C16.5333 61.4664 18.2666 62.6664 23.4666 62.6664C27.7332 62.6664 35.3332 57.8665 41.1999 51.4665C44.1332 48.3998 44.6665 48.2665 46.6665 49.9998C48.6665 51.7331 49.7332 50.9332 58.1331 41.3332C63.1998 35.4665 68.2664 30.7999 69.3331 31.0666C70.6664 31.1999 71.4664 29.9999 71.7331 26.9332C72.1331 22.3999 70.3997 21.5999 64.7998 23.8666Z" fill="#0A2F46"/><path d="M27.9998 32.6666C23.9998 34.3999 19.3332 35.8666 17.7332 35.9999C13.7332 35.9999 13.5999 39.9999 17.4665 39.9999C19.0665 39.9999 23.8665 41.5999 28.1331 43.4665C33.0665 45.7332 36.7998 46.6665 38.2664 45.9999C40.2664 45.1999 40.2664 44.9332 38.6664 44.3999C37.5998 43.9999 33.9998 42.5332 30.6665 41.0665L24.6665 38.3999L29.9998 35.8666C35.3331 33.4666 35.3331 33.4666 35.9998 36.2666C37.0664 40.3999 40.6664 42.2665 43.1997 40.1332C44.3997 39.0665 45.3331 37.1999 45.3331 35.8666C45.3331 33.4666 45.5997 33.4666 49.8664 35.1999C54.133 36.9332 55.9997 36.7999 55.9997 34.5332C55.9997 32.7999 45.3331 29.3333 40.2664 29.3333C37.5998 29.4666 31.9998 30.9332 27.9998 32.6666ZM41.5998 36.2666C39.5998 38.2666 38.1331 36.7999 39.1998 33.8666C39.8664 32.1332 40.3998 31.8666 41.5998 33.0666C42.7997 34.2666 42.7997 35.0666 41.5998 36.2666ZM52.133 50.5332C49.3331 54.3998 48.2664 61.3331 50.3997 61.3331C51.5997 61.3331 60.533 50.6665 59.8663 50.2665C59.5997 49.9998 58.3997 49.1998 57.0664 48.2665C55.1997 46.7999 54.533 47.1999 52.133 50.5332Z" fill="#0A2F46"/></svg>"##;
+/// `(printed, page, of)` footer labels for the locale, English when unsupported.
+pub(crate) fn footer_labels(locale: &str) -> (&'static str, &'static str, &'static str) {
+    let language = locale.replace('_', "-").split('-').next().unwrap_or_default().to_ascii_lowercase();
+    for (code, printed, page, of) in FOOTER_STRINGS {
+        if code == language {
+            return (printed, page, of);
+        }
+    }
+    ("Printed on", "Page", "of")
+}
+
+fn resolve_backend_value(explicit: Option<PdfBackend>, env_value: Option<&str>) -> Result<PdfBackend, PdfError> {
+    if let Some(backend) = explicit {
+        return Ok(backend);
+    }
+    match env_value {
+        None | Some("") => Ok(PdfBackend::Chromium),
+        Some("chromium") => Ok(PdfBackend::Chromium),
+        Some("weasyprint") => Ok(PdfBackend::ExternalWeasyPrint),
+        Some(value) => Err(PdfError::Message(format!(
+            "Invalid PDF backend {value:?} (expected one of: chromium, weasyprint)"
+        ))),
+    }
+}
+
+pub(crate) const FOOTER_LOGO: &str = r##"<svg width="28" height="28" viewBox="0 0 86 86" fill="none" xmlns="http://www.w3.org/2000/svg" style="vertical-align:middle"><path d="M27.3331 25.9999C22.9331 27.8666 18.2665 29.3332 17.0665 29.3332C15.7332 29.3332 14.6665 30.2666 14.6665 31.4666C14.6665 33.9999 19.8665 33.0666 28.5331 29.1999C35.5998 25.9999 44.9331 25.9999 52.133 29.3332C55.733 30.9332 58.533 31.3332 59.1997 30.6666C60.7997 29.0666 60.7997 29.0666 52.3997 25.5999C43.4664 21.8666 37.1997 21.9999 27.3331 25.9999Z" fill="#0A2F46"/><path d="M64.7998 23.8666C62.9331 24.5333 62.6664 25.1999 63.7331 25.8666C64.9331 26.5332 62.9331 29.7332 57.3331 35.9999C50.3998 43.7332 48.7998 45.0665 46.7998 43.7332C44.9332 42.5332 43.1998 43.7332 36.2665 50.5332C28.7999 58.1331 27.5999 58.7998 23.0666 58.3998C18.7999 58.1331 17.8666 57.4665 17.5999 54.6665C17.1999 51.8665 17.3333 51.7332 19.1999 53.1998C21.3333 55.0665 25.3332 54.3998 25.3332 52.1331C25.3332 49.5998 21.3333 46.9332 18.5333 47.5998C15.0666 48.5332 13.3333 53.0665 14.9333 57.3331C16.5333 61.4664 18.2666 62.6664 23.4666 62.6664C27.7332 62.6664 35.3332 57.8665 41.1999 51.4665C44.1332 48.3998 44.6665 48.2665 46.6665 49.9998C48.6665 51.7331 49.7332 50.9332 58.1331 41.3332C63.1998 35.4665 68.2664 30.7999 69.3331 31.0666C70.6664 31.1999 71.4664 29.9999 71.7331 26.9332C72.1331 22.3999 70.3997 21.5999 64.7998 23.8666Z" fill="#0A2F46"/><path d="M27.9998 32.6666C23.9998 34.3999 19.3332 35.8666 17.7332 35.9999C13.7332 35.9999 13.5999 39.9999 17.4665 39.9999C19.0665 39.9999 23.8665 41.5999 28.1331 43.4665C33.0665 45.7332 36.7998 46.6665 38.2664 45.9999C40.2664 45.1999 40.2664 44.9332 38.6664 44.3999C37.5998 43.9999 33.9998 42.5332 30.6665 41.0665L24.6665 38.3999L29.9998 35.8666C35.3331 33.4666 35.3331 33.4666 35.9998 36.2666C37.0664 40.3999 40.6664 42.2665 43.1997 40.1332C44.3997 39.0665 45.3331 37.1999 45.3331 35.8666C45.3331 33.4666 45.5997 33.4666 49.8664 35.1999C54.133 36.9332 55.9997 36.7999 55.9997 34.5332C55.9997 32.7999 45.3331 29.3333 40.2664 29.3333C37.5998 29.4666 31.9998 30.9332 27.9998 32.6666ZM41.5998 36.2666C39.5998 38.2666 38.1331 36.7999 39.1998 33.8666C39.8664 32.1332 40.3998 31.8666 41.5998 33.0666C42.7997 34.2666 42.7997 35.0666 41.5998 36.2666ZM52.133 50.5332C49.3331 54.3998 48.2664 61.3331 50.3997 61.3331C51.5997 61.3331 60.533 50.6665 59.8663 50.2665C59.5997 49.9998 58.3997 49.1998 57.0664 48.2665C55.1997 46.7999 54.533 47.1999 52.133 50.5332Z" fill="#0A2F46"/></svg>"##;
 
 /// Build the PDF page footer: timestamp left, page count center, brand right.
 pub fn default_footer(printed_at: Option<&str>, locale: &str) -> String {
-    let lang = if locale.replace('_', "-").to_lowercase().starts_with("pt") {
-        0
-    } else {
-        1
-    };
-    let (printed_label, page_label, of_label) = FOOTER_STRINGS[lang];
+    let (printed_label, page_label, of_label) = footer_labels(locale);
     let date_html = printed_at
         .map(|printed_at| format!("<span>{printed_label} {printed_at}</span>"))
         .unwrap_or_else(|| "<span></span>".to_string());
@@ -1232,4 +1303,63 @@ pub type PdfRenderFuture<'a> = std::pin::Pin<Box<dyn std::future::Future<Output 
 pub trait PdfRenderer: Send + Sync {
     /// Render one request to PDF bytes.
     fn render_async<'a>(&'a self, request: PdfRenderRequest<'a>) -> PdfRenderFuture<'a>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backend_resolution_matches_python_defaults_and_env_fallback() {
+        assert_eq!(resolve_backend_value(None, None).unwrap(), PdfBackend::Chromium);
+        assert_eq!(resolve_backend_value(None, Some("")).unwrap(), PdfBackend::Chromium);
+        assert_eq!(
+            resolve_backend_value(None, Some("weasyprint")).unwrap(),
+            PdfBackend::ExternalWeasyPrint
+        );
+        assert_eq!(resolve_backend_value(None, Some("chromium")).unwrap(), PdfBackend::Chromium);
+        assert_eq!(
+            resolve_backend_value(Some(PdfBackend::Chromium), Some("weasyprint")).unwrap(),
+            PdfBackend::Chromium
+        );
+        let error = resolve_backend_value(None, Some("pagedjs")).unwrap_err();
+        assert!(error.to_string().contains("Invalid PDF backend"), "{error}");
+
+        assert!(!PdfOptions::default().uses_explicit_backend());
+        assert!(PdfOptions::default().with_backend(PdfBackend::Chromium).uses_explicit_backend());
+        let deserialized: PdfOptions = serde_json::from_value(serde_json::json!({
+            "backend": "weasyprint",
+            "format": "A4",
+            "landscape": false,
+            "display_header_footer": true,
+            "header_template": null,
+            "footer_template": null,
+            "margin": {"top": ".15in", "bottom": ".4in", "left": ".15in", "right": ".15in"},
+            "print_background": true,
+            "scale": null,
+            "page_ranges": null,
+            "width": null,
+            "height": null,
+            "timeout_ms": null,
+            "outline": false,
+            "tagged": false,
+            "prefer_css_page_size": false,
+            "allowed_hosts": null,
+            "debug_dir": null
+        }))
+        .unwrap();
+        assert!(deserialized.uses_explicit_backend());
+    }
+
+    #[test]
+    fn footer_labels_cover_all_reference_languages() {
+        assert_eq!(footer_labels("pt-BR"), ("Impresso em", "Página", "de"));
+        assert_eq!(footer_labels("en-US"), ("Printed on", "Page", "of"));
+        assert_eq!(footer_labels("es-MX"), ("Impreso el", "Página", "de"));
+        assert_eq!(footer_labels("fr-FR"), ("Imprimé le", "Page", "sur"));
+        assert_eq!(footer_labels("de-DE"), ("Gedruckt am", "Seite", "von"));
+        assert_eq!(footer_labels("it-IT"), ("Stampato il", "Pagina", "di"));
+        assert_eq!(footer_labels("nl-NL"), ("Afgedrukt op", "Pagina", "van"));
+        assert_eq!(footer_labels("ja-JP"), ("Printed on", "Page", "of"));
+    }
 }

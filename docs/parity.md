@@ -4,7 +4,7 @@ Reference: Python `tests/test_*.py` in
 [`thepaneb/isis-report-lib`](https://github.com/thepaneb/isis-report-lib/tree/main/tests).
 
 The Python suite has **38 test files / 743 test functions**. The Rust workspace
-currently has **556 test entries** (including 11 doctests); the counts are not
+currently has **560 test entries** (including 11 doctests); the counts are not
 directly comparable
 because several Python tests are parametrized or cover Python-only integrations,
 while Rust groups related cases into larger tests.
@@ -43,7 +43,7 @@ Status legend:
 | `test_logging_utils.py` | 10 | `logging::tests` (`log_value` only) | Partial |
 | `test_media.py` | 15 | `media::tests`, `media::extra_tests`, `regressions/media.rs` | Covered |
 | `test_missing_data.py` | 5 | `parity::missing_data`, `layout_edges` | Covered |
-| `test_pdf_backends.py` | 16 | `pdf_backend::tests`; Playwright/WeasyPrint stubs are N/A | Partial |
+| `test_pdf_backends.py` | 16 | `pdf_backend::tests` (backend resolution via `ISIS_REPORT_PDF_BACKEND`, fail-closed WeasyPrint shim validations, page/footer CSS and profile rejection); Python API Playwright/WeasyPrint stubs are N/A | Partial |
 | `test_pdf_debug.py` | 13 | `pdf_backend::tests` (debug directory, size, artifacts, failure cleanup) | Covered |
 | `test_pdf_e2e.py` | 15 | ignored `pdf_backend` e2e tests, `api_aliases` PDF tests | Covered |
 | `test_pdf_optional.py` | 3 | Cargo feature gating replaces optional imports | N/A |
@@ -90,7 +90,7 @@ leaves ungrouped by default, the locale-specific currency symbols and
 placement, and the Gregorian calendar (CLDR would use the Buddhist calendar
 for `th-TH` and the Persian calendar for `fa-IR`).
 
-The Rust suite is now at **556 entries**: the tests cover attachment limits and
+The Rust suite is now at **560 entries**: the tests cover attachment limits and
 encrypted reading, section validation, CLI error paths, formatting fallbacks,
 payload defaults, signing failures, the post-2.0 exports and tools, and the new
 chart kinds and themes.

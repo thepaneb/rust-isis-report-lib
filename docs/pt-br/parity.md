@@ -7,7 +7,7 @@ Referência: `tests/test_*.py` do Python em
 [`thepaneb/isis-report-lib`](https://github.com/thepaneb/isis-report-lib/tree/main/tests).
 
 A suíte Python tem **38 arquivos de teste / 743 funções de teste**. O workspace
-Rust tem hoje **556 entradas de teste** (incluindo 11 doctests); as contagens
+Rust tem hoje **560 entradas de teste** (incluindo 11 doctests); as contagens
 não são diretamente comparáveis porque vários testes Python são parametrizados
 ou cobrem integrações só de Python, enquanto o Rust agrupa casos relacionados em
 testes maiores.
@@ -47,7 +47,7 @@ Legenda de status:
 | `test_logging_utils.py` | 10 | `logging::tests` (só `log_value`) | Partial |
 | `test_media.py` | 15 | `media::tests`, `media::extra_tests`, `regressions/media.rs` | Covered |
 | `test_missing_data.py` | 5 | `parity::missing_data`, `layout_edges` | Covered |
-| `test_pdf_backends.py` | 16 | `pdf_backend::tests`; stubs de Playwright/WeasyPrint são N/A | Partial |
+| `test_pdf_backends.py` | 16 | `pdf_backend::tests` (resolução do backend por `ISIS_REPORT_PDF_BACKEND`, validações fail-closed do shim WeasyPrint, CSS de página/rodapé e rejeição de perfil); stubs Playwright/WeasyPrint da API Python são N/A | Partial |
 | `test_pdf_debug.py` | 13 | `pdf_backend::tests` (diretório de debug, tamanho, artefatos, limpeza em falha) | Covered |
 | `test_pdf_e2e.py` | 15 | testes e2e de `pdf_backend` ignorados, testes PDF de `api_aliases` | Covered |
 | `test_pdf_optional.py` | 3 | O gating por feature do Cargo substitui imports opcionais | N/A |
@@ -101,7 +101,7 @@ sem agrupar por padrão, os símbolos e posicionamento de moeda por locale, e o
 calendário gregoriano (o CLDR usaria o calendário budista para `th-TH` e o persa
 para `fa-IR`).
 
-A suíte Rust está em **556 entradas**: os testes cobrem limites de anexos e
+A suíte Rust está em **560 entradas**: os testes cobrem limites de anexos e
 leitura criptografada, validação de seções, caminhos de erro da CLI, fallbacks de
 formatação, padrões de payload, falhas de assinatura, os exports e ferramentas
 pós-2.0 e os novos tipos de gráfico e temas.

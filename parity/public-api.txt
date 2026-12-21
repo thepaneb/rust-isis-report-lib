@@ -374,6 +374,7 @@ pdf: fn new
 pdf: fn none
 pdf: fn part
 pdf: fn permission_names
+pdf: fn resolve_backend
 pdf: fn resolved_metadata
 pdf: fn serialize
 pdf: fn validate
@@ -427,6 +428,7 @@ pdf: fn with_timeout_ms
 pdf: fn with_title
 pdf: fn with_top
 pdf: fn with_version
+pdf: fn with_weasyprint_footer_left
 pdf: fn without_encryption
 pdf: struct FacturX
 pdf: struct Margins

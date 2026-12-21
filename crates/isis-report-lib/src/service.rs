@@ -20,7 +20,9 @@ use crate::pyops;
 use crate::value::Value;
 
 #[cfg(feature = "pdf")]
-use crate::pdf::{default_footer, Margins, PageFormat, PdfAConformance, PdfBackend, PdfOptions, PdfProfile, PdfRenderRequest, PdfRenderer};
+use crate::pdf::{
+    default_footer, Margins, PageFormat, PdfAConformance, PdfBackend, PdfMetadata, PdfOptions, PdfProfile, PdfRenderRequest, PdfRenderer,
+};
 
 /// Prepared report: dataset, layout and normalized metadata.
 #[derive(Debug, Clone)]
@@ -762,15 +764,44 @@ impl ReportService {
         if let Some(explicit) = &self.pdf_options {
             options = explicit.clone();
         }
+        options.backend = options.resolve_backend().map_err(|error| Error::pdf(error.to_string()))?;
 
         if options.backend != PdfBackend::ExternalWeasyPrint && options.display_header_footer && options.footer_template.is_none() {
             options.footer_template = Some(default_footer(meta.printed_at_text().as_deref(), &meta.locale()));
         }
-        if options.backend == PdfBackend::ExternalWeasyPrint && options.header_template.is_none() && options.footer_template.is_none() {
-            // WeasyPrint has no Playwright header/footer templates.
-            options.display_header_footer = false;
+        if options.backend == PdfBackend::ExternalWeasyPrint {
+            if options.header_template.is_none() && options.footer_template.is_none() {
+                // WeasyPrint has no Playwright header/footer templates.
+                options.display_header_footer = false;
+            }
+            if options.weasyprint_footer_left.is_none() {
+                if let Some(printed_at) = meta.printed_at_text() {
+                    let (label, _, _) = crate::pdf::footer_labels(&meta.locale());
+                    options.weasyprint_footer_left = Some(format!("{label} {printed_at}"));
+                }
+            }
         }
         Ok(options)
+    }
+
+    /// Resolve the metadata passed to the renderer; the WeasyPrint shim does
+    /// not post-process metadata, attachments or encryption (parity with the
+    /// Python backend validation).
+    #[cfg(feature = "pdf")]
+    fn resolve_render_metadata(profile: &PdfProfile, options: &PdfOptions, meta: &Meta) -> Result<PdfMetadata> {
+        if options.backend == PdfBackend::ExternalWeasyPrint {
+            if profile.metadata.as_ref().is_some_and(|metadata| !metadata.is_empty()) {
+                return Err(Error::pdf("WeasyPrint backend does not support PDF metadata overrides"));
+            }
+            if !profile.attachments.is_empty() {
+                return Err(Error::pdf("WeasyPrint backend does not support PDF attachments"));
+            }
+            if profile.encryption.is_some() {
+                return Err(Error::pdf("WeasyPrint backend does not support PDF encryption"));
+            }
+            return Ok(PdfMetadata::default());
+        }
+        Ok(profile.resolved_metadata(meta))
     }
 
     /// Render HTML from an already prepared report, applying this service's
@@ -842,7 +873,7 @@ impl ReportService {
             prepared,
             profile.is_pdf_ua() || profile.pdf_a.is_some_and(PdfAConformance::is_level_a),
         )?;
-        let metadata = profile.resolved_metadata(&prepared.meta);
+        let metadata = Self::resolve_render_metadata(profile, options, &prepared.meta)?;
         let toc_titles = Self::toc_titles(prepared);
         std::thread::scope(|scope| {
             scope
@@ -888,7 +919,7 @@ impl ReportService {
             prepared,
             profile.is_pdf_ua() || profile.pdf_a.is_some_and(PdfAConformance::is_level_a),
         )?;
-        let metadata = profile.resolved_metadata(&prepared.meta);
+        let metadata = Self::resolve_render_metadata(profile, options, &prepared.meta)?;
         let toc_titles = Self::toc_titles(prepared);
         let request = PdfRenderRequest {
             html: &html,
@@ -1103,6 +1134,32 @@ mod tests {
                 ..ReportService::default()
             };
             assert!(!service.resolve_pdf_options(&Meta::new()).unwrap().display_header_footer);
+
+            let options = PdfOptions {
+                backend: PdfBackend::ExternalWeasyPrint,
+                ..PdfOptions::default()
+            };
+            let service = ReportService {
+                pdf_options: Some(options),
+                ..ReportService::default()
+            };
+            let meta = Meta::new()
+                .with_meta("printed_at", Value::String("2024-01-01 10:00".to_string()))
+                .with_meta("locale", Value::String("en-US".to_string()));
+            let resolved = service.resolve_pdf_options(&meta).unwrap();
+            assert_eq!(resolved.weasyprint_footer_left.as_deref(), Some("Printed on 2024-01-01 10:00"));
+            assert!(resolved.footer_template.is_none());
+            assert!(!resolved.display_header_footer);
+
+            let profile = PdfProfile::new().with_metadata(PdfMetadata::new().with_title("Override"));
+            let error = ReportService::resolve_render_metadata(&profile, &resolved, &meta).unwrap_err();
+            assert!(error.to_string().contains("metadata"), "{error}");
+            let profile = PdfProfile::new().with_encryption(crate::pdf::PdfEncryption::new("user", "owner"));
+            let error = ReportService::resolve_render_metadata(&profile, &resolved, &meta).unwrap_err();
+            assert!(error.to_string().contains("encryption"), "{error}");
+            let profile = PdfProfile::new();
+            let metadata = ReportService::resolve_render_metadata(&profile, &resolved, &meta).unwrap();
+            assert!(metadata.is_empty());
         }
 
         #[cfg(feature = "pdf")]

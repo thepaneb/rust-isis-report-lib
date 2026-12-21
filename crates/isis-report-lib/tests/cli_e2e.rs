@@ -146,6 +146,30 @@ fn binary_generates_csv_and_renders_html() {
 
 #[cfg(feature = "pdf")]
 #[test]
+fn binary_rejects_an_invalid_pdf_backend_from_the_environment() {
+    let directory = tempfile::tempdir().unwrap();
+    let input = payload_file(&directory);
+    let output_path = directory.path().join("report.pdf");
+    let output = Command::new(binary())
+        .env("ISIS_REPORT_PDF_BACKEND", "pagedjs")
+        .args([
+            "generate",
+            input.to_str().unwrap(),
+            "--format",
+            "pdf",
+            "--output",
+            output_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("Invalid PDF backend"), "{stderr}");
+    assert!(!output_path.exists());
+}
+
+#[cfg(feature = "pdf")]
+#[test]
 #[ignore = "requires a local Chromium/Chrome installation"]
 fn binary_encrypts_pdf_with_env_passwords() {
     let directory = tempfile::tempdir().unwrap();
