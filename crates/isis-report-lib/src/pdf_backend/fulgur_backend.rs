@@ -160,4 +160,144 @@ mod tests {
         let error = render(request).unwrap_err();
         assert!(error.to_string().contains("PDF/A"), "{error}");
     }
+
+    #[test]
+    fn maps_page_sizes_and_builder_metadata() {
+        for format in [
+            PageFormat::A0,
+            PageFormat::A3,
+            PageFormat::A4,
+            PageFormat::A5,
+            PageFormat::Letter,
+            PageFormat::Legal,
+            PageFormat::Ledger,
+            PageFormat::Custom {
+                width: "8in".to_string(),
+                height: "10in".to_string(),
+            },
+            PageFormat::Custom {
+                width: "bad".to_string(),
+                height: "bad".to_string(),
+            },
+        ] {
+            let options = PdfOptions {
+                format,
+                ..PdfOptions::default()
+            };
+            let size = page_size(&options);
+            assert!(size.width > 0.0 && size.height > 0.0, "{size:?}");
+        }
+        assert_eq!(margin_points("1in"), 72.0);
+        assert_eq!(margin_points("bad"), 0.0);
+
+        let options = PdfOptions {
+            format: PageFormat::Custom {
+                width: "8in".to_string(),
+                height: "10in".to_string(),
+            },
+            landscape: true,
+            outline: true,
+            tagged: true,
+            margin: Margins {
+                top: "0.5in".to_string(),
+                right: "0.25in".to_string(),
+                bottom: "0.75in".to_string(),
+                left: "1in".to_string(),
+            },
+            ..PdfOptions::default()
+        };
+        let metadata = PdfMetadata::new()
+            .with_title("Title")
+            .with_author("Author")
+            .with_language("en-US")
+            .with_subject("Subject")
+            .with_keywords(" one, two ,, three ")
+            .with_creator("Creator");
+        let toc = BTreeMap::new();
+        let request = PdfRenderRequest {
+            html: "<h1>Hello</h1>",
+            options: &options,
+            metadata: &metadata,
+            pdf_ua: false,
+            pdf_ua2: false,
+            pdf_a: None,
+            attachments: &[],
+            toc: &toc,
+            encryption: None,
+        };
+        let pdf = render(request).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+    }
+
+    #[test]
+    fn rejects_unsupported_render_options() {
+        #[allow(clippy::too_many_arguments)]
+        fn check(
+            options: &PdfOptions,
+            metadata: &PdfMetadata,
+            toc: &BTreeMap<String, String>,
+            pdf_ua2: bool,
+            attachments: &[PdfAttachment],
+            encryption: Option<&PdfEncryption>,
+            expected: &str,
+        ) {
+            let request = PdfRenderRequest {
+                html: "<p>x</p>",
+                options,
+                metadata,
+                pdf_ua: false,
+                pdf_ua2,
+                pdf_a: None,
+                attachments,
+                toc,
+                encryption,
+            };
+            let error = render(request).unwrap_err();
+            assert!(error.to_string().contains(expected), "{expected}: {error}");
+        }
+
+        let metadata = PdfMetadata::default();
+        let toc = BTreeMap::new();
+        let base = PdfOptions::default();
+        check(&base, &metadata, &toc, true, &[], None, "PDF/UA-2");
+        let attachment = PdfAttachment::new("a.txt", "text/plain", b"x".to_vec());
+        check(&base, &metadata, &toc, false, &[attachment], None, "attachments");
+        let encryption = PdfEncryption::new("user", "owner");
+        check(&base, &metadata, &toc, false, &[], Some(&encryption), "encryption");
+        let hosts = PdfOptions {
+            allowed_hosts: Some(vec!["example.com".to_string()]),
+            ..PdfOptions::default()
+        };
+        check(&hosts, &metadata, &toc, false, &[], None, "allowed_hosts");
+        let ranges = PdfOptions {
+            page_ranges: Some("1-2".to_string()),
+            ..PdfOptions::default()
+        };
+        check(&ranges, &metadata, &toc, false, &[], None, "page_ranges");
+        let scale = PdfOptions {
+            scale: Some(0.5),
+            ..PdfOptions::default()
+        };
+        check(&scale, &metadata, &toc, false, &[], None, "scale");
+        let timeout = PdfOptions {
+            timeout_ms: Some(10),
+            ..PdfOptions::default()
+        };
+        check(&timeout, &metadata, &toc, false, &[], None, "timeout");
+        let debug = PdfOptions {
+            debug_dir: Some(std::path::PathBuf::from("target/fulgur-debug")),
+            ..PdfOptions::default()
+        };
+        check(&debug, &metadata, &toc, false, &[], None, "debug_dir");
+        let header = PdfOptions {
+            header_template: Some("<span>H</span>".to_string()),
+            ..PdfOptions::default()
+        };
+        check(&header, &metadata, &toc, false, &[], None, "header_template");
+        let footer = PdfOptions {
+            footer_template: Some("<span>F</span>".to_string()),
+            ..PdfOptions::default()
+        };
+        check(&footer, &metadata, &toc, false, &[], None, "footer_template");
+    }
 }

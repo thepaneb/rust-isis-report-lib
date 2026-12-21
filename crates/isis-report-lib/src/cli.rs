@@ -3313,6 +3313,16 @@ mod extra_tests {
         assert_eq!(
             run_with_args(&[
                 "isis-report",
+                "verify",
+                signed.to_str().unwrap(),
+                "--key-file",
+                key.to_str().unwrap()
+            ]),
+            1
+        );
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
                 "sign",
                 directory.path().join("missing.pdf").to_str().unwrap(),
                 "--key-file",
@@ -4038,5 +4048,143 @@ mod extra_tests {
         );
         let readme = std::fs::read_to_string(sample_target.join("README.md")).unwrap();
         assert!(readme.contains("layout inferred; no sample rows included"), "{readme}");
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn cli_covers_dispatch_and_pdf_option_errors() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("payload.json");
+        std::fs::write(
+            &input,
+            r#"{"meta":{"title":"T","locale":"en-US"},"layout":{"a":{"label":"A","format_mask":"int"}},"data":[{"a":1}]}"#,
+        )
+        .unwrap();
+        let input_path = input.to_str().unwrap();
+        let output = directory.path().join("report.pdf");
+        let output_path = output.to_str().unwrap();
+
+        assert_eq!(run_attachments_from(["isis-report", "attachments", "--help"]), 0);
+        assert_eq!(run_attachments_from(["isis-report", "attachments", "bogus"]), 2);
+        assert_eq!(
+            run_attachments_from(["isis-report", "attachments", "extract", "missing.pdf", "--name", "x"]),
+            1
+        );
+
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input_path,
+                "--format",
+                "pdf",
+                "--factur-x-level",
+                "basic",
+                "-o",
+                output_path
+            ]),
+            2
+        );
+        let invoice = directory.path().join("invoice.xml");
+        std::fs::write(&invoice, "<rsm:CrossIndustryInvoice/>").unwrap();
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input_path,
+                "--format",
+                "pdf",
+                "--pdf-a",
+                "2b",
+                "--factur-x",
+                invoice.to_str().unwrap(),
+                "-o",
+                output_path
+            ]),
+            2
+        );
+        let password_var = "ISIS_REPORT_CLI_EDGE_ENCRYPT_PASSWORD";
+        std::env::set_var(password_var, "secret");
+        assert_eq!(
+            run_with_args(&[
+                "isis-report",
+                "generate",
+                input_path,
+                "--format",
+                "pdf",
+                "--pdf-a",
+                "2b",
+                "--user-password-env",
+                password_var,
+                "-o",
+                output_path
+            ]),
+            2
+        );
+        std::env::remove_var(password_var);
+
+        let pdf = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/assets/gallery/board_pack-ua.pdf");
+        let pdf_password = "ISIS_REPORT_CLI_EDGE_PDF_PASSWORD";
+        std::env::set_var(pdf_password, "secret");
+        assert_eq!(run_with_args(&["isis-report", "structure", pdf]), 0);
+        assert_eq!(
+            run_with_args(&["isis-report", "structure", pdf, "--json", "--password-env", pdf_password]),
+            0
+        );
+        assert_eq!(run_with_args(&["isis-report", "inspect", pdf]), 0);
+        assert_eq!(
+            run_with_args(&["isis-report", "inspect", pdf, "--json", "--password-env", pdf_password]),
+            0
+        );
+        std::env::remove_var(pdf_password);
+
+        assert_eq!(
+            run_with_args(&["isis-report", "serve", input_path, "--host", "256.256.256.256", "--port", "0"]),
+            2
+        );
+        assert_eq!(run_with_args(&["isis-report", "man"]), 0);
+        assert_eq!(run_attachments_from(["isis-report", "attachments"]), 2);
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn read_env_password_rejects_non_unicode() {
+        use std::ffi::OsString;
+
+        let variable = "ISIS_REPORT_CLI_EDGE_NON_UNICODE_PASSWORD";
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            std::env::set_var(variable, OsString::from_vec(vec![0xff]));
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::ffi::OsStringExt;
+            std::env::set_var(variable, OsString::from_wide(&[0xD800]));
+        }
+        #[cfg(any(unix, windows))]
+        {
+            let error = read_env_password(variable, "PDF").unwrap_err();
+            assert!(error.to_string().contains("not valid Unicode"), "{error}");
+            std::env::remove_var(variable);
+        }
+    }
+
+    #[test]
+    fn init_helpers_cover_empty_layouts_and_dates() {
+        assert_eq!(infer_init_layout(&[]).as_object().unwrap().len(), 0);
+        let rows = vec![Value::Object(IndexMap::from([(
+            "when".to_string(),
+            Value::Date(chrono::NaiveDate::from_ymd_opt(2024, 1, 2).unwrap()),
+        )]))];
+        let layout = infer_init_layout(&rows);
+        assert_eq!(
+            layout
+                .get("when")
+                .and_then(|field| field.get("format_mask"))
+                .and_then(Value::as_str),
+            Some("date")
+        );
+        assert_eq!(init_title(Path::new("---.csv")), "Report");
     }
 }

@@ -101,3 +101,72 @@ fn isis_report_rs(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(payload_schema, module)?)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pyo3::types::PyModule;
+
+    const PAYLOAD: &str = r#"{"meta":{"title":"Py","locale":"en-US"},"layout":{"a":{"label":"A","format_mask":"int"}},"data":[{"a":1}]}"#;
+
+    fn python<F, R>(f: F) -> R
+    where
+        F: for<'py> FnOnce(Python<'py>) -> R,
+    {
+        Python::initialize();
+        Python::attach(f)
+    }
+
+    #[test]
+    fn python_exports_render_payloads() {
+        python(|py| {
+            assert!(render_html(PAYLOAD).unwrap().contains("Py"));
+            assert!(render_text(PAYLOAD).unwrap().contains('1'));
+            let csv = generate_csv(PAYLOAD, ';', true).unwrap();
+            assert!(csv.starts_with('\u{feff}'), "{csv}");
+            assert!(generate_markdown(PAYLOAD).unwrap().starts_with("# Py\n"));
+            assert!(generate_json(PAYLOAD).unwrap().contains("\"title\": \"Py\""));
+            assert!(generate_jsonl(PAYLOAD).unwrap().contains("\"meta\""));
+            assert!(payload_schema().unwrap().contains("ReportPayload"));
+
+            #[cfg(feature = "xlsx")]
+            {
+                let bytes = generate_xlsx(py, PAYLOAD).unwrap();
+                assert!(bytes.as_bytes().starts_with(b"PK"));
+            }
+            #[cfg(feature = "parquet")]
+            {
+                let bytes = write_parquet(py, PAYLOAD, None).unwrap();
+                assert!(bytes.as_bytes().starts_with(b"PAR1"));
+            }
+        });
+    }
+
+    #[test]
+    fn python_errors_and_module_registration_work() {
+        python(|py| {
+            let error = render_html("{not json").unwrap_err();
+            assert!(error.is_instance_of::<PyValueError>(py), "{error}");
+            let error = render_text(PAYLOAD).unwrap();
+            assert!(error.contains('1'));
+
+            let module = PyModule::new(py, "isis_report_rs").unwrap();
+            isis_report_rs(&module).unwrap();
+            for name in [
+                "render_html",
+                "render_text",
+                "generate_csv",
+                "generate_markdown",
+                "generate_json",
+                "generate_jsonl",
+                "payload_schema",
+            ] {
+                assert!(module.getattr(name).is_ok(), "missing module export {name}");
+            }
+            #[cfg(feature = "xlsx")]
+            assert!(module.getattr("generate_xlsx").is_ok());
+            #[cfg(feature = "parquet")]
+            assert!(module.getattr("write_parquet").is_ok());
+        });
+    }
+}
