@@ -40,6 +40,24 @@ pub fn generate_csv(payload_json: &str, delimiter: Option<String>, bom: Option<b
     api::generate_csv(&payload(payload_json)?, delimiter, bom.unwrap_or(false), None).map_err(js_error)
 }
 
+/// Generate GitHub-flavored Markdown text for a JSON payload.
+#[wasm_bindgen(js_name = generateMarkdown)]
+pub fn generate_markdown(payload_json: &str) -> Result<String, JsValue> {
+    api::generate_markdown(&payload(payload_json)?, None).map_err(js_error)
+}
+
+/// Generate a JSON dataset document for a JSON payload.
+#[wasm_bindgen(js_name = generateJson)]
+pub fn generate_json(payload_json: &str) -> Result<String, JsValue> {
+    api::generate_json(&payload(payload_json)?, None).map_err(js_error)
+}
+
+/// Generate JSON Lines rows for a JSON payload.
+#[wasm_bindgen(js_name = generateJsonl)]
+pub fn generate_jsonl(payload_json: &str) -> Result<String, JsValue> {
+    api::generate_jsonl(&payload(payload_json)?, None).map_err(js_error)
+}
+
 /// Generate an XLSX workbook for a JSON payload.
 #[cfg(feature = "xlsx")]
 #[wasm_bindgen(js_name = generateXlsx)]
@@ -73,6 +91,16 @@ mod tests {
         let csv = generate_csv(PAYLOAD, Some(";".to_string()), Some(true)).unwrap();
         assert!(csv.contains('A'), "{csv}");
         assert!(csv.starts_with('\u{feff}'), "expected the BOM");
+    }
+
+    #[wasm_bindgen_test]
+    fn exports_markdown_json_and_jsonl() {
+        let markdown = generate_markdown(PAYLOAD).unwrap();
+        assert!(markdown.starts_with("# Hi\n"), "{markdown}");
+        let json = generate_json(PAYLOAD).unwrap();
+        assert!(json.contains("\"title\": \"Hi\""), "{json}");
+        let jsonl = generate_jsonl(PAYLOAD).unwrap();
+        assert!(jsonl.contains("\"meta\""), "{jsonl}");
     }
 
     #[wasm_bindgen_test]

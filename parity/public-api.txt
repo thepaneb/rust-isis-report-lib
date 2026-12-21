@@ -587,6 +587,9 @@ value: fn push
 value: fn to_json
 value: fn to_json_string
 wasm: fn generate_csv
+wasm: fn generate_json
+wasm: fn generate_jsonl
+wasm: fn generate_markdown
 wasm: fn generate_xlsx
 wasm: fn payload_schema
 wasm: fn render_html
