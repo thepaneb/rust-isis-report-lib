@@ -1542,12 +1542,10 @@ fn run_validate(
     template_dir: Option<&Path>,
     template_name: &str,
 ) -> Result<bool> {
-    let format = detect_input_format(input, input_format)?;
-    let delimiter = first_delimiter(delimiter)?;
-    let limits = limits_from_args(unlimited, max_rows, max_bytes)?;
-    let payload = match load_payload_with_limits(input, format, delimiter, limits) {
-        Ok(payload) => payload,
+    let (payload, limits) = match load_prepared_payload(input, input_format, delimiter, None, unlimited, max_rows, max_bytes) {
+        Ok((payload, limits, _)) => (payload, limits),
         Err(error) if json => {
+            let limits = limits_from_args(unlimited, max_rows, max_bytes)?;
             let report = crate::service::validation_failure_report(None, &error, limits, template_name, template_dir);
             println!("{}", validation_json(&report)?);
             return Ok(false);
@@ -1643,7 +1641,6 @@ fn run_lint(args: LintArgs) -> Result<bool> {
 }
 
 fn run_diff(args: DiffArgs) -> Result<bool> {
-    let delimiter = first_delimiter(&args.delimiter)?;
     let format = match args.format {
         OutputFormat::Auto | OutputFormat::Html => "html",
         OutputFormat::Csv => "csv",
@@ -1658,10 +1655,24 @@ fn run_diff(args: DiffArgs) -> Result<bool> {
             ))
         }
     };
-    let mut left = load_payload_with_limits(&args.left, detect_input_format(&args.left, &InputFormat::Auto)?, delimiter, None)?;
-    let mut right = load_payload_with_limits(&args.right, detect_input_format(&args.right, &InputFormat::Auto)?, delimiter, None)?;
-    apply_locale(&mut left, args.locale.as_deref());
-    apply_locale(&mut right, args.locale.as_deref());
+    let (left, _, delimiter) = load_prepared_payload(
+        &args.left,
+        &InputFormat::Auto,
+        &args.delimiter,
+        args.locale.as_deref(),
+        false,
+        None,
+        None,
+    )?;
+    let (right, _, _) = load_prepared_payload(
+        &args.right,
+        &InputFormat::Auto,
+        &args.delimiter,
+        args.locale.as_deref(),
+        false,
+        None,
+        None,
+    )?;
     let left = render_diff_input(&left, format, delimiter)?;
     let right = render_diff_input(&right, format, delimiter)?;
     if left == right {
