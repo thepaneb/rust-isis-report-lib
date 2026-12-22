@@ -163,43 +163,6 @@ pub(super) fn effective_pdf_options(options: &PdfOptions, pdf_ua: bool, level_a:
     effective
 }
 
-#[derive(Debug, Clone, Copy)]
-pub(super) struct PdfBackendCapabilities {
-    pub name: &'static str,
-    pub pdf_ua: bool,
-    pub pdf_a: bool,
-    pub attachments: bool,
-    pub encryption: bool,
-    pub metadata: bool,
-    pub page_ranges: bool,
-    pub scale: bool,
-    pub timeout: bool,
-    pub debug_dir: bool,
-    pub header_footer_templates: bool,
-    pub display_header_footer: bool,
-    pub allowed_hosts: bool,
-    pub prefer_css_page_size: bool,
-    pub print_background_control: bool,
-}
-
-pub(super) const CHROMIUM_CAPABILITIES: PdfBackendCapabilities = PdfBackendCapabilities {
-    name: "Chromium",
-    pdf_ua: true,
-    pdf_a: true,
-    attachments: true,
-    encryption: true,
-    metadata: true,
-    page_ranges: true,
-    scale: true,
-    timeout: true,
-    debug_dir: true,
-    header_footer_templates: true,
-    display_header_footer: true,
-    allowed_hosts: true,
-    prefer_css_page_size: true,
-    print_background_control: true,
-};
-
 pub(super) const FULGUR_CAPABILITIES: PdfBackendCapabilities = PdfBackendCapabilities {
     name: "Fulgur",
     pdf_ua: true,
@@ -217,30 +180,10 @@ pub(super) const FULGUR_CAPABILITIES: PdfBackendCapabilities = PdfBackendCapabil
     prefer_css_page_size: false,
     print_background_control: false,
 };
-
-pub(super) const WEASYPRINT_CAPABILITIES: PdfBackendCapabilities = PdfBackendCapabilities {
-    name: "WeasyPrint",
-    pdf_ua: false,
-    pdf_a: false,
-    attachments: false,
-    encryption: false,
-    metadata: false,
-    page_ranges: false,
-    scale: false,
-    timeout: false,
-    debug_dir: false,
-    header_footer_templates: false,
-    display_header_footer: false,
-    allowed_hosts: false,
-    prefer_css_page_size: false,
-    print_background_control: false,
-};
+pub(super) const WEASYPRINT_CAPABILITIES: PdfBackendCapabilities = PdfBackend::ExternalWeasyPrint.capabilities();
 
 pub(super) fn backend_capabilities(backend: PdfBackend) -> PdfBackendCapabilities {
-    match backend {
-        PdfBackend::Chromium => CHROMIUM_CAPABILITIES,
-        PdfBackend::ExternalWeasyPrint => WEASYPRINT_CAPABILITIES,
-    }
+    backend.capabilities()
 }
 
 pub(super) fn validate_pdf_request(
@@ -530,7 +473,7 @@ mod tests {
 
         // Chromium supports the main conformance features.
         validate_pdf_request_for_caps(
-            CHROMIUM_CAPABILITIES,
+            PdfBackend::Chromium.capabilities(),
             &options,
             &metadata,
             true,
@@ -541,7 +484,7 @@ mod tests {
         )
         .unwrap();
         validate_pdf_request_for_caps(
-            CHROMIUM_CAPABILITIES,
+            PdfBackend::Chromium.capabilities(),
             &options,
             &metadata,
             false,
@@ -607,7 +550,7 @@ mod tests {
 
         // WeasyPrint is most restricted.
         let err = validate_pdf_request_for_caps(
-            WEASYPRINT_CAPABILITIES,
+            PdfBackend::ExternalWeasyPrint.capabilities(),
             &options,
             &PdfMetadata::default(),
             true,
@@ -619,7 +562,7 @@ mod tests {
         .unwrap_err();
         assert!(err.to_string().contains("PDF/UA requires the Chromium backend"), "{err}");
         let err = validate_pdf_request_for_caps(
-            WEASYPRINT_CAPABILITIES,
+            PdfBackend::ExternalWeasyPrint.capabilities(),
             &options,
             &PdfMetadata::default(),
             false,

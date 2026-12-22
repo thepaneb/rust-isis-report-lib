@@ -171,8 +171,8 @@ pub use pdf_backend::FulgurRenderer;
 pub use pdf_backend::{
     audit_pdf_fonts, audit_pdf_fonts_with_password, default_footer, inspect_pdf_security, inspect_pdf_structure, is_host_allowed,
     pdf_pool_stats, shutdown_pdf_pool, structure_text, validate_allowed_hosts, FacturX, FacturXLevel, Margins, PageFormat, PdfAConformance,
-    PdfAttachment, PdfAttachmentRelationship, PdfBackend, PdfEncryption, PdfError, PdfFontAudit, PdfFontInfo, PdfMetadata, PdfOptions,
-    PdfPermissions, PdfPoolStats, PdfProfile, PdfSecurityInfo,
+    PdfAttachment, PdfAttachmentRelationship, PdfBackend, PdfBackendCapabilities, PdfEncryption, PdfError, PdfFontAudit, PdfFontInfo,
+    PdfMetadata, PdfOptions, PdfPermissions, PdfPoolStats, PdfProfile, PdfSecurityInfo,
 };
 pub use rendering::{inline_css_document, lint_template, render_report_html, resolve_css_vars, TemplateLint, TEMPLATE_CONTEXT};
 pub use report::{Report, ReportBuilder};

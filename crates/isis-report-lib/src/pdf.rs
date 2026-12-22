@@ -893,6 +893,83 @@ pub enum PdfBackend {
     #[serde(rename = "weasyprint")]
     ExternalWeasyPrint,
 }
+/// Declared capabilities for a PDF backend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PdfBackendCapabilities {
+    /// Human-readable backend name.
+    pub name: &'static str,
+    /// Supports PDF/UA tagging and conformance.
+    pub pdf_ua: bool,
+    /// Supports PDF/A output intents and conformance.
+    pub pdf_a: bool,
+    /// Supports embedded attachments.
+    pub attachments: bool,
+    /// Supports PDF encryption.
+    pub encryption: bool,
+    /// Supports metadata overrides.
+    pub metadata: bool,
+    /// Supports page ranges.
+    pub page_ranges: bool,
+    /// Supports scale.
+    pub scale: bool,
+    /// Supports render timeout.
+    pub timeout: bool,
+    /// Supports debug artifact output.
+    pub debug_dir: bool,
+    /// Supports header/footer templates.
+    pub header_footer_templates: bool,
+    /// Supports display-header-footer mode.
+    pub display_header_footer: bool,
+    /// Supports allowed-host network policy.
+    pub allowed_hosts: bool,
+    /// Supports preferring CSS page size.
+    pub prefer_css_page_size: bool,
+    /// Supports disabling print background rendering.
+    pub print_background_control: bool,
+}
+
+impl PdfBackend {
+    /// Declared capabilities for this backend.
+    pub const fn capabilities(self) -> PdfBackendCapabilities {
+        match self {
+            Self::Chromium => PdfBackendCapabilities {
+                name: "Chromium",
+                pdf_ua: true,
+                pdf_a: true,
+                attachments: true,
+                encryption: true,
+                metadata: true,
+                page_ranges: true,
+                scale: true,
+                timeout: true,
+                debug_dir: true,
+                header_footer_templates: true,
+                display_header_footer: true,
+                allowed_hosts: true,
+                prefer_css_page_size: true,
+                print_background_control: true,
+            },
+            Self::ExternalWeasyPrint => PdfBackendCapabilities {
+                name: "WeasyPrint",
+                pdf_ua: false,
+                pdf_a: false,
+                attachments: false,
+                encryption: false,
+                metadata: false,
+                page_ranges: false,
+                scale: false,
+                timeout: false,
+                debug_dir: false,
+                header_footer_templates: false,
+                display_header_footer: false,
+                allowed_hosts: false,
+                prefer_css_page_size: false,
+                print_background_control: false,
+            },
+        }
+    }
+}
 
 /// Portable PDF options.
 #[derive(Debug, Clone, Serialize, Deserialize)]

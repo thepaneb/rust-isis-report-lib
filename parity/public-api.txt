@@ -352,6 +352,7 @@ payload: fn with_title
 payload: struct Limits
 payload: struct Meta
 payload: struct Payload
+pdf: const fn
 pdf: enum FacturXLevel
 pdf: enum PageFormat
 pdf: enum PdfAConformance
@@ -433,6 +434,7 @@ pdf: fn without_encryption
 pdf: struct FacturX
 pdf: struct Margins
 pdf: struct PdfAttachment
+pdf: struct PdfBackendCapabilities
 pdf: struct PdfEncryption
 pdf: struct PdfFontAudit
 pdf: struct PdfFontInfo
