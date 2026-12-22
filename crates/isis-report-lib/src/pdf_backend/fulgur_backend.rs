@@ -45,12 +45,6 @@ fn margin_points(margin: &str) -> f32 {
 
 fn render_fulgur(request: PdfRenderRequest<'_>) -> Result<Vec<u8>, PdfError> {
     let options = request.options;
-    if request.pdf_a.is_some() {
-        return Err(unsupported("PDF/A"));
-    }
-    if request.pdf_ua2 {
-        return Err(unsupported("PDF/UA-2"));
-    }
     if !request.attachments.is_empty() {
         return Err(unsupported("attachments"));
     }
@@ -71,7 +65,7 @@ fn render_fulgur(request: PdfRenderRequest<'_>) -> Result<Vec<u8>, PdfError> {
     }
 
     let metadata = request.metadata;
-    let tagged = options.tagged || options.outline || request.pdf_ua;
+    let tagged = options.tagged || options.outline || request.pdf_ua || request.pdf_ua2 || request.pdf_a.is_some();
     let mut builder = fulgur::Engine::builder()
         .page_size(page_size(options))
         .margin(fulgur::Margin {
@@ -116,7 +110,17 @@ fn render_fulgur(request: PdfRenderRequest<'_>) -> Result<Vec<u8>, PdfError> {
         .build()
         .render(request.html)
         .map_err(|error| PdfError::Message(error.to_string()))?;
-    apply_pdf_metadata_with_toc_ua2(pdf, metadata, request.pdf_ua, false, tagged, None, &[], request.toc, None)
+    apply_pdf_metadata_with_toc_ua2(
+        pdf,
+        metadata,
+        request.pdf_ua,
+        request.pdf_ua2,
+        tagged,
+        request.pdf_a,
+        &[],
+        request.toc,
+        None,
+    )
 }
 
 #[cfg(test)]
@@ -183,23 +187,32 @@ mod tests {
     }
 
     #[test]
-    fn rejects_the_conformance_profiles() {
+    fn conformance_profiles_use_shared_post_processing() {
         let options = PdfOptions::default();
-        let metadata = PdfMetadata::default();
+        let metadata = PdfMetadata::new().with_title("Hello").with_language("en-US");
         let toc = BTreeMap::new();
-        let request = PdfRenderRequest {
-            html: "<p>x</p>",
+        let base = PdfRenderRequest {
+            html: "<h1>Hello</h1><p>World</p>",
             options: &options,
             metadata: &metadata,
             pdf_ua: false,
             pdf_ua2: false,
-            pdf_a: Some(PdfAConformance::A1b),
+            pdf_a: None,
             attachments: &[],
             toc: &toc,
             encryption: None,
         };
-        let error = render(request).unwrap_err();
-        assert!(error.to_string().contains("PDF/A"), "{error}");
+
+        let pdf_a = render(PdfRenderRequest {
+            pdf_a: Some(PdfAConformance::A2b),
+            ..base
+        })
+        .unwrap();
+        assert!(pdf_a.starts_with(b"%PDF-"));
+
+        let ua2 = render(PdfRenderRequest { pdf_ua2: true, ..base }).unwrap();
+        let doc = lopdf::Document::load_mem(&ua2).unwrap();
+        assert_eq!(doc.version, "2.0");
     }
 
     #[test]
@@ -300,7 +313,7 @@ mod tests {
         let metadata = PdfMetadata::default();
         let toc = BTreeMap::new();
         let base = PdfOptions::default();
-        check(&base, &metadata, &toc, true, &[], None, "PDF/UA-2");
+        // PDF/UA-2 is now post-processed instead of rejected by the backend.
         let attachment = PdfAttachment::new("a.txt", "text/plain", b"x".to_vec());
         check(&base, &metadata, &toc, false, &[attachment], None, "attachments");
         let encryption = PdfEncryption::new("user", "owner");

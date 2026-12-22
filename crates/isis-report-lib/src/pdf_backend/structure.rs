@@ -295,6 +295,16 @@ pub(super) fn repair_content_items(
         } else {
             if let Ok(child_id) = item.as_reference() {
                 repair_content_items(document, child_id, visited, depth + 1)?;
+                if matches!(kind.as_deref(), Some(b"Document" | b"Div"))
+                    && matches!(structure_kind(document, child_id).as_deref(), Some(b"Span"))
+                {
+                    let wrapper = new_structure_element(document, b"P", id, Object::Reference(child_id));
+                    if let Ok(child) = document.get_dictionary_mut(child_id) {
+                        child.set("P", Object::Reference(wrapper));
+                    }
+                    repaired.push(Object::Reference(wrapper));
+                    continue;
+                }
             }
             repaired.push(item);
         }
