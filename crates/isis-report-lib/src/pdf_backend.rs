@@ -492,6 +492,116 @@ mod tests {
     }
 
     #[test]
+    fn backend_capability_matrix_rejects_unsupported_requests() {
+        let metadata = PdfMetadata::new().with_title("T");
+        let options = PdfOptions::default();
+        let no_attachments: &[PdfAttachment] = &[];
+        let no_encryption: Option<&PdfEncryption> = None;
+
+        // Chromium supports the main conformance features.
+        validate_pdf_request_for_caps(
+            CHROMIUM_CAPABILITIES,
+            &options,
+            &metadata,
+            true,
+            false,
+            Some(PdfAConformance::A2b),
+            no_attachments,
+            no_encryption,
+        )
+        .unwrap();
+        validate_pdf_request_for_caps(
+            CHROMIUM_CAPABILITIES,
+            &options,
+            &metadata,
+            false,
+            true,
+            Some(PdfAConformance::A4),
+            no_attachments,
+            no_encryption,
+        )
+        .unwrap();
+
+        // Fulgur supports UA/PDF-A post-processing but not attachments/encryption/runtime controls.
+        validate_pdf_request_for_caps(
+            FULGUR_CAPABILITIES,
+            &options,
+            &metadata,
+            true,
+            false,
+            Some(PdfAConformance::A2b),
+            no_attachments,
+            no_encryption,
+        )
+        .unwrap();
+        let err = validate_pdf_request_for_caps(
+            FULGUR_CAPABILITIES,
+            &PdfOptions {
+                debug_dir: Some("x".into()),
+                ..options.clone()
+            },
+            &PdfMetadata::default(),
+            false,
+            false,
+            None,
+            no_attachments,
+            no_encryption,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("debug_dir"), "{err}");
+        let err = validate_pdf_request_for_caps(
+            FULGUR_CAPABILITIES,
+            &options,
+            &PdfMetadata::default(),
+            false,
+            false,
+            None,
+            &[PdfAttachment::new("a.txt", "text/plain", b"x".to_vec())],
+            no_encryption,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("attachments"), "{err}");
+        let err = validate_pdf_request_for_caps(
+            FULGUR_CAPABILITIES,
+            &options,
+            &PdfMetadata::default(),
+            false,
+            false,
+            None,
+            no_attachments,
+            Some(&PdfEncryption::new("u", "o")),
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("encryption"), "{err}");
+
+        // WeasyPrint is most restricted.
+        let err = validate_pdf_request_for_caps(
+            WEASYPRINT_CAPABILITIES,
+            &options,
+            &PdfMetadata::default(),
+            true,
+            false,
+            None,
+            no_attachments,
+            no_encryption,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("PDF/UA requires the Chromium backend"), "{err}");
+        let err = validate_pdf_request_for_caps(
+            WEASYPRINT_CAPABILITIES,
+            &options,
+            &PdfMetadata::default(),
+            false,
+            false,
+            Some(PdfAConformance::A2b),
+            no_attachments,
+            no_encryption,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("PDF/A requires the Chromium backend"), "{err}");
+    }
+
+    #[test]
     fn validates_options() {
         let mut options = PdfOptions {
             width: Some("8.5in".to_string()),
