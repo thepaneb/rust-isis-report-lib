@@ -45,26 +45,28 @@ fn margin_points(margin: &str) -> f32 {
 
 fn render_fulgur(request: PdfRenderRequest<'_>) -> Result<Vec<u8>, PdfError> {
     let options = request.options;
-    if !request.attachments.is_empty() {
+    let caps = super::FULGUR_CAPABILITIES;
+    if !request.attachments.is_empty() && !caps.attachments {
         return Err(unsupported("attachments"));
     }
-    if request.encryption.is_some() {
+    if request.encryption.is_some() && !caps.encryption {
         return Err(unsupported("encryption"));
     }
     validate_attachments(&[], request.pdf_a)?;
-    if options.allowed_hosts.as_ref().is_some_and(|hosts| !hosts.is_empty()) {
+    if options.allowed_hosts.as_ref().is_some_and(|hosts| !hosts.is_empty()) && !caps.allowed_hosts {
         return Err(unsupported("allowed_hosts (it is offline by design)"));
     }
-    if options.page_ranges.is_some() || options.scale.is_some() || options.timeout_ms.is_some() {
+    if (options.page_ranges.is_some() || options.scale.is_some() || options.timeout_ms.is_some())
+        && (!caps.page_ranges || !caps.scale || !caps.timeout)
+    {
         return Err(unsupported("page_ranges, scale or timeout"));
     }
-    if options.debug_dir.is_some() {
+    if options.debug_dir.is_some() && !caps.debug_dir {
         return Err(unsupported("debug_dir"));
     }
-    if options.header_template.is_some() || options.footer_template.is_some() {
+    if (options.header_template.is_some() || options.footer_template.is_some()) && !caps.header_footer_templates {
         return Err(unsupported("header_template/footer_template"));
     }
-
     let metadata = request.metadata;
     let tagged = options.tagged || options.outline || request.pdf_ua || request.pdf_ua2 || request.pdf_a.is_some();
     let mut builder = fulgur::Engine::builder()

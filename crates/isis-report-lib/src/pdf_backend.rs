@@ -139,30 +139,154 @@ pub(crate) async fn render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
     toc_titles: &BTreeMap<String, String>,
     encryption: Option<&PdfEncryption>,
 ) -> Result<Vec<u8>, PdfError> {
+    let _caps = validate_pdf_request(options, metadata, pdf_ua, pdf_ua2, pdf_a, attachments, encryption)?;
     let ua = pdf_ua || pdf_ua2;
-    if ua && options.backend == PdfBackend::ExternalWeasyPrint {
+    let level_a = pdf_a.is_some_and(PdfAConformance::is_level_a);
+    let tagged = options.tagged || options.outline || ua || level_a;
+    let effective = effective_pdf_options(options, ua, level_a);
+    let pdf = render_html_to_pdf(html, &effective).await?;
+    apply_pdf_metadata_with_toc_ua2(pdf, metadata, pdf_ua, pdf_ua2, tagged, pdf_a, attachments, toc_titles, encryption)
+}
+
+/// Adjust the caller options for the requested conformance profile.
+///
+/// PDF/UA always needs a tagged PDF. Chromium's generated header/footer is
+/// not part of the tagged structure, so it is disabled for PDF/UA.
+pub(super) fn effective_pdf_options(options: &PdfOptions, pdf_ua: bool, level_a: bool) -> PdfOptions {
+    let mut effective = options.clone();
+    if pdf_ua || level_a {
+        effective.tagged = true;
+    }
+    if pdf_ua {
+        effective.display_header_footer = false;
+    }
+    effective
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) struct PdfBackendCapabilities {
+    pub name: &'static str,
+    pub pdf_ua: bool,
+    pub pdf_a: bool,
+    pub attachments: bool,
+    pub encryption: bool,
+    pub metadata: bool,
+    pub page_ranges: bool,
+    pub scale: bool,
+    pub timeout: bool,
+    pub debug_dir: bool,
+    pub header_footer_templates: bool,
+    pub allowed_hosts: bool,
+}
+
+pub(super) const CHROMIUM_CAPABILITIES: PdfBackendCapabilities = PdfBackendCapabilities {
+    name: "Chromium",
+    pdf_ua: true,
+    pdf_a: true,
+    attachments: true,
+    encryption: true,
+    metadata: true,
+    page_ranges: true,
+    scale: true,
+    timeout: true,
+    debug_dir: true,
+    header_footer_templates: true,
+    allowed_hosts: true,
+};
+
+pub(super) const FULGUR_CAPABILITIES: PdfBackendCapabilities = PdfBackendCapabilities {
+    name: "Fulgur",
+    pdf_ua: true,
+    pdf_a: true,
+    attachments: false,
+    encryption: false,
+    metadata: true,
+    page_ranges: false,
+    scale: false,
+    timeout: false,
+    debug_dir: false,
+    header_footer_templates: false,
+    allowed_hosts: false,
+};
+
+pub(super) const WEASYPRINT_CAPABILITIES: PdfBackendCapabilities = PdfBackendCapabilities {
+    name: "WeasyPrint",
+    pdf_ua: false,
+    pdf_a: false,
+    attachments: false,
+    encryption: false,
+    metadata: false,
+    page_ranges: false,
+    scale: false,
+    timeout: false,
+    debug_dir: false,
+    header_footer_templates: false,
+    allowed_hosts: false,
+};
+
+pub(super) fn backend_capabilities(backend: PdfBackend) -> PdfBackendCapabilities {
+    match backend {
+        PdfBackend::Chromium => CHROMIUM_CAPABILITIES,
+        PdfBackend::ExternalWeasyPrint => WEASYPRINT_CAPABILITIES,
+    }
+}
+
+pub(super) fn validate_pdf_request(
+    options: &PdfOptions,
+    metadata: &PdfMetadata,
+    pdf_ua: bool,
+    pdf_ua2: bool,
+    pdf_a: Option<PdfAConformance>,
+    attachments: &[PdfAttachment],
+    encryption: Option<&PdfEncryption>,
+) -> Result<PdfBackendCapabilities, PdfError> {
+    let caps = backend_capabilities(options.backend);
+    let ua = pdf_ua || pdf_ua2;
+
+    if ua && !caps.pdf_ua {
         return Err(PdfError::Message(
             "PDF/UA requires the Chromium backend; WeasyPrint does not emit tagged PDF".to_string(),
         ));
     }
-    if pdf_a.is_some() && options.backend == PdfBackend::ExternalWeasyPrint {
+    if pdf_a.is_some() && !caps.pdf_a {
         return Err(PdfError::Message(
             "PDF/A requires the Chromium backend; WeasyPrint output is not post-processed for PDF/A".to_string(),
         ));
     }
-    if options.backend == PdfBackend::ExternalWeasyPrint {
-        if !attachments.is_empty() {
-            return Err(PdfError::Message("WeasyPrint backend does not support PDF attachments".to_string()));
-        }
-        if encryption.is_some() {
-            return Err(PdfError::Message("WeasyPrint backend does not support PDF encryption".to_string()));
-        }
-        if !metadata.is_empty() {
-            return Err(PdfError::Message(
-                "WeasyPrint backend does not support PDF metadata overrides".to_string(),
-            ));
-        }
+    if !attachments.is_empty() && !caps.attachments {
+        return Err(PdfError::Message(format!("{} backend does not support PDF attachments", caps.name)));
     }
+    if encryption.is_some() && !caps.encryption {
+        return Err(PdfError::Message(format!("{} backend does not support PDF encryption", caps.name)));
+    }
+    if !metadata.is_empty() && !caps.metadata {
+        return Err(PdfError::Message(format!(
+            "{} backend does not support PDF metadata overrides",
+            caps.name
+        )));
+    }
+    if options.page_ranges.is_some() && !caps.page_ranges {
+        return Err(PdfError::Message(format!("{} backend does not support page_ranges", caps.name)));
+    }
+    if options.scale.is_some() && !caps.scale {
+        return Err(PdfError::Message(format!("{} backend does not support scale", caps.name)));
+    }
+    if options.timeout_ms.is_some() && !caps.timeout {
+        return Err(PdfError::Message(format!("{} backend does not support timeout", caps.name)));
+    }
+    if options.debug_dir.is_some() && !caps.debug_dir {
+        return Err(PdfError::Message(format!("{} backend does not support debug_dir", caps.name)));
+    }
+    if (options.header_template.is_some() || options.footer_template.is_some()) && !caps.header_footer_templates {
+        return Err(PdfError::Message(format!(
+            "{} backend does not support header_template/footer_template",
+            caps.name
+        )));
+    }
+    if options.allowed_hosts.as_ref().is_some_and(|hosts| !hosts.is_empty()) && !caps.allowed_hosts {
+        return Err(PdfError::Message(format!("{} backend does not support allowed_hosts", caps.name)));
+    }
+    // existing profile rules (shared)
     if !pdf_ua2 && pdf_ua && pdf_a.is_some_and(|pdf_a| pdf_a.part() == 4) {
         return Err(PdfError::Message(
             "PDF/A-4 uses PDF 2.0 and cannot be combined with PDF/UA-1; use PDF/UA-2".to_string(),
@@ -185,26 +309,7 @@ pub(crate) async fn render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
         validate_encryption(encryption, pdf_a)?;
     }
     validate_attachments(attachments, pdf_a)?;
-    let level_a = pdf_a.is_some_and(PdfAConformance::is_level_a);
-    let tagged = options.tagged || options.outline || ua || level_a;
-    let effective = effective_pdf_options(options, ua, level_a);
-    let pdf = render_html_to_pdf(html, &effective).await?;
-    apply_pdf_metadata_with_toc_ua2(pdf, metadata, pdf_ua, pdf_ua2, tagged, pdf_a, attachments, toc_titles, encryption)
-}
-
-/// Adjust the caller options for the requested conformance profile.
-///
-/// PDF/UA always needs a tagged PDF. Chromium's generated header/footer is
-/// not part of the tagged structure, so it is disabled for PDF/UA.
-pub(super) fn effective_pdf_options(options: &PdfOptions, pdf_ua: bool, level_a: bool) -> PdfOptions {
-    let mut effective = options.clone();
-    if pdf_ua || level_a {
-        effective.tagged = true;
-    }
-    if pdf_ua {
-        effective.display_header_footer = false;
-    }
-    effective
+    Ok(caps)
 }
 
 /// The built-in Chromium/CDP renderer.
