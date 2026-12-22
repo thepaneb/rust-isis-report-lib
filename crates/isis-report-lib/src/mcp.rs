@@ -22,101 +22,113 @@ pub const PROTOCOL_VERSION: &str = "2025-06-18";
 /// Returns the response, or `None` for notifications (messages without an
 /// `id`, such as `notifications/initialized`).
 pub fn handle(message: &Value) -> Option<Value> {
-    let id = message.get("id").cloned();
+    let id = message.get("id").cloned()?;
     let method = message.get("method").and_then(Value::as_str).unwrap_or_default();
     let params = message.get("params").cloned().unwrap_or(Value::Null);
-    let id = id?;
-    let response = match method {
-        "initialize" => {
-            let requested = params.get("protocolVersion").and_then(Value::as_str);
-            let version = requested.unwrap_or(PROTOCOL_VERSION);
-            success(
-                &id,
-                Value::Object(IndexMap::from([
-                    ("protocolVersion".to_string(), Value::String(version.to_string())),
-                    (
-                        "capabilities".to_string(),
-                        Value::Object(IndexMap::from([
-                            ("tools".to_string(), Value::Object(IndexMap::new())),
-                            ("resources".to_string(), Value::Object(IndexMap::new())),
-                            ("prompts".to_string(), Value::Object(IndexMap::new())),
-                        ])),
-                    ),
-                    (
-                        "serverInfo".to_string(),
-                        Value::Object(IndexMap::from([
-                            ("name".to_string(), Value::String("isis-report".to_string())),
-                            ("version".to_string(), Value::String(env!("CARGO_PKG_VERSION").to_string())),
-                        ])),
-                    ),
-                ])),
-            )
-        }
-        "ping" => success(&id, Value::Object(IndexMap::new())),
-        "tools/list" => success(&id, Value::Object(IndexMap::from([("tools".to_string(), Value::Array(tools()))]))),
-        "tools/call" => match call_tool(&params) {
-            Ok(text) => success(
-                &id,
-                Value::Object(IndexMap::from([
-                    (
-                        "content".to_string(),
-                        Value::Array(vec![Value::Object(IndexMap::from([
-                            ("type".to_string(), Value::String("text".to_string())),
-                            ("text".to_string(), Value::String(text)),
-                        ]))]),
-                    ),
-                    ("isError".to_string(), Value::Bool(false)),
-                ])),
-            ),
-            Err(error) => success(
-                &id,
-                Value::Object(IndexMap::from([
-                    (
-                        "content".to_string(),
-                        Value::Array(vec![Value::Object(IndexMap::from([
-                            ("type".to_string(), Value::String("text".to_string())),
-                            ("text".to_string(), Value::String(error.to_string())),
-                        ]))]),
-                    ),
-                    ("isError".to_string(), Value::Bool(true)),
-                ])),
-            ),
-        },
+    Some(dispatch(&id, method, &params))
+}
+
+fn dispatch(id: &Value, method: &str, params: &Value) -> Value {
+    match method {
+        "initialize" => handle_initialize(id, params),
+        "ping" => success(id, Value::Object(IndexMap::new())),
+        "tools/list" => success(id, Value::Object(IndexMap::from([("tools".to_string(), Value::Array(tools()))]))),
+        "tools/call" => handle_tools_call(id, params),
         "resources/list" => success(
-            &id,
+            id,
             Value::Object(IndexMap::from([("resources".to_string(), Value::Array(resources()))])),
         ),
-        "resources/read" => {
-            let uri = params.get("uri").and_then(Value::as_str).unwrap_or_default();
-            match resource_content(uri) {
-                Some((mime_type, text)) => success(
-                    &id,
-                    Value::Object(IndexMap::from([(
-                        "contents".to_string(),
-                        Value::Array(vec![Value::Object(IndexMap::from([
-                            ("uri".to_string(), Value::String(uri.to_string())),
-                            ("mimeType".to_string(), Value::String(mime_type.to_string())),
-                            ("text".to_string(), Value::String(text)),
-                        ]))]),
-                    )])),
-                ),
-                None => json_error(&id, -32602, format!("Unknown resource URI: {uri:?}")),
-            }
-        }
+        "resources/read" => handle_resources_read(id, params),
         "prompts/list" => success(
-            &id,
+            id,
             Value::Object(IndexMap::from([("prompts".to_string(), Value::Array(prompts()))])),
         ),
-        "prompts/get" => {
-            let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
-            match prompt_result(name, params.get("arguments")) {
-                Ok(result) => success(&id, result),
-                Err(message) => json_error(&id, -32602, message),
-            }
-        }
-        other => json_error(&id, -32601, format!("Method not found: {other:?}")),
-    };
-    Some(response)
+        "prompts/get" => handle_prompts_get(id, params),
+        other => json_error(id, -32601, format!("Method not found: {other:?}")),
+    }
+}
+
+fn handle_initialize(id: &Value, params: &Value) -> Value {
+    let requested = params.get("protocolVersion").and_then(Value::as_str);
+    let version = requested.unwrap_or(PROTOCOL_VERSION);
+    success(
+        id,
+        Value::Object(IndexMap::from([
+            ("protocolVersion".to_string(), Value::String(version.to_string())),
+            (
+                "capabilities".to_string(),
+                Value::Object(IndexMap::from([
+                    ("tools".to_string(), Value::Object(IndexMap::new())),
+                    ("resources".to_string(), Value::Object(IndexMap::new())),
+                    ("prompts".to_string(), Value::Object(IndexMap::new())),
+                ])),
+            ),
+            (
+                "serverInfo".to_string(),
+                Value::Object(IndexMap::from([
+                    ("name".to_string(), Value::String("isis-report".to_string())),
+                    ("version".to_string(), Value::String(env!("CARGO_PKG_VERSION").to_string())),
+                ])),
+            ),
+        ])),
+    )
+}
+
+fn handle_tools_call(id: &Value, params: &Value) -> Value {
+    match call_tool(params) {
+        Ok(text) => success(
+            id,
+            Value::Object(IndexMap::from([
+                (
+                    "content".to_string(),
+                    Value::Array(vec![Value::Object(IndexMap::from([
+                        ("type".to_string(), Value::String("text".to_string())),
+                        ("text".to_string(), Value::String(text)),
+                    ]))]),
+                ),
+                ("isError".to_string(), Value::Bool(false)),
+            ])),
+        ),
+        Err(error) => success(
+            id,
+            Value::Object(IndexMap::from([
+                (
+                    "content".to_string(),
+                    Value::Array(vec![Value::Object(IndexMap::from([
+                        ("type".to_string(), Value::String("text".to_string())),
+                        ("text".to_string(), Value::String(error.to_string())),
+                    ]))]),
+                ),
+                ("isError".to_string(), Value::Bool(true)),
+            ])),
+        ),
+    }
+}
+
+fn handle_resources_read(id: &Value, params: &Value) -> Value {
+    let uri = params.get("uri").and_then(Value::as_str).unwrap_or_default();
+    match resource_content(uri) {
+        Some((mime_type, text)) => success(
+            id,
+            Value::Object(IndexMap::from([(
+                "contents".to_string(),
+                Value::Array(vec![Value::Object(IndexMap::from([
+                    ("uri".to_string(), Value::String(uri.to_string())),
+                    ("mimeType".to_string(), Value::String(mime_type.to_string())),
+                    ("text".to_string(), Value::String(text)),
+                ]))]),
+            )])),
+        ),
+        None => json_error(id, -32602, format!("Unknown resource URI: {uri:?}")),
+    }
+}
+
+fn handle_prompts_get(id: &Value, params: &Value) -> Value {
+    let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
+    match prompt_result(name, params.get("arguments")) {
+        Ok(result) => success(id, result),
+        Err(message) => json_error(id, -32602, message),
+    }
 }
 
 fn success(id: &Value, result: Value) -> Value {
