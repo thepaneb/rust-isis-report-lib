@@ -1063,6 +1063,23 @@ fn load_payload_with_limits(path: &Path, format: &str, delimiter: char, limits: 
     load_payload_reader(file, format, delimiter, limits)
 }
 
+fn load_prepared_payload(
+    input: &Path,
+    input_format: &InputFormat,
+    delimiter: &str,
+    locale: Option<&str>,
+    unlimited: bool,
+    max_rows: Option<usize>,
+    max_bytes: Option<usize>,
+) -> Result<(Value, Option<Limits>, char)> {
+    let input_format = detect_input_format(input, input_format)?;
+    let delimiter = first_delimiter(delimiter)?;
+    let limits = limits_from_args(unlimited, max_rows, max_bytes)?;
+    let mut payload = load_payload_with_limits(input, input_format, delimiter, limits)?;
+    apply_locale(&mut payload, locale);
+    Ok((payload, limits, delimiter))
+}
+
 #[cfg(test)]
 fn load_payload(path: &Path, format: &str, delimiter: char) -> Result<Value> {
     load_payload_with_limits(path, format, delimiter, None)
@@ -1186,11 +1203,15 @@ fn write_output(path: &Path, bytes: &[u8], format: &str) -> Result<()> {
 }
 
 fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
-    let input_format = detect_input_format(&args.input, &args.input_format)?;
-    let delimiter = first_delimiter(&args.delimiter)?;
-    let limits = limits_from_args(args.unlimited, args.max_rows, args.max_bytes)?;
-    let mut payload = load_payload_with_limits(&args.input, input_format, delimiter, limits)?;
-    apply_locale(&mut payload, args.locale.as_deref());
+    let (payload, limits, delimiter) = load_prepared_payload(
+        &args.input,
+        &args.input_format,
+        &args.delimiter,
+        args.locale.as_deref(),
+        args.unlimited,
+        args.max_rows,
+        args.max_bytes,
+    )?;
     let output_format = detect_output_format(&args.format, args.output.as_deref(), "pdf")?;
     if args.debug_dir.is_some() && output_format != "pdf" {
         return Err(Error::option_field("debug_dir", "--debug-dir only applies to PDF output"));
@@ -1383,11 +1404,15 @@ fn run_generate(args: GenerateArgs, pdf: PdfCliOptions) -> Result<()> {
 }
 
 fn run_render(args: RenderArgs) -> Result<()> {
-    let input_format = detect_input_format(&args.input, &args.input_format)?;
-    let delimiter = first_delimiter(&args.delimiter)?;
-    let limits = limits_from_args(args.unlimited, args.max_rows, args.max_bytes)?;
-    let mut payload = load_payload_with_limits(&args.input, input_format, delimiter, limits)?;
-    apply_locale(&mut payload, args.locale.as_deref());
+    let (payload, limits, _delimiter) = load_prepared_payload(
+        &args.input,
+        &args.input_format,
+        &args.delimiter,
+        args.locale.as_deref(),
+        args.unlimited,
+        args.max_rows,
+        args.max_bytes,
+    )?;
     let output_format = detect_output_format(&args.format, args.output.as_deref(), "html")?;
     let result = match output_format.as_str() {
         "text" => render_text(&payload, true, limits)?,
