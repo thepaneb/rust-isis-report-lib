@@ -241,17 +241,34 @@ pub(super) fn validate_pdf_request(
     encryption: Option<&PdfEncryption>,
 ) -> Result<PdfBackendCapabilities, PdfError> {
     let caps = backend_capabilities(options.backend);
+    validate_pdf_request_for_caps(caps, options, metadata, pdf_ua, pdf_ua2, pdf_a, attachments, encryption)?;
+    Ok(caps)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn validate_pdf_request_for_caps(
+    caps: PdfBackendCapabilities,
+    options: &PdfOptions,
+    metadata: &PdfMetadata,
+    pdf_ua: bool,
+    pdf_ua2: bool,
+    pdf_a: Option<PdfAConformance>,
+    attachments: &[PdfAttachment],
+    encryption: Option<&PdfEncryption>,
+) -> Result<(), PdfError> {
     let ua = pdf_ua || pdf_ua2;
 
     if ua && !caps.pdf_ua {
-        return Err(PdfError::Message(
-            "PDF/UA requires the Chromium backend; WeasyPrint does not emit tagged PDF".to_string(),
-        ));
+        return Err(PdfError::Message(format!(
+            "PDF/UA requires the Chromium backend; {0} does not emit tagged PDF",
+            caps.name
+        )));
     }
     if pdf_a.is_some() && !caps.pdf_a {
-        return Err(PdfError::Message(
-            "PDF/A requires the Chromium backend; WeasyPrint output is not post-processed for PDF/A".to_string(),
-        ));
+        return Err(PdfError::Message(format!(
+            "PDF/A requires the Chromium backend; {0} output is not post-processed for PDF/A",
+            caps.name
+        )));
     }
     if !attachments.is_empty() && !caps.attachments {
         return Err(PdfError::Message(format!("{} backend does not support PDF attachments", caps.name)));
@@ -309,7 +326,7 @@ pub(super) fn validate_pdf_request(
         validate_encryption(encryption, pdf_a)?;
     }
     validate_attachments(attachments, pdf_a)?;
-    Ok(caps)
+    Ok(())
 }
 
 /// The built-in Chromium/CDP renderer.
