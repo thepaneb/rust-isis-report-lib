@@ -17,10 +17,6 @@ impl PdfRenderer for FulgurRenderer {
     }
 }
 
-fn unsupported(what: &str) -> PdfError {
-    PdfError::Message(format!("fulgur backend does not support {what}; use the Chromium backend"))
-}
-
 fn page_size(options: &PdfOptions) -> fulgur::PageSize {
     match &options.format {
         PageFormat::A3 => fulgur::PageSize::A3,
@@ -45,28 +41,16 @@ fn margin_points(margin: &str) -> f32 {
 
 fn render_fulgur(request: PdfRenderRequest<'_>) -> Result<Vec<u8>, PdfError> {
     let options = request.options;
-    let caps = super::FULGUR_CAPABILITIES;
-    if !request.attachments.is_empty() && !caps.attachments {
-        return Err(unsupported("attachments"));
-    }
-    if request.encryption.is_some() && !caps.encryption {
-        return Err(unsupported("encryption"));
-    }
-    validate_attachments(&[], request.pdf_a)?;
-    if options.allowed_hosts.as_ref().is_some_and(|hosts| !hosts.is_empty()) && !caps.allowed_hosts {
-        return Err(unsupported("allowed_hosts (it is offline by design)"));
-    }
-    if (options.page_ranges.is_some() || options.scale.is_some() || options.timeout_ms.is_some())
-        && (!caps.page_ranges || !caps.scale || !caps.timeout)
-    {
-        return Err(unsupported("page_ranges, scale or timeout"));
-    }
-    if options.debug_dir.is_some() && !caps.debug_dir {
-        return Err(unsupported("debug_dir"));
-    }
-    if (options.header_template.is_some() || options.footer_template.is_some()) && !caps.header_footer_templates {
-        return Err(unsupported("header_template/footer_template"));
-    }
+    super::validate_pdf_request_for_caps(
+        super::FULGUR_CAPABILITIES,
+        options,
+        request.metadata,
+        request.pdf_ua,
+        request.pdf_ua2,
+        request.pdf_a,
+        request.attachments,
+        request.encryption,
+    )?;
     let metadata = request.metadata;
     let tagged = options.tagged || options.outline || request.pdf_ua || request.pdf_ua2 || request.pdf_a.is_some();
     let mut builder = fulgur::Engine::builder()
@@ -136,7 +120,7 @@ mod tests {
 
     #[test]
     fn renders_a_simple_document() {
-        let options = PdfOptions::default();
+        let options = PdfOptions::default().with_display_header_footer(false);
         let metadata = PdfMetadata::default();
         let toc = BTreeMap::new();
         let request = PdfRenderRequest {
@@ -156,7 +140,7 @@ mod tests {
 
     #[test]
     fn pdf_ua_output_is_post_processed() {
-        let options = PdfOptions::default();
+        let options = PdfOptions::default().with_display_header_footer(false);
         let metadata = PdfMetadata::new().with_title("Hello").with_language("en-US");
         let toc = BTreeMap::new();
         let request = PdfRenderRequest {
@@ -191,7 +175,7 @@ mod tests {
 
     #[test]
     fn conformance_profiles_use_shared_post_processing() {
-        let options = PdfOptions::default();
+        let options = PdfOptions::default().with_display_header_footer(false);
         let metadata = PdfMetadata::new().with_title("Hello").with_language("en-US");
         let toc = BTreeMap::new();
         let base = PdfRenderRequest {
@@ -262,7 +246,8 @@ mod tests {
                 left: "1in".to_string(),
             },
             ..PdfOptions::default()
-        };
+        }
+        .with_display_header_footer(false);
         let metadata = PdfMetadata::new()
             .with_title("Title")
             .with_author("Author")
@@ -315,7 +300,7 @@ mod tests {
 
         let metadata = PdfMetadata::default();
         let toc = BTreeMap::new();
-        let base = PdfOptions::default();
+        let base = PdfOptions::default().with_display_header_footer(false);
         // PDF/UA-2 is now post-processed instead of rejected by the backend.
         let attachment = PdfAttachment::new("a.txt", "text/plain", b"x".to_vec());
         check(&base, &metadata, &toc, false, &[attachment], None, "attachments");
@@ -323,37 +308,37 @@ mod tests {
         check(&base, &metadata, &toc, false, &[], Some(&encryption), "encryption");
         let hosts = PdfOptions {
             allowed_hosts: Some(vec!["example.com".to_string()]),
-            ..PdfOptions::default()
+            ..base.clone()
         };
         check(&hosts, &metadata, &toc, false, &[], None, "allowed_hosts");
         let ranges = PdfOptions {
             page_ranges: Some("1-2".to_string()),
-            ..PdfOptions::default()
+            ..base.clone()
         };
         check(&ranges, &metadata, &toc, false, &[], None, "page_ranges");
         let scale = PdfOptions {
             scale: Some(0.5),
-            ..PdfOptions::default()
+            ..base.clone()
         };
         check(&scale, &metadata, &toc, false, &[], None, "scale");
         let timeout = PdfOptions {
             timeout_ms: Some(10),
-            ..PdfOptions::default()
+            ..base.clone()
         };
         check(&timeout, &metadata, &toc, false, &[], None, "timeout");
         let debug = PdfOptions {
             debug_dir: Some(std::path::PathBuf::from("target/fulgur-debug")),
-            ..PdfOptions::default()
+            ..base.clone()
         };
         check(&debug, &metadata, &toc, false, &[], None, "debug_dir");
         let header = PdfOptions {
             header_template: Some("<span>H</span>".to_string()),
-            ..PdfOptions::default()
+            ..base.clone()
         };
         check(&header, &metadata, &toc, false, &[], None, "header_template");
         let footer = PdfOptions {
             footer_template: Some("<span>F</span>".to_string()),
-            ..PdfOptions::default()
+            ..base.clone()
         };
         check(&footer, &metadata, &toc, false, &[], None, "footer_template");
     }
