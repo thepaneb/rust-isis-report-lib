@@ -24,6 +24,7 @@
 - [MCP server](https://thepaneb.github.io/rust-isis-report-lib/book/mcp.html)
 - [How it compares](https://thepaneb.github.io/rust-isis-report-lib/book/comparison.html)
 - [Security model (ASVS)](https://thepaneb.github.io/rust-isis-report-lib/book/security-model.html)
+- [Architecture and capabilities](https://thepaneb.github.io/rust-isis-report-lib/book/architecture.html)
 - [Python parity audit](https://thepaneb.github.io/rust-isis-report-lib/book/parity.html)
 - [PDF/UA-2 spike](https://thepaneb.github.io/rust-isis-report-lib/book/spike-pdf-ua-2.html)
 - [PAdES spike](https://thepaneb.github.io/rust-isis-report-lib/book/spike-pades.html)
@@ -44,6 +45,7 @@
   - [ADR 0005: PDF backend and pool](https://thepaneb.github.io/rust-isis-report-lib/book/adr/0005-pdf-backend-and-pool.html)
   - [ADR 0006: Security model](https://thepaneb.github.io/rust-isis-report-lib/book/adr/0006-security-model.html)
   - [ADR 0007: Testing and parity](https://thepaneb.github.io/rust-isis-report-lib/book/adr/0007-testing-and-parity.html)
+  - [ADR 0008: Layers and PDF conformance pipeline](https://thepaneb.github.io/rust-isis-report-lib/book/adr/0008-layered-model-and-pdf-pipeline.html)
 
 ## Release plans
 
@@ -83,6 +85,7 @@
 - [Spike: PDF/UA-2](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/spike-pdf-ua-2.html)
 - [Vindo do ReportLab/WeasyPrint](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/coming-from-reportlab-weasyprint.html)
 - [Modelo de segurança (ASVS)](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/security-model.html)
+- [Arquitetura e capacidades](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/architecture.html)
 - [ADRs (índice)](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/adr/index.html)
   - [ADR 0001: Workspace e publicação](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/adr/0001-workspace-and-publishing.html)
   - [ADR 0002: Valor e semântica do Python](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/adr/0002-value-and-python-semantics.html)
@@ -91,6 +94,7 @@
   - [ADR 0005: Backend de PDF e pool](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/adr/0005-pdf-backend-and-pool.html)
   - [ADR 0006: Modelo de segurança](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/adr/0006-security-model.html)
   - [ADR 0007: Testes e paridade](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/adr/0007-testing-and-parity.html)
+  - [ADR 0008: Camadas e pipeline de conformidade de PDF](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/adr/0008-layered-model-and-pdf-pipeline.html)
 - [Migrando do Python](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/migration-python.html)
 - [Roadmap](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/roadmap.html)
 - [Auditoria de paridade](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/parity.html)
