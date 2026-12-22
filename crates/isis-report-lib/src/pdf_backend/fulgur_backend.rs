@@ -51,6 +51,7 @@ fn render_fulgur(request: PdfRenderRequest<'_>) -> Result<Vec<u8>, PdfError> {
     if request.encryption.is_some() {
         return Err(unsupported("encryption"));
     }
+    validate_attachments(&[], request.pdf_a)?;
     if options.allowed_hosts.as_ref().is_some_and(|hosts| !hosts.is_empty()) {
         return Err(unsupported("allowed_hosts (it is offline by design)"));
     }

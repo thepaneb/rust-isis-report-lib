@@ -476,6 +476,7 @@ pub(super) fn apply_pdf_metadata_with_toc_ua2(
     if pdf_a.is_some_and(|pdf_a| pdf_a.part() == 1) {
         validate_pdf_a1_features(&document)?;
         add_cid_sets(&mut document)?;
+        add_table_role_map(&mut document)?;
     }
 
     if let Some(info_id) = info_id {

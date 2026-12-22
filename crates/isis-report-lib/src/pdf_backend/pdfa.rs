@@ -261,3 +261,34 @@ pub(super) fn cid_set_bytes(cids: &HashSet<u16>) -> Vec<u8> {
     }
     bytes
 }
+
+/// Map table row-group types not present in PDF 1.4 to a standard type for PDF/A-1.
+pub(super) fn add_table_role_map(document: &mut Document) -> Result<(), PdfError> {
+    let struct_root_id = document
+        .catalog()
+        .map_err(|error| PdfError::Message(format!("Cannot read the generated PDF catalog: {error}")))?
+        .get(b"StructTreeRoot")
+        .ok()
+        .and_then(|object| object.as_reference().ok());
+    let Some(struct_root_id) = struct_root_id else {
+        return Ok(());
+    };
+    let mut role_map = document
+        .get_dictionary(struct_root_id)
+        .ok()
+        .and_then(|dictionary| dictionary.get(b"RoleMap").ok())
+        .and_then(|object| match object {
+            Object::Dictionary(dictionary) => Some(dictionary.clone()),
+            Object::Reference(id) => document.get_object(*id).ok().and_then(|object| object.as_dict().ok()).cloned(),
+            _ => None,
+        })
+        .unwrap_or_default();
+    for name in [b"THead".as_slice(), b"TBody".as_slice(), b"TFoot".as_slice()] {
+        role_map.set(name.to_vec(), Object::Name(b"Table".to_vec()));
+    }
+    document
+        .get_dictionary_mut(struct_root_id)
+        .map_err(|error| PdfError::Message(format!("Cannot edit the structure tree root: {error}")))?
+        .set("RoleMap", Object::Dictionary(role_map));
+    Ok(())
+}
