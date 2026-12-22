@@ -29,7 +29,7 @@ Atualizado após a release `2.0.0`.
 - Trusted Publishing (OIDC) está ativo; o token de longa duração do crates.io
   foi removido.
 - Branch padrão: `main`; releases guiadas por tag (`vX.Y.Z`).
-- **612 entradas de teste Rust**, incluindo **11 doctests**; a suíte Python tem
+- **613 entradas de teste Rust**, incluindo **11 doctests**; a suíte Python tem
   **38 arquivos / 743 testes** mapeados na [auditoria de paridade](parity.md).
 - Cobertura de linhas: **95,87%** localmente com `--include-ignored` (`pdf_backend` 91,17%, `structure.rs` 94,21%, `inspect.rs` 97,65%, `pool.rs` 91,10%, `render.rs` 88,79%, `weasyprint.rs` 96,27%, `pades.rs` 93,92%, `fulgur_backend.rs` 99,62%, `python.rs` 98,95%; a referência anterior da CI com os testes opcionais do veraPDF era 96,20%); o gate da CI é 90%.
 - Rustdoc: `#![warn(missing_docs)]` com **zero docs faltando** nas features
