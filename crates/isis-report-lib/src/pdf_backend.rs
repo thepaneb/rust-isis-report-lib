@@ -176,7 +176,10 @@ pub(super) struct PdfBackendCapabilities {
     pub timeout: bool,
     pub debug_dir: bool,
     pub header_footer_templates: bool,
+    pub display_header_footer: bool,
     pub allowed_hosts: bool,
+    pub prefer_css_page_size: bool,
+    pub print_background_control: bool,
 }
 
 pub(super) const CHROMIUM_CAPABILITIES: PdfBackendCapabilities = PdfBackendCapabilities {
@@ -191,7 +194,10 @@ pub(super) const CHROMIUM_CAPABILITIES: PdfBackendCapabilities = PdfBackendCapab
     timeout: true,
     debug_dir: true,
     header_footer_templates: true,
+    display_header_footer: true,
     allowed_hosts: true,
+    prefer_css_page_size: true,
+    print_background_control: true,
 };
 
 pub(super) const FULGUR_CAPABILITIES: PdfBackendCapabilities = PdfBackendCapabilities {
@@ -206,7 +212,10 @@ pub(super) const FULGUR_CAPABILITIES: PdfBackendCapabilities = PdfBackendCapabil
     timeout: false,
     debug_dir: false,
     header_footer_templates: false,
+    display_header_footer: false,
     allowed_hosts: false,
+    prefer_css_page_size: false,
+    print_background_control: false,
 };
 
 pub(super) const WEASYPRINT_CAPABILITIES: PdfBackendCapabilities = PdfBackendCapabilities {
@@ -221,7 +230,10 @@ pub(super) const WEASYPRINT_CAPABILITIES: PdfBackendCapabilities = PdfBackendCap
     timeout: false,
     debug_dir: false,
     header_footer_templates: false,
+    display_header_footer: false,
     allowed_hosts: false,
+    prefer_css_page_size: false,
+    print_background_control: false,
 };
 
 pub(super) fn backend_capabilities(backend: PdfBackend) -> PdfBackendCapabilities {
@@ -300,8 +312,26 @@ pub(super) fn validate_pdf_request_for_caps(
             caps.name
         )));
     }
+    if options.display_header_footer && !caps.display_header_footer {
+        return Err(PdfError::Message(format!(
+            "{} backend does not support Playwright header/footer templates",
+            caps.name
+        )));
+    }
     if options.allowed_hosts.as_ref().is_some_and(|hosts| !hosts.is_empty()) && !caps.allowed_hosts {
         return Err(PdfError::Message(format!("{} backend does not support allowed_hosts", caps.name)));
+    }
+    if options.prefer_css_page_size && !caps.prefer_css_page_size {
+        return Err(PdfError::Message(format!(
+            "{} backend does not support prefer_css_page_size",
+            caps.name
+        )));
+    }
+    if !options.print_background && !caps.print_background_control {
+        return Err(PdfError::Message(format!(
+            "{} backend does not support print_background=False",
+            caps.name
+        )));
     }
     // existing profile rules (shared)
     if !pdf_ua2 && pdf_ua && pdf_a.is_some_and(|pdf_a| pdf_a.part() == 4) {
@@ -523,9 +553,10 @@ mod tests {
         .unwrap();
 
         // Fulgur supports UA/PDF-A post-processing but not attachments/encryption/runtime controls.
+        let fulgur_options = PdfOptions::default().with_display_header_footer(false);
         validate_pdf_request_for_caps(
             FULGUR_CAPABILITIES,
-            &options,
+            &fulgur_options,
             &metadata,
             true,
             false,
