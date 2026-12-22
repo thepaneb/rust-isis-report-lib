@@ -1944,10 +1944,15 @@ fn render_preview(args: &ServeArgs) -> String {
 }
 
 fn preview_html(args: &ServeArgs) -> Result<String> {
-    let delimiter = first_delimiter(&args.delimiter)?;
-    let format = detect_input_format(&args.input, &args.input_format)?;
-    let mut payload = load_payload_with_limits(&args.input, format, delimiter, None)?;
-    apply_locale(&mut payload, args.locale.as_deref());
+    let (payload, _, _) = load_prepared_payload(
+        &args.input,
+        &args.input_format,
+        &args.delimiter,
+        args.locale.as_deref(),
+        false,
+        None,
+        None,
+    )?;
     let options = RenderOptions {
         template_dir: args.template_dir.clone(),
         template_name: args.template_name.clone(),
