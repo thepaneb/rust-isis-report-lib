@@ -132,16 +132,16 @@ pub(super) fn weasyprint_page_css(options: &PdfOptions) -> String {
 }
 
 pub(super) async fn render_weasyprint(html: &str, options: &PdfOptions) -> Result<Vec<u8>, PdfError> {
-    if options.allowed_hosts.as_ref().is_some_and(|hosts| !hosts.is_empty()) {
-        return Err(PdfError::Message(
-            "WeasyPrint backend does not support allowed_hosts; external resources are blocked".to_string(),
-        ));
-    }
-    if options.debug_dir.is_some() {
-        return Err(PdfError::Message(
-            "WeasyPrint backend does not support debug_dir (Playwright-specific artifacts)".to_string(),
-        ));
-    }
+    super::validate_pdf_request_for_caps(
+        super::WEASYPRINT_CAPABILITIES,
+        options,
+        &PdfMetadata::default(),
+        false,
+        false,
+        None,
+        &[],
+        None,
+    )?;
     validate_weasyprint_options(options)?;
     if html.to_lowercase().contains("dir=\"rtl\"") || html.to_lowercase().contains("dir='rtl'") {
         return Err(PdfError::Message(
