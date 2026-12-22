@@ -24,6 +24,7 @@
 - [MCP server](mcp.md)
 - [How it compares](comparison.md)
 - [Security model (ASVS)](security-model.md)
+- [Architecture and capabilities](architecture.md)
 - [Python parity audit](parity.md)
 - [PDF/UA-2 spike](spike-pdf-ua-2.md)
 - [PAdES spike](spike-pades.md)
@@ -44,6 +45,7 @@
   - [ADR 0005: PDF backend and pool](adr/0005-pdf-backend-and-pool.md)
   - [ADR 0006: Security model](adr/0006-security-model.md)
   - [ADR 0007: Testing and parity](adr/0007-testing-and-parity.md)
+  - [ADR 0008: Layers and PDF conformance pipeline](adr/0008-layered-model-and-pdf-pipeline.md)
 
 # Release plans
 
@@ -83,6 +85,7 @@
 - [Spike: PDF/UA-2](pt-br/spike-pdf-ua-2.md)
 - [Vindo do ReportLab/WeasyPrint](pt-br/coming-from-reportlab-weasyprint.md)
 - [Modelo de segurança (ASVS)](pt-br/security-model.md)
+- [Arquitetura e capacidades](pt-br/architecture.md)
 - [ADRs (índice)](pt-br/adr/README.md)
   - [ADR 0001: Workspace e publicação](pt-br/adr/0001-workspace-and-publishing.md)
   - [ADR 0002: Valor e semântica do Python](pt-br/adr/0002-value-and-python-semantics.md)
@@ -91,6 +94,7 @@
   - [ADR 0005: Backend de PDF e pool](pt-br/adr/0005-pdf-backend-and-pool.md)
   - [ADR 0006: Modelo de segurança](pt-br/adr/0006-security-model.md)
   - [ADR 0007: Testes e paridade](pt-br/adr/0007-testing-and-parity.md)
+  - [ADR 0008: Camadas e pipeline de conformidade de PDF](pt-br/adr/0008-layered-model-and-pdf-pipeline.md)
 - [Migrando do Python](pt-br/migration-python.md)
 - [Roadmap](pt-br/roadmap.md)
 - [Auditoria de paridade](pt-br/parity.md)

@@ -188,6 +188,23 @@ fn the_value_module_does_not_depend_on_pyops() {
 }
 
 #[test]
+fn pdf_backend_internals_are_not_used_by_unrelated_adapters() {
+    // The PDF engine is infrastructure behind the PdfRenderer port. Only the
+    // facade/service/report/api glue and pdf types may reference it directly.
+    let allowed = ["api", "cli", "lib", "pdf", "pdf_attachments", "pdf_backend", "report", "service"];
+    for (module, _) in module_files() {
+        if allowed.contains(&module.as_str()) {
+            continue;
+        }
+        assert_no_reference(
+            &module,
+            &["pdf_backend"],
+            "use PdfRenderer/service/report APIs instead of reaching into pdf_backend internals",
+        );
+    }
+}
+
+#[test]
 fn every_module_is_classified() {
     let found: BTreeSet<String> = module_files().into_iter().map(|(root, _)| root).collect();
     let mut classified = BTreeSet::new();
