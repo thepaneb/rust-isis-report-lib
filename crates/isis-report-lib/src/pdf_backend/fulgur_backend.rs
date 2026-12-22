@@ -52,7 +52,9 @@ fn render_fulgur(request: PdfRenderRequest<'_>) -> Result<Vec<u8>, PdfError> {
         request.encryption,
     )?;
     let metadata = request.metadata;
-    let tagged = options.tagged || options.outline || request.pdf_ua || request.pdf_ua2 || request.pdf_a.is_some();
+    let ua = request.pdf_ua || request.pdf_ua2;
+    let level_a = request.pdf_a.is_some_and(super::PdfAConformance::is_level_a);
+    let tagged = super::tagged_for_profile(options, ua, level_a);
     let mut builder = fulgur::Engine::builder()
         .page_size(page_size(options))
         .margin(fulgur::Margin {
@@ -97,12 +99,12 @@ fn render_fulgur(request: PdfRenderRequest<'_>) -> Result<Vec<u8>, PdfError> {
         .build()
         .render(request.html)
         .map_err(|error| PdfError::Message(error.to_string()))?;
-    apply_pdf_metadata_with_toc_ua2(
+    super::post_process_pdf_request(
         pdf,
+        options,
         metadata,
         request.pdf_ua,
         request.pdf_ua2,
-        tagged,
         request.pdf_a,
         &[],
         request.toc,

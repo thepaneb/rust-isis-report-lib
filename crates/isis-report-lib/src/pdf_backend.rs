@@ -142,9 +142,31 @@ pub(crate) async fn render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
     let _caps = validate_pdf_request(options, metadata, pdf_ua, pdf_ua2, pdf_a, attachments, encryption)?;
     let ua = pdf_ua || pdf_ua2;
     let level_a = pdf_a.is_some_and(PdfAConformance::is_level_a);
-    let tagged = options.tagged || options.outline || ua || level_a;
+    let tagged = tagged_for_profile(options, ua, level_a);
     let effective = effective_pdf_options(options, ua, level_a);
     let pdf = render_html_to_pdf(html, &effective).await?;
+    apply_pdf_metadata_with_toc_ua2(pdf, metadata, pdf_ua, pdf_ua2, tagged, pdf_a, attachments, toc_titles, encryption)
+}
+
+pub(super) fn tagged_for_profile(options: &PdfOptions, ua: bool, level_a: bool) -> bool {
+    options.tagged || options.outline || ua || level_a
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn post_process_pdf_request(
+    pdf: Vec<u8>,
+    options: &PdfOptions,
+    metadata: &PdfMetadata,
+    pdf_ua: bool,
+    pdf_ua2: bool,
+    pdf_a: Option<PdfAConformance>,
+    attachments: &[PdfAttachment],
+    toc_titles: &BTreeMap<String, String>,
+    encryption: Option<&PdfEncryption>,
+) -> Result<Vec<u8>, PdfError> {
+    let ua = pdf_ua || pdf_ua2;
+    let level_a = pdf_a.is_some_and(PdfAConformance::is_level_a);
+    let tagged = tagged_for_profile(options, ua, level_a);
     apply_pdf_metadata_with_toc_ua2(pdf, metadata, pdf_ua, pdf_ua2, tagged, pdf_a, attachments, toc_titles, encryption)
 }
 
