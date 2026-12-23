@@ -3472,7 +3472,7 @@ checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
 name = "isis-report-core"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "chrono",
  "indexmap",
@@ -3484,7 +3484,7 @@ dependencies = [
 
 [[package]]
 name = "isis-report-lib"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "ammonia",
  "arrow",
@@ -3542,7 +3542,7 @@ dependencies = [
 
 [[package]]
 name = "isis-report-pdf"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "base64 0.22.1",
  "chromiumoxide",

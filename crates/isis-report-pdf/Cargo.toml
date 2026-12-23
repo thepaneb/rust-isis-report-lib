@@ -15,7 +15,7 @@ fulgur = ["dep:fulgur"]
 tracing = ["dep:tracing"]
 
 [dependencies]
-isis-report-core = { version = "2.0.0", path = "../isis-report-core" }
+isis-report-core = { version = "2.1.0", path = "../isis-report-core" }
 serde.workspace = true
 indexmap.workspace = true
 thiserror.workspace = true
@@ -37,5 +37,5 @@ fulgur = { version = "0.41", optional = true }
 tracing = { workspace = true, optional = true }
 
 [dev-dependencies]
-isis-report-lib = { version = "2.0.0", path = "../isis-report-lib", features = ["pdf"] }
+isis-report-lib = { version = "2.1.0", path = "../isis-report-lib", features = ["pdf"] }
 tempfile = "3"

@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated after the `2.0.0` release.
+Updated after the `2.1.0` release.
 
 ## Current state
 

@@ -4,7 +4,7 @@
 > canônica e continua sendo atualizado; os números de teste desta página podem
 > ficar defasados até a próxima tradução.
 
-Atualizado após a release `2.0.0`.
+Atualizado após a release `2.1.0`.
 
 ## Estado atual
 

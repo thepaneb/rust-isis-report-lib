@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-23
+
 ### Added
 - XML input (`xml` feature: `from_xml`, `from_xml_str`): records from the root's children, `@attribute` fields, DOCTYPE/entity rejection and the default size cap.
 - Themes: `meta.theme` accepts a built-in name (`default`, `mono`, `forest`,
