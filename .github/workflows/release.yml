@@ -59,7 +59,10 @@ jobs:
           fi
 
       - name: Package dry run
-        run: cargo publish -p isis-report-lib --dry-run --locked
+        run: |
+          for crate in isis-report-core isis-report-pdf isis-report-lib; do
+            cargo publish -p "$crate" --dry-run --locked
+          done
 
       - name: Authenticate with crates.io trusted publishing
         id: crates-io-auth
@@ -75,7 +78,12 @@ jobs:
             echo "::error::Configure trusted publishing or the CARGO_REGISTRY_TOKEN repository secret"
             exit 1
           fi
-          cargo publish -p isis-report-lib --locked
+          # Dependencies must exist on crates.io first: core, then pdf, then lib.
+          for crate in isis-report-core isis-report-pdf isis-report-lib; do
+            cargo publish -p "$crate" --locked
+            # crates.io needs a moment before the next crate can resolve it.
+            sleep 30
+          done
 
   github-release:
     name: Create GitHub release

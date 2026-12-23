@@ -46,6 +46,7 @@
   - [ADR 0006: Security model](https://thepaneb.github.io/rust-isis-report-lib/book/adr/0006-security-model.html)
   - [ADR 0007: Testing and parity](https://thepaneb.github.io/rust-isis-report-lib/book/adr/0007-testing-and-parity.html)
   - [ADR 0008: Layers and PDF conformance pipeline](https://thepaneb.github.io/rust-isis-report-lib/book/adr/0008-layered-model-and-pdf-pipeline.html)
+  - [ADR 0009: Core, PDF and library crates](https://thepaneb.github.io/rust-isis-report-lib/book/adr/0009-workspace-split.html)
 
 ## Release plans
 
@@ -95,6 +96,7 @@
   - [ADR 0006: Modelo de segurança](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/adr/0006-security-model.html)
   - [ADR 0007: Testes e paridade](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/adr/0007-testing-and-parity.html)
   - [ADR 0008: Camadas e pipeline de conformidade de PDF](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/adr/0008-layered-model-and-pdf-pipeline.html)
+  - [ADR 0009: Crates core, PDF e biblioteca](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/adr/0009-workspace-split.html)
 - [Migrando do Python](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/migration-python.html)
 - [Roadmap](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/roadmap.html)
 - [Auditoria de paridade](https://thepaneb.github.io/rust-isis-report-lib/book/pt-br/parity.html)

@@ -80,15 +80,21 @@ Do not commit the generated SBOM; it is a release artifact.
 ## Package review
 
 ```console
+cargo package -p isis-report-core --list
+cargo package -p isis-report-pdf --list
 cargo package -p isis-report-lib --list
-cargo publish -p isis-report-lib --dry-run
+for crate in isis-report-core isis-report-pdf isis-report-lib; do
+  cargo publish -p "$crate" --dry-run
+done
 ```
 
-Confirm the package contains the README, LICENSE, templates, examples and
+Confirm each package contains the README, LICENSE, templates, examples and
 sources, and does not contain `target/`, local profiles or secrets.
 
-Only `isis-report-lib` is published. `crates/isis-report-pdf` has
-`publish = false` and is only a workspace facade.
+Three crates are published: `isis-report-core` (value model, pyops, logging,
+metadata and limits), `isis-report-pdf` (PDF backends and post-processing) and
+`isis-report-lib` (the report pipeline, CLI, MCP, WASM and Python bindings).
+Dependencies must be published in that order; the `Release` workflow does it.
 
 ## Trusted publishing (optional, recommended)
 

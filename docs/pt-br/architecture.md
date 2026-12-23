@@ -4,6 +4,14 @@ Este documento descreve o modelo arquitetural atual (R1) e a matriz de
 capacidades dos backends de PDF. É um mapa de fronteiras; o comportamento
 normativo está no código e nos ADRs.
 
+## Crates
+
+O workspace divide a superfície em três crates (veja o [ADR 0009](adr/0009-workspace-split.md)):
+
+- `isis-report-core`: `Value`, `pyops`, logging, `Meta` e `Limits`.
+- `isis-report-pdf`: vocabulário de PDF, backends Chromium/fulgur/WeasyPrint e pós-processamento de conformidade.
+- `isis-report-lib`: pipeline de relatório e adapters CLI/MCP/WASM/Python (reexporta os tipos de PDF e do core).
+
 ## Camadas
 
 | Camada | Módulos | Responsabilidade |

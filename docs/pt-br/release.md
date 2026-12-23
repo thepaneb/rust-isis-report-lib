@@ -80,15 +80,22 @@ Não commite o SBOM gerado; é um artefato de release.
 ## Revisão do pacote
 
 ```console
+cargo package -p isis-report-core --list
+cargo package -p isis-report-pdf --list
 cargo package -p isis-report-lib --list
-cargo publish -p isis-report-lib --dry-run
+for crate in isis-report-core isis-report-pdf isis-report-lib; do
+  cargo publish -p "$crate" --dry-run
+done
 ```
 
-Confirme que o pacote contém README, LICENSE, templates, exemplos e fontes, e
-que não contém `target/`, perfis locais ou segredos.
+Confirme que cada pacote contém README, LICENSE, templates, exemplos e fontes,
+e que não contém `target/`, perfis locais ou segredos.
 
-Só o `isis-report-lib` é publicado. O `crates/isis-report-pdf` tem
-`publish = false` e é apenas uma fachada do workspace.
+Três crates são publicados: `isis-report-core` (modelo de valor, pyops,
+logging, metadata e limites), `isis-report-pdf` (backends de PDF e
+pós-processamento) e `isis-report-lib` (pipeline de relatório, CLI, MCP, WASM e
+bindings Python). As dependências precisam ser publicadas nessa ordem; o
+workflow `Release` faz isso.
 
 ## Trusted publishing (opcional, recomendado)
 

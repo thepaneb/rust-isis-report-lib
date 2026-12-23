@@ -113,8 +113,10 @@ Atualizado após a release `2.0.0`.
 
 ### Arquitetura
 
-- Mover o backend Chromium para `isis-report-pdf` quando aquele crate for
-  publicado: a porta `PdfRenderer` já o isola do service.
+- O workspace está dividido em `isis-report-core` (modelo de valor, metadata,
+  limites), `isis-report-pdf` (backends e pós-processamento de conformidade) e
+  `isis-report-lib`; os três crates devem ser publicados nessa ordem. Veja o
+  [ADR 0009](adr/0009-workspace-split.md).
 - A migração 2.0 `*_field` está completa em produção e nos exemplos; apenas os
   testes de `error.rs` que exercitam os construtores legados os chamam
   diretamente.

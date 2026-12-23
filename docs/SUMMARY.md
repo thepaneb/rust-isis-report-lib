@@ -46,6 +46,7 @@
   - [ADR 0006: Security model](adr/0006-security-model.md)
   - [ADR 0007: Testing and parity](adr/0007-testing-and-parity.md)
   - [ADR 0008: Layers and PDF conformance pipeline](adr/0008-layered-model-and-pdf-pipeline.md)
+  - [ADR 0009: Core, PDF and library crates](adr/0009-workspace-split.md)
 
 # Release plans
 
@@ -95,6 +96,7 @@
   - [ADR 0006: Modelo de segurança](pt-br/adr/0006-security-model.md)
   - [ADR 0007: Testes e paridade](pt-br/adr/0007-testing-and-parity.md)
   - [ADR 0008: Camadas e pipeline de conformidade de PDF](pt-br/adr/0008-layered-model-and-pdf-pipeline.md)
+  - [ADR 0009: Crates core, PDF e biblioteca](pt-br/adr/0009-workspace-split.md)
 - [Migrando do Python](pt-br/migration-python.md)
 - [Roadmap](pt-br/roadmap.md)
 - [Auditoria de paridade](pt-br/parity.md)

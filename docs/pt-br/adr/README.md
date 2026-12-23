@@ -10,6 +10,7 @@
 | [0006](0006-security-model.md) | Modelo de segurança |
 | [0007](0007-testing-and-parity.md) | Testes e paridade com o Python |
 | [0008](0008-layered-model-and-pdf-pipeline.md) | Camadas e pipeline de conformidade de PDF |
+| [0009](0009-workspace-split.md) | Crates core, PDF e biblioteca (substitui 0001) |
 
 ADRs são imutáveis depois de aceitos; para mudar uma decisão, adicione um novo ADR
 que substitua o anterior.
