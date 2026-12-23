@@ -569,7 +569,7 @@ pub(crate) fn validate_project_summary(
 ) -> Result<Value> {
     let prepared = prepare_report(payload, limits)?;
     let meta = prepared.meta.to_value();
-    let (tables, summaries) = crate::export::collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
+    let (tables, summaries) = crate::tabular::collect_tables(&prepared.dataset, &prepared.layout, Some(&meta));
     let tables_json = tables
         .iter()
         .map(|table| {

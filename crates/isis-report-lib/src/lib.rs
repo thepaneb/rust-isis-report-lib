@@ -82,6 +82,7 @@ pub(crate) mod report;
 pub(crate) mod service;
 pub mod signing;
 pub(crate) mod skills;
+pub(crate) mod tabular;
 pub(crate) mod text;
 mod themes;
 pub(crate) mod toon;

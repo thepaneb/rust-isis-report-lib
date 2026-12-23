@@ -101,8 +101,6 @@ error: struct Detail
 error: type Result
 export: fn build_workbook
 export: fn build_workbook_with_options
-export: fn collect_tables
-export: fn new
 export: fn render_csv
 export: fn render_json
 export: fn render_jsonl
@@ -111,9 +109,7 @@ export: fn write_csv
 export: fn write_parquet
 export: fn write_workbook
 export: fn write_workbook_with_options
-export: struct Column
-export: struct SummaryRow
-export: struct Table
+export: use crate::tabular::{collect_tables, Column, SummaryRow, Table}
 formatting: const CONDITION_OPS
 formatting: const FOOTNOTE_MARKS
 formatting: const SPARK_BLOCKS
@@ -579,6 +575,11 @@ signing: fn verify_pdf_with_key
 signing: struct SignatureInfo
 skills: const AGENT_SKILL
 skills: fn agent_skill
+tabular: fn collect_tables
+tabular: fn new
+tabular: struct Column
+tabular: struct SummaryRow
+tabular: struct Table
 text: const FOOTER
 text: const PREAMBLE
 text: fn sanitize_html

@@ -27,6 +27,7 @@ const DOMAIN: &[&str] = &[
     "payload",
     "pdf",
     "pyops",
+    "tabular",
     "text",
     "toon",
     "value",
