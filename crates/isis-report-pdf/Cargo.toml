@@ -37,5 +37,7 @@ fulgur = { version = "0.41", optional = true }
 tracing = { workspace = true, optional = true }
 
 [dev-dependencies]
-isis-report-lib = { version = "2.1.0", path = "../isis-report-lib", features = ["pdf"] }
+# Any 2.x satisfies the dev-dependency, so publishing does not require the
+# workspace version of isis-report-lib to exist on crates.io yet.
+isis-report-lib = { version = "2.0.0", path = "../isis-report-lib", features = ["pdf"] }
 tempfile = "3"
