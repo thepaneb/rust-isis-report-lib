@@ -558,10 +558,7 @@ mod tests {
         assert!(Report::builder().sections(json!("not-an-array")).build().is_err());
         assert!(Report::builder().meta("bogus", 1).build().is_err());
         assert!(Report::builder()
-            .limits(Limits {
-                max_rows: Some(1),
-                max_bytes: None
-            })
+            .limits(Limits::new(Some(1), None))
             .data(json!([{"a": 1}, {"a": 2}]))
             .build()
             .is_err());
@@ -706,29 +703,17 @@ mod tests {
             .build()
             .unwrap();
 
-        let csv = CsvOptions::new().with_limits(Limits {
-            max_rows: Some(1),
-            max_bytes: None,
-        });
+        let csv = CsvOptions::new().with_limits(Limits::new(Some(1), None));
         assert!(report.export_csv(csv).is_err());
         assert!(report
-            .export_xlsx(XlsxOptions::new().with_limits(Limits {
-                max_rows: Some(1),
-                max_bytes: None
-            }))
+            .export_xlsx(XlsxOptions::new().with_limits(Limits::new(Some(1), None)))
             .is_err());
 
-        let render = RenderOptions::new().with_limits(Limits {
-            max_rows: Some(1),
-            max_bytes: None,
-        });
+        let render = RenderOptions::new().with_limits(Limits::new(Some(1), None));
         assert!(report.render_html(&render).is_err());
         assert!(report.render_html(&RenderOptions::default()).is_ok());
         assert!(report
-            .export_text(TextOptions::new().with_limits(Limits {
-                max_rows: Some(1),
-                max_bytes: None
-            }))
+            .export_text(TextOptions::new().with_limits(Limits::new(Some(1), None)))
             .is_err());
     }
 

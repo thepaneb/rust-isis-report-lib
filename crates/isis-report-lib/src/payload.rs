@@ -5,22 +5,15 @@
 //! shaping or rendering. Error messages name fields and shapes, never payload
 //! values.
 
-use std::fmt;
-
 use chrono::Local;
 use indexmap::IndexMap;
 
 use crate::error::{Error, Result};
 use crate::media::{normalize_image_src, normalize_watermark};
-use crate::pyops;
 use crate::value::Value;
+pub use isis_report_core::limits::{Limits, DEFAULT_LIMITS, DEFAULT_MAX_BYTES, DEFAULT_MAX_ROWS};
+pub use isis_report_core::meta::Meta;
 
-/// Default operator quota: 1,000,000 records.
-pub const DEFAULT_MAX_ROWS: usize = 1_000_000;
-/// Default operator quota: 64 MiB.
-pub const DEFAULT_MAX_BYTES: usize = 64 * 1024 * 1024;
-
-const LIMIT_KEYS: [&str; 2] = ["max_rows", "max_bytes"];
 const META_KEYS: [&str; 21] = [
     "title",
     "sub_title",
@@ -44,290 +37,6 @@ const META_KEYS: [&str; 21] = [
     "empty_text",
     "limits",
 ];
-
-/// Operator/payload quota caps.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Limits {
-    /// Maximum number of data rows, when set.
-    pub max_rows: Option<usize>,
-    /// Maximum serialized payload size in bytes, when set.
-    pub max_bytes: Option<usize>,
-}
-
-/// Default operator quotas (1,000,000 rows and 64 MiB).
-pub const DEFAULT_LIMITS: Limits = Limits {
-    max_rows: Some(DEFAULT_MAX_ROWS),
-    max_bytes: Some(DEFAULT_MAX_BYTES),
-};
-
-impl Limits {
-    /// Built-in safe defaults.
-    pub fn defaults() -> Self {
-        Self {
-            max_rows: Some(DEFAULT_MAX_ROWS),
-            max_bytes: Some(DEFAULT_MAX_BYTES),
-        }
-    }
-
-    /// Disable both caps.
-    pub fn none() -> Self {
-        Self::default()
-    }
-
-    /// Set the maximum number of data rows.
-    pub fn with_max_rows(mut self, max_rows: usize) -> Self {
-        self.max_rows = Some(max_rows);
-        self
-    }
-
-    /// Set the maximum serialized payload size in bytes.
-    pub fn with_max_bytes(mut self, max_bytes: usize) -> Self {
-        self.max_bytes = Some(max_bytes);
-        self
-    }
-
-    /// Return `true` when both caps are disabled.
-    pub fn is_empty(&self) -> bool {
-        self.max_rows.is_none() && self.max_bytes.is_none()
-    }
-
-    /// Payload caps may only tighten the operator caps (or add one when the
-    /// operator disabled that dimension).
-    pub fn tightened_with(self, other: Limits) -> Self {
-        Self {
-            max_rows: merge_limit(self.max_rows, other.max_rows),
-            max_bytes: merge_limit(self.max_bytes, other.max_bytes),
-        }
-    }
-
-    /// Encode as the payload `limits` object.
-    pub fn to_value(self) -> Value {
-        let mut object = IndexMap::new();
-        if let Some(value) = self.max_rows {
-            object.insert("max_rows".to_string(), Value::UInt(value as u64));
-        }
-        if let Some(value) = self.max_bytes {
-            object.insert("max_bytes".to_string(), Value::UInt(value as u64));
-        }
-        Value::Object(object)
-    }
-}
-
-fn merge_limit(left: Option<usize>, right: Option<usize>) -> Option<usize> {
-    match (left, right) {
-        (Some(left), Some(right)) => Some(left.min(right)),
-        (Some(value), None) | (None, Some(value)) => Some(value),
-        (None, None) => None,
-    }
-}
-
-/// Report metadata (normalized, insertion order preserved).
-#[derive(Debug, Clone, Default)]
-pub struct Meta {
-    object: IndexMap<String, Value>,
-}
-
-impl Meta {
-    /// Create empty metadata.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Wrap an existing metadata map.
-    pub fn from_object(object: IndexMap<String, Value>) -> Self {
-        Self { object }
-    }
-
-    /// Borrow the underlying map.
-    pub fn as_object(&self) -> &IndexMap<String, Value> {
-        &self.object
-    }
-
-    /// Clone into a [`Value::Object`].
-    pub fn to_value(&self) -> Value {
-        Value::Object(self.object.clone())
-    }
-
-    /// Look up a metadata key.
-    pub fn get(&self, key: &str) -> Option<&Value> {
-        self.object.get(key)
-    }
-
-    /// Insert or replace a metadata key.
-    pub fn set(&mut self, key: impl Into<String>, value: impl Into<Value>) {
-        self.object.insert(key.into(), value.into());
-    }
-
-    /// Chainable [`set`](Self::set) for any metadata key.
-    pub fn with_meta(mut self, key: impl Into<String>, value: impl Into<Value>) -> Self {
-        self.set(key, value);
-        self
-    }
-
-    /// Chainable title setter.
-    pub fn with_title(mut self, title: impl Into<String>) -> Self {
-        self.set("title", title.into());
-        self
-    }
-
-    /// Chainable subtitle setter (payload key `sub_title`).
-    pub fn with_subtitle(mut self, subtitle: impl Into<String>) -> Self {
-        self.set("sub_title", subtitle.into());
-        self
-    }
-
-    /// Chainable company setter.
-    pub fn with_company(mut self, company: impl Into<String>) -> Self {
-        self.set("company", company.into());
-        self
-    }
-
-    /// Chainable author setter.
-    pub fn with_author(mut self, author: impl Into<String>) -> Self {
-        self.set("author", author.into());
-        self
-    }
-
-    /// Chainable subject setter.
-    pub fn with_subject(mut self, subject: impl Into<String>) -> Self {
-        self.set("subject", subject.into());
-        self
-    }
-
-    /// Chainable keywords setter.
-    pub fn with_keywords(mut self, keywords: impl Into<String>) -> Self {
-        self.set("keywords", keywords.into());
-        self
-    }
-
-    /// Chainable locale setter.
-    pub fn with_locale(mut self, locale: impl Into<String>) -> Self {
-        self.set("locale", locale.into());
-        self
-    }
-
-    /// Chainable currency setter.
-    pub fn with_currency(mut self, currency: impl Into<String>) -> Self {
-        self.set("currency", currency.into());
-        self
-    }
-
-    /// Chainable text direction setter (`ltr` or `rtl`).
-    pub fn with_direction(mut self, direction: impl Into<String>) -> Self {
-        self.set("direction", direction.into());
-        self
-    }
-
-    /// Chainable accent color setter.
-    pub fn with_accent_color(mut self, accent_color: impl Into<String>) -> Self {
-        self.set("accent_color", accent_color.into());
-        self
-    }
-
-    /// Chainable source note setter.
-    pub fn with_source_note(mut self, source_note: impl Into<String>) -> Self {
-        self.set("source_note", source_note.into());
-        self
-    }
-
-    /// Report title.
-    pub fn title(&self) -> Option<&str> {
-        self.get("title").and_then(Value::as_str)
-    }
-
-    /// Report subtitle (`sub_title`).
-    pub fn sub_title(&self) -> Option<&str> {
-        self.get("sub_title").and_then(Value::as_str)
-    }
-
-    /// Company shown in the header.
-    pub fn company(&self) -> Option<&str> {
-        self.get("company").and_then(Value::as_str)
-    }
-
-    /// Document author.
-    pub fn author(&self) -> Option<&str> {
-        self.get("author").and_then(Value::as_str)
-    }
-
-    /// Document subject.
-    pub fn subject(&self) -> Option<&str> {
-        self.get("subject").and_then(Value::as_str)
-    }
-
-    /// Document keywords.
-    pub fn keywords(&self) -> Option<&str> {
-        self.get("keywords").and_then(Value::as_str)
-    }
-
-    /// Rendering mode.
-    pub fn mode(&self) -> Option<&str> {
-        self.get("mode").and_then(Value::as_str)
-    }
-
-    /// BCP-47 locale (`pt-BR` when absent).
-    pub fn locale(&self) -> String {
-        self.get("locale").and_then(Value::as_str).unwrap_or("pt-BR").to_string()
-    }
-
-    /// Text direction (`ltr` when absent).
-    pub fn direction(&self) -> &str {
-        self.get("direction").and_then(Value::as_str).unwrap_or("ltr")
-    }
-
-    /// Default currency code.
-    pub fn currency(&self) -> Option<&str> {
-        self.get("currency").and_then(Value::as_str)
-    }
-
-    /// Header accent color.
-    pub fn accent_color(&self) -> Option<&str> {
-        self.get("accent_color").and_then(Value::as_str)
-    }
-
-    /// Logo path or data URI.
-    pub fn logo(&self) -> Option<&str> {
-        self.get("logo").and_then(Value::as_str)
-    }
-
-    /// Watermark value when present and non-null.
-    pub fn watermark(&self) -> Option<&Value> {
-        self.get("watermark").filter(|value| !value.is_null())
-    }
-
-    /// Page settings object.
-    pub fn page(&self) -> Option<&IndexMap<String, Value>> {
-        self.get("page").and_then(Value::as_object)
-    }
-
-    /// Printable `printed_at` text.
-    pub fn printed_at_text(&self) -> Option<String> {
-        self.get("printed_at").filter(|value| !value.is_null()).map(pyops::py_str)
-    }
-
-    /// Summary block side (`left`/`right`).
-    pub fn summary_side(&self) -> Option<&str> {
-        self.get("summary_side").and_then(Value::as_str)
-    }
-
-    /// Source note shown in the footer.
-    pub fn source_note(&self) -> Option<&str> {
-        self.get("source_note").and_then(Value::as_str)
-    }
-
-    /// Text shown for empty tables.
-    pub fn empty_text(&self) -> Option<&Value> {
-        self.get("empty_text")
-    }
-
-    /// Payload quotas, when valid.
-    pub fn limits(&self) -> Option<Limits> {
-        self.get("limits")
-            .filter(|value| !value.is_null())
-            .and_then(|value| normalize_limits(value).ok())
-    }
-}
 
 /// A validated payload ready for shaping.
 #[derive(Debug, Clone)]
@@ -588,47 +297,7 @@ pub fn with_meta_defaults(meta: Option<&Value>) -> Result<Meta> {
 
 /// Validate and normalize a limits object.
 pub fn normalize_limits(value: &Value) -> Result<Limits> {
-    let Some(object) = value.as_object() else {
-        return Err(Error::option_field("meta.limits", "Invalid meta.limits (must be an object)"));
-    };
-    for key in object.keys() {
-        if !LIMIT_KEYS.contains(&key.as_str()) {
-            return Err(Error::option_field(
-                "meta.limits",
-                "Unknown meta.limits key (expected max_rows|max_bytes)",
-            ));
-        }
-    }
-    let mut limits = Limits::none();
-    for key in LIMIT_KEYS {
-        let Some(value) = object.get(key) else {
-            continue;
-        };
-        if value.is_null() {
-            continue;
-        }
-        let number = match value {
-            Value::Int(value) if *value >= 1 => *value as usize,
-            Value::UInt(value) if *value >= 1 => usize::try_from(*value).map_err(|_| {
-                Error::option_field(
-                    format!("meta.limits.{key}"),
-                    format!("Invalid meta.limits.{key} (must be a positive integer)"),
-                )
-            })?,
-            _ => {
-                return Err(Error::option_field(
-                    format!("meta.limits.{key}"),
-                    format!("Invalid meta.limits.{key} (must be a positive integer)"),
-                ))
-            }
-        };
-        match key {
-            "max_rows" => limits.max_rows = Some(number),
-            "max_bytes" => limits.max_bytes = Some(number),
-            _ => {}
-        }
-    }
-    Ok(limits)
+    isis_report_core::limits::parse_limits(value).map_err(|error| Error::option_field(error.field(), error.message()))
 }
 
 fn count_data_records(value: &Value) -> usize {
@@ -759,16 +428,6 @@ pub fn normalize_payload(payload: &Value, operator_limits: Option<Limits>) -> Re
     })
 }
 
-impl fmt::Display for Limits {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "Limits {{ max_rows: {:?}, max_bytes: {:?} }}",
-            self.max_rows, self.max_bytes
-        )
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -848,28 +507,14 @@ mod tests {
             "meta": {"title": "T", "limits": {"max_rows": 100}},
             "data": [{"a": 1}, {"a": 2}]
         }));
-        let error = normalize_payload(
-            &payload,
-            Some(Limits {
-                max_rows: Some(1),
-                max_bytes: None,
-            }),
-        )
-        .unwrap_err();
+        let error = normalize_payload(&payload, Some(Limits::new(Some(1), None))).unwrap_err();
         assert!(error.to_string().contains("max_rows limit (1)"));
     }
 
     #[test]
     fn counts_nested_records() {
         let payload = value(json!({"meta": {"title": "T"}, "data": [{"g": "x", "items": [{"a": 1}, {"a": 2}]}]}));
-        let error = normalize_payload(
-            &payload,
-            Some(Limits {
-                max_rows: Some(2),
-                max_bytes: None,
-            }),
-        )
-        .unwrap_err();
+        let error = normalize_payload(&payload, Some(Limits::new(Some(2), None))).unwrap_err();
         assert!(error.to_string().contains("3 data records"));
     }
 
@@ -953,10 +598,7 @@ mod tests {
         meta.set("note", "x");
         assert_eq!(meta.get("note").and_then(Value::as_str), Some("x"));
 
-        let limits = Limits {
-            max_rows: Some(1),
-            max_bytes: Some(2),
-        };
+        let limits = Limits::new(Some(1), Some(2));
         assert_eq!(limits.to_value().to_json(), json!({"max_rows": 1, "max_bytes": 2}));
         assert!(limits.to_string().contains("max_rows: Some(1)"));
 
@@ -1011,24 +653,14 @@ mod tests {
 
         assert_eq!(
             normalize_limits(&value(json!({"max_rows": 3, "max_bytes": 4}))).unwrap(),
-            Limits {
-                max_rows: Some(3),
-                max_bytes: Some(4)
-            }
+            Limits::new(Some(3), Some(4))
         );
         assert!(normalize_limits(&value(json!({"max_rows": null}))).unwrap().is_empty());
         assert!(normalize_limits(&value(json!({"bogus": 1}))).is_err());
         assert!(normalize_limits(&value(json!({"max_rows": 1.5}))).is_err());
 
         let payload = value(json!({"meta": {"title": "T"}, "data": []}));
-        let error = check_quotas(
-            &payload,
-            Limits {
-                max_rows: None,
-                max_bytes: Some(1),
-            },
-        )
-        .unwrap_err();
+        let error = check_quotas(&payload, Limits::new(None, Some(1))).unwrap_err();
         assert!(error.to_string().contains("max_bytes limit"));
     }
 }

@@ -1109,10 +1109,10 @@ fn limits_from_args(unlimited: bool, max_rows: Option<usize>, max_bytes: Option<
     if max_rows.is_none() && max_bytes.is_none() {
         return Ok(None);
     }
-    Ok(Some(Limits {
-        max_rows: Some(max_rows.unwrap_or(DEFAULT_MAX_ROWS)),
-        max_bytes: Some(max_bytes.unwrap_or(DEFAULT_MAX_BYTES)),
-    }))
+    Ok(Some(Limits::new(
+        Some(max_rows.unwrap_or(DEFAULT_MAX_ROWS)),
+        Some(max_bytes.unwrap_or(DEFAULT_MAX_BYTES)),
+    )))
 }
 
 fn detect_output_format(explicit: &OutputFormat, output: Option<&Path>, default: &str) -> Result<String> {
@@ -3457,10 +3457,7 @@ mod extra_tests {
         assert_eq!(payload.get("data").and_then(Value::as_array).map(Vec::len), Some(1));
         assert!(load_payload_reader(std::io::Cursor::new("{}"), "unknown", ',', None).is_err());
 
-        let limits = Limits {
-            max_rows: Some(1),
-            max_bytes: None,
-        };
+        let limits = Limits::new(Some(1), None);
         let error = load_payload_reader(std::io::Cursor::new("{\"a\":1}\n{\"a\":2}\n"), "jsonl", ',', Some(limits)).unwrap_err();
         assert!(error.to_string().contains("max_rows"), "{error}");
 

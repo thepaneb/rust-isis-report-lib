@@ -137,12 +137,15 @@ pub use inputs::{from_excel, from_excel_reader, from_excel_reader_with_options, 
 pub use inputs::{
     from_xml, from_xml_reader, from_xml_reader_with_options, from_xml_str, from_xml_str_with_options, from_xml_with_options, XmlOptions,
 };
+pub(crate) use isis_report_core::logging;
+pub use isis_report_core::logging::{log_value, log_value_with_limit, MAX_LOG_FIELD};
+pub(crate) use isis_report_core::pyops;
+pub(crate) use isis_report_core::value;
+pub use isis_report_core::Value;
 pub use layout::{
     aggregate_values, assign_report_footnotes, build_report, collect_footnotes, color_domain, convert_data, convert_layout, infer_layout,
     is_template_format, split_layout_node, template_header_layout, AGGREGATIONS,
 };
-pub use isis_report_core::logging::{log_value, log_value_with_limit, MAX_LOG_FIELD};
-pub(crate) use isis_report_core::logging;
 #[cfg(feature = "mcp")]
 pub use mcp::{handle, parse_payload, serve, PROTOCOL_VERSION};
 pub use media::{normalize_image_src, normalize_watermark, Watermark};
@@ -184,6 +187,3 @@ pub use skills::agent_skill;
 pub use text::{sanitize_html, sanitize_text, wrap_report_text, FOOTER, PREAMBLE};
 pub use themes::{normalize_theme, THEMES};
 pub use toon::{parse_toon, ToonParser};
-pub use isis_report_core::Value;
-pub(crate) use isis_report_core::value;
-pub(crate) use isis_report_core::pyops;

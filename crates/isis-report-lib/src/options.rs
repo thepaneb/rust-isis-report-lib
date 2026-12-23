@@ -232,10 +232,7 @@ mod tests {
             .with_template_dir("templates")
             .with_template_name("custom.jinja")
             .with_inline_css(true)
-            .with_limits(Limits {
-                max_rows: Some(1),
-                max_bytes: None,
-            });
+            .with_limits(Limits::new(Some(1), None));
         assert_eq!(options.template_dir.as_deref(), Some(std::path::Path::new("templates")));
         assert_eq!(options.template_name, "custom.jinja");
         assert!(options.inline_css);
@@ -244,10 +241,10 @@ mod tests {
 
     #[test]
     fn csv_and_xlsx_options() {
-        let csv = CsvOptions::new().with_delimiter(';').with_bom(true).with_limits(Limits {
-            max_rows: Some(2),
-            max_bytes: None,
-        });
+        let csv = CsvOptions::new()
+            .with_delimiter(';')
+            .with_bom(true)
+            .with_limits(Limits::new(Some(2), None));
         assert_eq!(csv.delimiter, ';');
         assert!(csv.bom);
         assert_eq!(csv.limits.and_then(|limits| limits.max_rows), Some(2));
@@ -260,10 +257,7 @@ mod tests {
             .with_native_sparklines(true);
         assert!(xlsx_flags.reproducible && xlsx_flags.excel_table && xlsx_flags.totals_formula);
         assert!(xlsx_flags.merge_title && xlsx_flags.native_sparklines);
-        let xlsx = XlsxOptions::new().with_limits(Limits {
-            max_rows: Some(3),
-            max_bytes: None,
-        });
+        let xlsx = XlsxOptions::new().with_limits(Limits::new(Some(3), None));
         assert_eq!(xlsx.limits.and_then(|limits| limits.max_rows), Some(3));
     }
 
@@ -273,10 +267,7 @@ mod tests {
         assert!(options.sanitize);
         assert!(options.limits.is_none());
 
-        let options = TextOptions::new().with_sanitize(false).with_limits(Limits {
-            max_rows: Some(4),
-            max_bytes: None,
-        });
+        let options = TextOptions::new().with_sanitize(false).with_limits(Limits::new(Some(4), None));
         assert!(!options.sanitize);
         assert_eq!(options.limits.and_then(|limits| limits.max_rows), Some(4));
     }

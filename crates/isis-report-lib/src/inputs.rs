@@ -1878,10 +1878,7 @@ mod tests {
         let payload = from_csv_reader_with_options(std::io::Cursor::new("name;total\nPen;1\nPencil;2\n"), None, None, options).unwrap();
         assert_eq!(payload.get("data").and_then(Value::as_array).map(Vec::len), Some(2));
 
-        let options = ReadOptions::default().with_limits(Limits {
-            max_rows: Some(2),
-            max_bytes: None,
-        });
+        let options = ReadOptions::default().with_limits(Limits::new(Some(2), None));
         assert_eq!(options.limits.and_then(|limits| limits.max_rows), Some(2));
         assert!(from_json_reader(Cursor::new([0xff]), None, None).is_err());
     }
@@ -1889,25 +1886,16 @@ mod tests {
     #[test]
     fn reader_limits_fail_fast_and_validate_payload() {
         let csv = "name,total\nPen,1\nPencil,2\n";
-        let options = ReadOptions::default().with_limits(Limits {
-            max_rows: Some(1),
-            max_bytes: None,
-        });
+        let options = ReadOptions::default().with_limits(Limits::new(Some(1), None));
         let error = from_csv_reader_with_options(Cursor::new(csv.as_bytes()), None, None, options).unwrap_err();
         assert!(error.to_string().contains("max_rows"), "{error}");
 
         let jsonl = "{\"a\": 1}\n{\"a\": 2}\n";
-        let options = ReadOptions::default().with_limits(Limits {
-            max_rows: Some(1),
-            max_bytes: None,
-        });
+        let options = ReadOptions::default().with_limits(Limits::new(Some(1), None));
         let error = from_jsonl_reader_with_options(Cursor::new(jsonl.as_bytes()), None, None, options).unwrap_err();
         assert!(error.to_string().contains("max_rows"), "{error}");
 
-        let options = ReadOptions::default().with_limits(Limits {
-            max_rows: None,
-            max_bytes: Some(8),
-        });
+        let options = ReadOptions::default().with_limits(Limits::new(None, Some(8)));
         let json_text = "[{\"a\": 1}, {\"a\": 2}]";
         let error = from_json_reader_with_options(Cursor::new(json_text.as_bytes()), None, None, options.clone()).unwrap_err();
         assert!(error.to_string().contains("max_bytes"), "{error}");
@@ -1920,10 +1908,7 @@ mod tests {
         .unwrap_err();
         assert!(error.to_string().contains("max_bytes"), "{error}");
 
-        let options = ReadOptions::default().with_limits(Limits {
-            max_rows: Some(1),
-            max_bytes: None,
-        });
+        let options = ReadOptions::default().with_limits(Limits::new(Some(1), None));
         let nested = "[{\"a\": {\"b\": 1}}]";
         let error = from_json_reader_with_options(Cursor::new(nested.as_bytes()), None, None, options).unwrap_err();
         assert!(error.to_string().contains("max_rows"), "{error}");
@@ -1955,10 +1940,7 @@ mod tests {
             inner: Cursor::new(rows.as_bytes()),
             read: Rc::clone(&read),
         };
-        let options = ReadOptions::default().with_limits(Limits {
-            max_rows: Some(1),
-            max_bytes: None,
-        });
+        let options = ReadOptions::default().with_limits(Limits::new(Some(1), None));
         let error = from_jsonl_reader_with_options(BufReader::new(reader), None, None, options).unwrap_err();
         assert!(error.to_string().contains("max_rows"));
         assert!(read.get() < total, "read={} total={total}", read.get());
@@ -1970,10 +1952,7 @@ mod tests {
             inner: Cursor::new(csv.as_bytes()),
             read: Rc::clone(&read),
         };
-        let options = ReadOptions::default().with_limits(Limits {
-            max_rows: Some(1),
-            max_bytes: None,
-        });
+        let options = ReadOptions::default().with_limits(Limits::new(Some(1), None));
         let error = from_csv_reader_with_options(reader, None, None, options).unwrap_err();
         assert!(error.to_string().contains("max_rows"));
         assert!(read.get() < total, "read={} total={total}", read.get());
@@ -2420,10 +2399,7 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("out of range"));
-        let options = ReadOptions::new().with_limits(Limits {
-            max_rows: Some(1),
-            max_bytes: None,
-        });
+        let options = ReadOptions::new().with_limits(Limits::new(Some(1), None));
         assert!(from_markdown_reader_with_options(Cursor::new(text.as_bytes()), None, None, 0, true, options).is_err());
 
         let directory = tempfile::tempdir().unwrap();
@@ -2444,10 +2420,7 @@ mod tests {
         let error = from_csv(&csv_path, None, None, 'é').unwrap_err();
         assert!(error.to_string().contains("delimiter"), "{error}");
         assert!(from_csv_reader(Cursor::new(b"a,b\n1,2\n"), None, None, 'é').is_err());
-        let options = ReadOptions::new().with_limits(Limits {
-            max_rows: None,
-            max_bytes: Some(4),
-        });
+        let options = ReadOptions::new().with_limits(Limits::new(None, Some(4)));
         let error = from_jsonl_reader_with_options(Cursor::new(b"{\"a\": 1}\n"), None, None, options).unwrap_err();
         assert!(error.to_string().contains("max_bytes"), "{error}");
         assert!(from_json_reader_with_options(Cursor::new(b"[{\"a\": 1}]"), None, None, ReadOptions::default()).is_ok());

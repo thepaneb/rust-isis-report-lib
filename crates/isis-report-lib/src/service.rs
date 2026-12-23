@@ -671,10 +671,7 @@ mod tests {
         );
         assert!(validate_template_dir(Some(&directory.path().join("missing"))).is_err());
 
-        let limits = Limits {
-            max_rows: Some(2),
-            max_bytes: Some(3),
-        };
+        let limits = Limits::new(Some(2), Some(3));
         let service = ReportService::new()
             .with_template_dir(directory.path())
             .with_template_name("custom.jinja")
@@ -834,10 +831,7 @@ mod tests {
     #[test]
     fn validate_project_summary_checks_template_and_limits() {
         let payload = value(json!({"meta":{"title":"T"},"layout":{"a":{"label":"A"}},"data":[{"a":1},{"a":2}]}));
-        let limits = Limits {
-            max_rows: Some(100),
-            max_bytes: Some(4096),
-        };
+        let limits = Limits::new(Some(100), Some(4096));
         let summary = validate_project_summary(&payload, Some(limits), "tabular.jinja", None)
             .unwrap()
             .to_json();
