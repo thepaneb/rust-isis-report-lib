@@ -200,7 +200,6 @@ pub(crate) fn column_label(column: &Column) -> String {
     }
 }
 
-#[cfg(feature = "xlsx")]
 pub(crate) fn sheet_name(base: &str, used: &mut HashSet<String>) -> String {
     let clean: String = base.chars().map(|ch| if "\\/*?:[]".contains(ch) { '-' } else { ch }).collect();
     let clean = clean.trim();
