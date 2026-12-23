@@ -8,7 +8,7 @@ Atualizado após a release `2.1.0`.
 
 ## Estado atual
 
-- `isis-report-lib 2.0.0` está publicada no crates.io e no docs.rs.
+- `isis-report-core 2.1.0`, `isis-report-pdf 2.1.0` e `isis-report-lib 2.1.0` estão publicados no crates.io (a biblioteca também no docs.rs).
 - A release `v2.0.0` do GitHub inclui o SBOM CycloneDX e os binários da CLI para
   Linux x86_64, macOS arm64 e Windows x86_64; o workflow `Docker` publica a
   imagem no GHCR na mesma tag, e o workflow `Docs` publica o site mdBook no
