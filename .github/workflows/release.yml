@@ -96,7 +96,9 @@ jobs:
           version="$(cargo metadata --no-deps --format-version 1 \
             | jq -r '.packages[] | select(.name == "isis-report-lib") | .version')"
           for crate in isis-report-core isis-report-pdf isis-report-lib; do
-            if cargo info "$crate@$version" >/dev/null 2>&1; then
+            # Query crates.io directly: `cargo info` would find the local
+            # workspace package and wrongly report it as published.
+            if curl -fsS -A "isis-report-release" "https://crates.io/api/v1/crates/$crate/$version" >/dev/null; then
               echo "$crate $version is already published; skipping"
               continue
             fi
