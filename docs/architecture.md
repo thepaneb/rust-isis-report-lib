@@ -47,6 +47,6 @@ Notes:
   conformance is applied by shared post-processing.
 - PDF/A-4f requires an attachment; since fulgur does not support attachments,
   4f fails closed.
-- This matrix should become code (`PdfBackendCapabilities`) in R2.
-ige anexo; como fulgur não suporta anexos, 4f falha fechado.
-- A matriz deve ser promovida a código (`PdfBackendCapabilities`) no R2.
+- The matrix is implemented as code: `PdfBackend::capabilities()` returns the
+  public `PdfBackendCapabilities`, and the backend request validation uses it.
+
