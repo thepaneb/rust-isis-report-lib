@@ -182,3 +182,14 @@ rust_xlsxwriter = { version = "0.105", features = ["wasm"], optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "0.3"
+
+# The PDF and core types are re-exported from isis-report-pdf/isis-report-core
+# with unchanged public paths; cargo-semver-checks does not resolve
+# cross-crate re-exports and reports them as removed.
+[package.metadata.cargo-semver-checks.lints]
+enum_missing = "allow"
+function_missing = "allow"
+module_missing = "allow"
+pub_module_level_const_missing = "allow"
+struct_missing = "allow"
+trait_missing = "allow"
