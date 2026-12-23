@@ -417,6 +417,16 @@ mod tests {
         }
     }
 
+    /// Closes the pool owned by the `isis-report-lib` dependency instance,
+    /// which is separate from this crate's instance when it is a dev-dependency.
+    struct LibPoolCleanup;
+
+    impl Drop for LibPoolCleanup {
+        fn drop(&mut self) {
+            isis_report_lib::shutdown_pdf_pool();
+        }
+    }
+
     struct EnvGuard {
         key: &'static str,
         previous: Option<std::ffi::OsString>,
@@ -3261,7 +3271,7 @@ mod tests {
     #[test]
     #[ignore = "requires a local Chromium/Chrome installation"]
     fn generate_many_uses_the_pool() {
-        let _cleanup = PoolCleanup;
+        let _cleanup = LibPoolCleanup;
         let payloads = vec![
             Value::from_json(serde_json::json!({"meta": {"title": "One"}, "data": [{"a": 1}]})),
             Value::from_json(serde_json::json!({"meta": {"title": "Two"}, "data": [{"a": 2}]})),
@@ -3293,9 +3303,9 @@ mod tests {
     #[test]
     #[ignore = "requires a local Chromium/Chrome installation"]
     fn pool_handles_a_batch_under_concurrency() {
-        let _cleanup = PoolCleanup;
-        shutdown_pdf_pool();
-        let before = pdf_pool_stats();
+        let _cleanup = LibPoolCleanup;
+        isis_report_lib::shutdown_pdf_pool();
+        let before = isis_report_lib::pdf_pool_stats();
         let payloads: Vec<Value> = (0..12)
             .map(|index| {
                 Value::from_json(serde_json::json!({
@@ -3308,7 +3318,7 @@ mod tests {
         let pdfs = isis_report_lib::generate_many(&payloads, 4, None).unwrap();
         assert_eq!(pdfs.len(), 12);
         assert!(pdfs.iter().all(|pdf| pdf.starts_with(b"%PDF-")));
-        let stats = pdf_pool_stats();
+        let stats = isis_report_lib::pdf_pool_stats();
         assert_eq!(stats.renders - before.renders, 12, "{stats:?}");
         assert_eq!(stats.in_flight, 0, "{stats:?}");
         assert!(stats.browser_launches - before.browser_launches <= stats.workers, "{stats:?}");
@@ -3317,10 +3327,10 @@ mod tests {
     #[test]
     #[ignore = "requires a local Chromium/Chrome installation"]
     fn pool_respects_the_configured_worker_limit() {
-        let _cleanup = PoolCleanup;
-        shutdown_pdf_pool();
+        let _cleanup = LibPoolCleanup;
+        isis_report_lib::shutdown_pdf_pool();
         let _workers = EnvGuard::set("ISIS_REPORT_PDF_WORKERS", "1");
-        let before = pdf_pool_stats();
+        let before = isis_report_lib::pdf_pool_stats();
         let payloads: Vec<Value> = (0..2)
             .map(|index| {
                 Value::from_json(serde_json::json!({
@@ -3332,7 +3342,7 @@ mod tests {
         let pdfs = isis_report_lib::generate_many(&payloads, 2, None).unwrap();
         assert_eq!(pdfs.len(), 2);
         assert!(pdfs.iter().all(|pdf| pdf.starts_with(b"%PDF-")));
-        let stats = pdf_pool_stats();
+        let stats = isis_report_lib::pdf_pool_stats();
         assert_eq!(stats.workers, 1, "{stats:?}");
         assert_eq!(stats.renders - before.renders, 2, "{stats:?}");
         assert!(stats.browser_launches - before.browser_launches <= 1, "{stats:?}");
