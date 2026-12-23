@@ -5,16 +5,16 @@
 //! one table per detail key (context columns repeated), table footers as the
 //! last row, group footers and the grand summary as `(label, value, mask)`.
 
+use std::collections::HashSet;
 use std::io::Write;
 
 use indexmap::IndexMap;
 use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 
 use crate::error::{Error, Result};
-use crate::formatting::format_value;
+use crate::formatting::{format_value, sparkline_text};
+use crate::pyops;
 use crate::value::Value;
-#[cfg(test)]
-use std::collections::HashSet;
 
 use crate::tabular::{cell_text, column_label, guard_formula, needs_formula_guard, sheet_name};
 pub use crate::tabular::{collect_tables, Column, SummaryRow, Table};
