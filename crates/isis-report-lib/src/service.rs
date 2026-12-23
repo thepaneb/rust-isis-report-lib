@@ -130,10 +130,8 @@ impl ReportService {
     #[cfg(feature = "pdf")]
     pub fn resolve_pdf_options(&self, meta: &Meta) -> Result<PdfOptions> {
         // Python `_page_pdf_options` turns bookmarks on by default.
-        let mut options = PdfOptions {
-            outline: true,
-            ..PdfOptions::default()
-        };
+        let mut options = PdfOptions::default();
+        options.outline = true;
 
         if let Some(page) = meta.page() {
             if let Some(size) = page.get("size") {
@@ -158,12 +156,11 @@ impl ReportService {
                 let margins = margins
                     .as_object()
                     .ok_or_else(|| Error::option_field("meta.page.margins", "Invalid page margins (must be an object)"))?;
-                options.margin = Margins {
-                    top: margin_value(margins.get("top"), ".15in")?,
-                    bottom: margin_value(margins.get("bottom"), ".4in")?,
-                    left: margin_value(margins.get("left"), ".15in")?,
-                    right: margin_value(margins.get("right"), ".15in")?,
-                };
+                options.margin = Margins::default()
+                    .with_top(margin_value(margins.get("top"), ".15in")?)
+                    .with_bottom(margin_value(margins.get("bottom"), ".4in")?)
+                    .with_left(margin_value(margins.get("left"), ".15in")?)
+                    .with_right(margin_value(margins.get("right"), ".15in")?);
             }
         }
 
@@ -296,17 +293,17 @@ impl ReportService {
                         .enable_all()
                         .build()
                         .map_err(|error| format!("Cannot start the PDF runtime: {error}"))?;
-                    let request = PdfRenderRequest {
-                        html: &html,
+                    let request = PdfRenderRequest::new(
+                        &html,
                         options,
-                        metadata: &metadata,
-                        pdf_ua: profile.pdf_ua,
-                        pdf_ua2: profile.pdf_ua2,
-                        pdf_a: profile.pdf_a,
-                        attachments: &profile.attachments,
-                        toc: &toc_titles,
-                        encryption: profile.encryption.as_ref(),
-                    };
+                        &metadata,
+                        profile.pdf_ua,
+                        profile.pdf_ua2,
+                        profile.pdf_a,
+                        &profile.attachments,
+                        &toc_titles,
+                        profile.encryption.as_ref(),
+                    );
                     runtime.block_on(renderer.render_async(request)).map_err(|error| error.to_string())
                 })
                 .join()
@@ -335,17 +332,17 @@ impl ReportService {
         )?;
         let metadata = Self::resolve_render_metadata(profile, options, &prepared.meta)?;
         let toc_titles = Self::toc_titles(prepared);
-        let request = PdfRenderRequest {
-            html: &html,
+        let request = PdfRenderRequest::new(
+            &html,
             options,
-            metadata: &metadata,
-            pdf_ua: profile.pdf_ua,
-            pdf_ua2: profile.pdf_ua2,
-            pdf_a: profile.pdf_a,
-            attachments: &profile.attachments,
-            toc: &toc_titles,
-            encryption: profile.encryption.as_ref(),
-        };
+            &metadata,
+            profile.pdf_ua,
+            profile.pdf_ua2,
+            profile.pdf_a,
+            &profile.attachments,
+            &toc_titles,
+            profile.encryption.as_ref(),
+        );
         renderer
             .render_async(request)
             .await
@@ -536,21 +533,17 @@ mod tests {
             let error = ReportService::new().resolve_pdf_options(&page).unwrap_err();
             assert!(error.to_string().contains("orientation"), "{error}");
 
-            let options = PdfOptions {
-                backend: PdfBackend::ExternalWeasyPrint,
-                display_header_footer: true,
-                ..PdfOptions::default()
-            };
+            let mut options = PdfOptions::default();
+            options.backend = PdfBackend::ExternalWeasyPrint;
+            options.display_header_footer = true;
             let service = ReportService {
                 pdf_options: Some(options),
                 ..ReportService::default()
             };
             assert!(!service.resolve_pdf_options(&Meta::new()).unwrap().display_header_footer);
 
-            let options = PdfOptions {
-                backend: PdfBackend::ExternalWeasyPrint,
-                ..PdfOptions::default()
-            };
+            let mut options = PdfOptions::default();
+            options.backend = PdfBackend::ExternalWeasyPrint;
             let service = ReportService {
                 pdf_options: Some(options),
                 ..ReportService::default()

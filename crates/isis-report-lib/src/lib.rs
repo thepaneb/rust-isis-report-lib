@@ -68,11 +68,11 @@ pub(crate) mod options;
 pub mod pades;
 pub(crate) mod payload;
 #[cfg(feature = "pdf")]
-pub(crate) mod pdf;
+pub use isis_report_pdf as pdf_backend;
 #[cfg(feature = "pdf")]
-mod pdf_attachments;
+pub(crate) use isis_report_pdf as pdf;
 #[cfg(feature = "pdf")]
-pub mod pdf_backend;
+pub(crate) use isis_report_pdf as pdf_attachments;
 #[cfg(feature = "python")]
 pub mod python;
 pub(crate) mod rendering;
@@ -137,7 +137,6 @@ pub use inputs::{from_excel, from_excel_reader, from_excel_reader_with_options, 
 pub use inputs::{
     from_xml, from_xml_reader, from_xml_reader_with_options, from_xml_str, from_xml_str_with_options, from_xml_with_options, XmlOptions,
 };
-pub(crate) use isis_report_core::logging;
 pub use isis_report_core::logging::{log_value, log_value_with_limit, MAX_LOG_FIELD};
 pub(crate) use isis_report_core::pyops;
 pub(crate) use isis_report_core::value;

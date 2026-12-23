@@ -93,7 +93,7 @@ required-features = ["pdf"]
 
 [features]
 default = ["schema"]
-pdf = ["dep:chromiumoxide", "dep:url", "dep:tokio", "dep:futures", "dep:log", "dep:lopdf"]
+pdf = ["dep:isis-report-pdf", "dep:tokio", "dep:futures", "dep:lopdf"]
 xlsx = ["dep:rust_xlsxwriter"]
 email = ["dep:css-inline"]
 sign = ["dep:ed25519-dalek", "dep:pkcs8"]
@@ -107,17 +107,18 @@ duckdb = ["dep:duckdb"]
 sqlite = ["dep:rusqlite"]
 schema = []
 mcp = []
-tracing = ["dep:tracing"]
+tracing = ["dep:tracing", "isis-report-pdf?/tracing"]
 wasm = ["dep:wasm-bindgen", "schema"]
 python = ["dep:pyo3", "schema"]
-weasyprint-cli = ["pdf"]
-fulgur = ["pdf", "dep:fulgur"]
+weasyprint-cli = ["pdf", "isis-report-pdf/weasyprint-cli"]
+fulgur = ["pdf", "isis-report-pdf/fulgur"]
 pades = ["pdf", "dep:underskrift"]
 pades-timestamp = ["pades", "underskrift/tsp", "dep:cms", "dep:der", "dep:x509-cert"]
 cli = ["dep:clap", "dep:clap_complete", "dep:clap_mangen", "pdf", "xlsx", "email", "sign", "schema", "barcode"]
 
 [dependencies]
 isis-report-core = { version = "2.0.0", path = "../isis-report-core" }
+isis-report-pdf = { version = "2.0.0", path = "../isis-report-pdf", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 indexmap.workspace = true
@@ -137,12 +138,9 @@ hmac.workspace = true
 subtle.workspace = true
 hex.workspace = true
 getrandom.workspace = true
-log = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
 lopdf = { version = "0.47", optional = true }
 
-chromiumoxide = { version = "0.9.1", optional = true }
-url = { version = "2", optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "process"], optional = true }
 futures = { version = "0.3", optional = true }
 rust_xlsxwriter = { version = "0.105", optional = true }
@@ -160,7 +158,6 @@ roxmltree = { version = "0.20", optional = true }
 polars = { version = "0.55", features = ["dtype-decimal"], optional = true }
 duckdb = { version = "1.20001", optional = true }
 rusqlite = { version = "0.43", features = ["bundled"], optional = true }
-fulgur = { version = "0.41", optional = true }
 underskrift = { version = "0.1", default-features = false, optional = true }
 cms = { version = "0.2", optional = true }
 der = { version = "0.7", optional = true }

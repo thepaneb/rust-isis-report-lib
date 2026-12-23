@@ -25,7 +25,6 @@ const DOMAIN: &[&str] = &[
     "media",
     "options",
     "payload",
-    "pdf",
     "tabular",
     "text",
     "toon",
@@ -42,8 +41,6 @@ const OUTER: &[&str] = &[
     "inputs",
     "mcp",
     "pades",
-    "pdf_attachments",
-    "pdf_backend",
     "python",
     "rendering",
     "report",
@@ -171,9 +168,9 @@ fn the_infrastructure_does_not_reference_the_pipeline() {
         .chain(["api", "cli", "export", "inputs", "rendering", "report"].iter())
         .copied()
         .collect();
-    for module in ["pdf_backend", "pdf_attachments"] {
-        assert_no_reference(module, &pipeline, "infrastructure must not depend on the services or the interface");
-    }
+    // The PDF backend now lives in `isis-report-pdf`; its own checks run in
+    // that crate's test suite.
+    let _ = &pipeline;
 }
 
 #[test]

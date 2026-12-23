@@ -347,8 +347,8 @@ impl PdfRenderer for ChromiumRenderer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::payload::Meta;
-    use crate::Value;
+    use isis_report_core::meta::Meta;
+    use isis_report_lib::Value;
 
     #[test]
     fn option_builders_apply_values() {
@@ -2544,9 +2544,13 @@ mod tests {
         assert_eq!(permissions_text(PdfPermissions::all()), "all");
         assert_eq!(inspect_pdf_security(&output, Some("owner")).unwrap().permissions, info.permissions);
 
-        let key = crate::generate_hmac_key(32).unwrap();
-        let signed = crate::sign_pdf(&output, &key, crate::SignatureAlg::HmacSha256, None, None).unwrap();
-        let verified = crate::verify_pdf(&signed, crate::KeyMaterial::Single(&key), crate::SignatureAlg::HmacSha256);
+        let key = isis_report_lib::generate_hmac_key(32).unwrap();
+        let signed = isis_report_lib::sign_pdf(&output, &key, isis_report_lib::SignatureAlg::HmacSha256, None, None).unwrap();
+        let verified = isis_report_lib::verify_pdf(
+            &signed,
+            isis_report_lib::KeyMaterial::Single(&key),
+            isis_report_lib::SignatureAlg::HmacSha256,
+        );
         assert!(verified.valid, "{}", verified.reason);
         let decrypted = Document::load_mem_with_options(&signed, lopdf::LoadOptions::with_password("user")).unwrap();
         assert!(decrypted.catalog().is_ok());
@@ -2823,8 +2827,8 @@ mod tests {
         };
         let _cleanup = PoolCleanup;
         for (name, payload) in ua2_complex_payloads() {
-            let report = crate::Report::from_value(crate::Value::from_json(payload)).unwrap();
-            let profile = PdfProfile::new().with_pdf_ua2(true);
+            let report = isis_report_lib::Report::from_value(isis_report_lib::Value::from_json(payload)).unwrap();
+            let profile = isis_report_lib::PdfProfile::new().with_pdf_ua2(true);
             let pdf = report
                 .export_pdf_with_profile(&Default::default(), &Default::default(), &profile)
                 .unwrap();
@@ -2850,12 +2854,12 @@ mod tests {
     fn pdf_ua2_generated_destinations_target_structure() {
         let _cleanup = PoolCleanup;
         let board: serde_json::Value = serde_json::from_str(include_str!("../../../demo/board_pack.json")).unwrap();
-        let report = crate::Report::from_value(crate::Value::from_json(board)).unwrap();
+        let report = isis_report_lib::Report::from_value(isis_report_lib::Value::from_json(board)).unwrap();
         let pdf = report
             .export_pdf_with_profile(
                 &Default::default(),
-                &PdfOptions::default().with_outline(true),
-                &PdfProfile::new().with_pdf_ua2(true),
+                &isis_report_lib::PdfOptions::default().with_outline(true),
+                &isis_report_lib::PdfProfile::new().with_pdf_ua2(true),
             )
             .unwrap();
         let document = Document::load_mem(&pdf).unwrap();
@@ -2971,9 +2975,13 @@ mod tests {
                 "data": [{"company": "ACME", "items": [{"qty": 1, "price": 2.5, "status": "ok"}]}]
             }]
         });
-        let report = crate::Report::from_value(crate::Value::from_json(payload)).unwrap();
+        let report = isis_report_lib::Report::from_value(isis_report_lib::Value::from_json(payload)).unwrap();
         let spanner_pdf = report
-            .export_pdf_with_profile(&Default::default(), &Default::default(), &PdfProfile::new().with_pdf_ua2(true))
+            .export_pdf_with_profile(
+                &Default::default(),
+                &Default::default(),
+                &isis_report_lib::PdfProfile::new().with_pdf_ua2(true),
+            )
             .unwrap();
 
         for (name, pdf) in [("html_edges", html_pdf), ("spanner_report", spanner_pdf)] {
@@ -3063,7 +3071,7 @@ mod tests {
             return;
         };
         let _cleanup = PoolCleanup;
-        let report = crate::Report::from_json(serde_json::json!({
+        let report = isis_report_lib::Report::from_json(serde_json::json!({
             "meta": {"title": "PDF/A level A", "locale": "en-US"},
             "layout": {
                 "name": {"label": "Name", "format_mask": "str"},
@@ -3072,8 +3080,11 @@ mod tests {
             "data": [{"name": "Pen", "total": 10.0}, {"name": "Pencil", "total": 2.5}]
         }))
         .unwrap();
-        for (level, flavour) in [(PdfAConformance::A2a, "2a"), (PdfAConformance::A3a, "3a")] {
-            let profile = PdfProfile::new().with_pdf_a(level);
+        for (level, flavour) in [
+            (isis_report_lib::PdfAConformance::A2a, "2a"),
+            (isis_report_lib::PdfAConformance::A3a, "3a"),
+        ] {
+            let profile = isis_report_lib::PdfProfile::new().with_pdf_a(level);
             let pdf = report
                 .export_pdf_with_profile(&Default::default(), &Default::default(), &profile)
                 .unwrap();
@@ -3255,7 +3266,7 @@ mod tests {
             Value::from_json(serde_json::json!({"meta": {"title": "One"}, "data": [{"a": 1}]})),
             Value::from_json(serde_json::json!({"meta": {"title": "Two"}, "data": [{"a": 2}]})),
         ];
-        let pdfs = crate::api::generate_many(&payloads, 2, None).unwrap();
+        let pdfs = isis_report_lib::generate_many(&payloads, 2, None).unwrap();
         assert_eq!(pdfs.len(), 2);
         assert!(pdfs.iter().all(|pdf| pdf.starts_with(b"%PDF-")));
     }
@@ -3294,7 +3305,7 @@ mod tests {
                 }))
             })
             .collect();
-        let pdfs = crate::api::generate_many(&payloads, 4, None).unwrap();
+        let pdfs = isis_report_lib::generate_many(&payloads, 4, None).unwrap();
         assert_eq!(pdfs.len(), 12);
         assert!(pdfs.iter().all(|pdf| pdf.starts_with(b"%PDF-")));
         let stats = pdf_pool_stats();
@@ -3318,7 +3329,7 @@ mod tests {
                 }))
             })
             .collect();
-        let pdfs = crate::api::generate_many(&payloads, 2, None).unwrap();
+        let pdfs = isis_report_lib::generate_many(&payloads, 2, None).unwrap();
         assert_eq!(pdfs.len(), 2);
         assert!(pdfs.iter().all(|pdf| pdf.starts_with(b"%PDF-")));
         let stats = pdf_pool_stats();

@@ -1,16 +1,41 @@
 [package]
 name = "isis-report-pdf"
-description = "Chromium/CDP PDF backend for isis-report-lib"
+description = "Chromium/CDP, fulgur and WeasyPrint PDF backends for isis-report-lib"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-publish = false
 
 [features]
-weasyprint-cli = ["isis-report-lib/weasyprint-cli"]
+default = []
+weasyprint-cli = []
+fulgur = ["dep:fulgur"]
+tracing = ["dep:tracing"]
 
 [dependencies]
-isis-report-lib = { version = "2.0.0", path = "../isis-report-lib", default-features = false, features = ["pdf"] }
+isis-report-core = { version = "2.0.0", path = "../isis-report-core" }
+serde.workspace = true
+indexmap.workspace = true
+thiserror.workspace = true
+serde_json.workspace = true
+base64.workspace = true
+chrono.workspace = true
+sha2.workspace = true
+hmac.workspace = true
+subtle.workspace = true
+hex.workspace = true
+getrandom.workspace = true
+log = { workspace = true }
+lopdf = { version = "0.47" }
+chromiumoxide = { version = "0.9.1" }
+url = { version = "2" }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "process"] }
+futures = { version = "0.3" }
+fulgur = { version = "0.41", optional = true }
+tracing = { workspace = true, optional = true }
+
+[dev-dependencies]
+isis-report-lib = { version = "2.0.0", path = "../isis-report-lib", features = ["pdf"] }
+tempfile = "3"

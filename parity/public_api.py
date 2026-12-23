@@ -20,7 +20,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "crates" / "isis-report-lib" / "src"
+# The workspace splits the surface over several crates; the first keeps the
+# historical unprefixed module names.
+SOURCES = [
+    (ROOT / "crates" / "isis-report-lib" / "src", ""),
+    (ROOT / "crates" / "isis-report-pdf" / "src", "pdf::"),
+    (ROOT / "crates" / "isis-report-core" / "src", "core::"),
+]
 SNAPSHOT = ROOT / "parity" / "public-api.txt"
 
 # pub fn/struct/enum/... but not pub(crate)/pub(super); captures the kind and name.
@@ -29,16 +35,18 @@ ITEM = re.compile(r"^\s*pub\s+(fn|struct|enum|trait|type|const|static|mod)\s+([A
 USE = re.compile(r"^\s*pub\s+use\s+([^;]+);")
 
 
-def module_name(path: Path) -> str:
-    relative = path.relative_to(SRC).as_posix()
-    return relative[:-3].replace("/", "::") if relative.endswith(".rs") else relative
+def module_name(path: Path, source: Path, prefix: str) -> str:
+    relative = path.relative_to(source).as_posix()
+    module = relative[:-3].replace("/", "::") if relative.endswith(".rs") else relative
+    return prefix + module
 
 
 def source_lines():
-    for path in sorted(SRC.rglob("*.rs")):
-        module = module_name(path)
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-            yield module, number, line
+    for source, prefix in SOURCES:
+        for path in sorted(source.rglob("*.rs")):
+            module = module_name(path, source, prefix)
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+                yield module, number, line
 
 
 def surface() -> list[str]:

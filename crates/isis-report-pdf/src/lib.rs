@@ -1,8 +1,19 @@
-//! Compatibility facade for the Chromium/CDP PDF backend.
+//! PDF backends for `isis-report-lib`.
 //!
-//! The implementation lives inside `isis-report-lib` so the public crate can
-//! be packaged without an unpublished dependency. This internal crate keeps
-//! the historical `isis_report_pdf` import path for workspace consumers and
-//! direct development.
+//! The crate owns the PDF vocabulary and renderer port ([`pdf`]), the Chromium/
+//! CDP backend (with its worker pool), the WeasyPrint shim and the experimental
+//! fulgur backend, plus the lopdf-based conformance post-processing (PDF/A,
+//! PDF/UA, metadata) and attachment helpers.
 
-pub use isis_report_lib::pdf_backend::*;
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub(crate) use isis_report_core::{logging, value};
+
+pub mod pdf;
+pub mod pdf_backend;
+
+mod pdf_attachments;
+
+pub use pdf_attachments::*;
+pub use pdf_backend::*;

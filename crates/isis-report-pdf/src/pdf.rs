@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::payload::Meta;
+use isis_report_core::meta::Meta;
 
 /// PDF page format.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -1252,7 +1252,7 @@ const FOOTER_STRINGS: [(&str, &str, &str, &str); 7] = [
 ];
 
 /// `(printed, page, of)` footer labels for the locale, English when unsupported.
-pub(crate) fn footer_labels(locale: &str) -> (&'static str, &'static str, &'static str) {
+pub fn footer_labels(locale: &str) -> (&'static str, &'static str, &'static str) {
     let language = locale.replace('_', "-").split('-').next().unwrap_or_default().to_ascii_lowercase();
     for (code, printed, page, of) in FOOTER_STRINGS {
         if code == language {
@@ -1368,6 +1368,34 @@ pub struct PdfRenderRequest<'a> {
     pub toc: &'a BTreeMap<String, String>,
     /// AES-256 encryption settings.
     pub encryption: Option<&'a PdfEncryption>,
+}
+
+impl<'a> PdfRenderRequest<'a> {
+    /// Build a request with every field explicit.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        html: &'a str,
+        options: &'a PdfOptions,
+        metadata: &'a PdfMetadata,
+        pdf_ua: bool,
+        pdf_ua2: bool,
+        pdf_a: Option<PdfAConformance>,
+        attachments: &'a [PdfAttachment],
+        toc: &'a BTreeMap<String, String>,
+        encryption: Option<&'a PdfEncryption>,
+    ) -> Self {
+        Self {
+            html,
+            options,
+            metadata,
+            pdf_ua,
+            pdf_ua2,
+            pdf_a,
+            attachments,
+            toc,
+            encryption,
+        }
+    }
 }
 
 /// Future returned by [`PdfRenderer::render_async`].
