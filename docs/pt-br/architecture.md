@@ -46,4 +46,4 @@ Notas:
 - Fulgur: o validador UA interno é desativado (`pdf_ua(false)`) e a
   conformidade é aplicada pelo pós-processamento compartilhado.
 - PDF/A-4f exige anexo; como fulgur não suporta anexos, 4f falha fechado.
-- A matriz deve virar código (`PdfBackendCapabilities`) no R2.
+- A matriz já está em código: `PdfBackend::capabilities()` retorna o `PdfBackendCapabilities` público, e a validação de requisições do backend usa isso.
