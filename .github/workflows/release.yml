@@ -86,7 +86,8 @@ jobs:
       - name: Publish to crates.io
         if: ${{ !inputs.dry_run && !inputs.skip_publish }}
         env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.crates-io-auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
+          # The long-lived token also creates new crates; OIDC stays a fallback.
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN || steps.crates-io-auth.outputs.token }}
         run: |
           if [ -z "$CARGO_REGISTRY_TOKEN" ]; then
             echo "::error::Configure trusted publishing or the CARGO_REGISTRY_TOKEN repository secret"
