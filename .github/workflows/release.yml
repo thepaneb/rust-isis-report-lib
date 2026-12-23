@@ -60,8 +60,22 @@ jobs:
 
       - name: Package dry run
         run: |
+          # Only the first unpublished crate can be fully checked: cargo
+          # resolves the other crates' dependencies on crates.io, and the
+          # workspace dependencies may not be published yet.
           for crate in isis-report-core isis-report-pdf isis-report-lib; do
-            cargo publish -p "$crate" --dry-run --locked
+            echo "::group::dry run $crate"
+            if output="$(cargo publish -p "$crate" --dry-run --locked 2>&1)"; then
+              echo "$output"
+            else
+              echo "$output"
+              if echo "$output" | grep -q "no matching package named"; then
+                echo "::warning::$crate cannot be dry-run before its dependencies are published"
+              else
+                exit 1
+              fi
+            fi
+            echo "::endgroup::"
           done
 
       - name: Authenticate with crates.io trusted publishing
@@ -79,8 +93,26 @@ jobs:
             exit 1
           fi
           # Dependencies must exist on crates.io first: core, then pdf, then lib.
+          version="$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "isis-report-lib") | .version')"
           for crate in isis-report-core isis-report-pdf isis-report-lib; do
-            cargo publish -p "$crate" --locked
+            if cargo info "$crate@$version" >/dev/null 2>&1; then
+              echo "$crate $version is already published; skipping"
+              continue
+            fi
+            attempt=1
+            while true; do
+              if cargo publish -p "$crate" --locked; then
+                break
+              fi
+              if [ "$attempt" -ge 5 ]; then
+                echo "::error::cannot publish $crate after $attempt attempts"
+                exit 1
+              fi
+              # The index can lag behind a fresh upload.
+              attempt=$((attempt + 1))
+              sleep 60
+            done
             # crates.io needs a moment before the next crate can resolve it.
             sleep 30
           done
