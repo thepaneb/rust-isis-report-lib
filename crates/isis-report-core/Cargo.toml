@@ -1,0 +1,17 @@
+[package]
+name = "isis-report-core"
+description = "Shared value model and logging helpers for isis-report"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true
+indexmap.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+unicode-general-category.workspace = true

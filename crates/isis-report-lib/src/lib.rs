@@ -60,7 +60,6 @@ pub(crate) mod export;
 pub(crate) mod formatting;
 pub mod inputs;
 pub(crate) mod layout;
-pub(crate) mod logging;
 #[cfg(feature = "mcp")]
 mod mcp;
 pub(crate) mod media;
@@ -74,7 +73,6 @@ pub(crate) mod pdf;
 mod pdf_attachments;
 #[cfg(feature = "pdf")]
 pub mod pdf_backend;
-pub(crate) mod pyops;
 #[cfg(feature = "python")]
 pub mod python;
 pub(crate) mod rendering;
@@ -86,7 +84,6 @@ pub(crate) mod tabular;
 pub(crate) mod text;
 mod themes;
 pub(crate) mod toon;
-pub(crate) mod value;
 #[cfg(all(feature = "wasm", target_arch = "wasm32"))]
 pub mod wasm;
 
@@ -144,7 +141,8 @@ pub use layout::{
     aggregate_values, assign_report_footnotes, build_report, collect_footnotes, color_domain, convert_data, convert_layout, infer_layout,
     is_template_format, split_layout_node, template_header_layout, AGGREGATIONS,
 };
-pub use logging::{log_value, log_value_with_limit, MAX_LOG_FIELD};
+pub use isis_report_core::logging::{log_value, log_value_with_limit, MAX_LOG_FIELD};
+pub(crate) use isis_report_core::logging;
 #[cfg(feature = "mcp")]
 pub use mcp::{handle, parse_payload, serve, PROTOCOL_VERSION};
 pub use media::{normalize_image_src, normalize_watermark, Watermark};
@@ -186,4 +184,6 @@ pub use skills::agent_skill;
 pub use text::{sanitize_html, sanitize_text, wrap_report_text, FOOTER, PREAMBLE};
 pub use themes::{normalize_theme, THEMES};
 pub use toon::{parse_toon, ToonParser};
-pub use value::Value;
+pub use isis_report_core::Value;
+pub(crate) use isis_report_core::value;
+pub(crate) use isis_report_core::pyops;

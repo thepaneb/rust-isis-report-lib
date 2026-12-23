@@ -3471,6 +3471,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
+name = "isis-report-core"
+version = "2.0.0"
+dependencies = [
+ "chrono",
+ "indexmap",
+ "rust_decimal",
+ "serde",
+ "serde_json",
+ "unicode-general-category",
+]
+
+[[package]]
 name = "isis-report-lib"
 version = "2.0.0"
 dependencies = [
@@ -3498,6 +3510,7 @@ dependencies = [
  "hmac",
  "icu",
  "indexmap",
+ "isis-report-core",
  "log",
  "lopdf 0.47.0",
  "minijinja 3.1.0",

@@ -241,7 +241,8 @@ lib: use inputs::from_duckdb_connection
 lib: use inputs::from_parquet
 lib: use inputs::from_sqlite_connection
 lib: use inputs::{from_excel, from_excel_reader, from_excel_reader_with_options, from_excel_with_options, ExcelOptions, ExcelSheet}
-lib: use logging::{log_value, log_value_with_limit, MAX_LOG_FIELD}
+lib: use isis_report_core::Value
+lib: use isis_report_core::logging::{log_value, log_value_with_limit, MAX_LOG_FIELD}
 lib: use mcp::{handle, parse_payload, serve, PROTOCOL_VERSION}
 lib: use media::{normalize_image_src, normalize_watermark, Watermark}
 lib: use options::{CsvOptions, RenderOptions, TextOptions, XlsxOptions}
@@ -257,10 +258,6 @@ lib: use skills::agent_skill
 lib: use text::{sanitize_html, sanitize_text, wrap_report_text, FOOTER, PREAMBLE}
 lib: use themes::{normalize_theme, THEMES}
 lib: use toon::{parse_toon, ToonParser}
-lib: use value::Value
-logging: const MAX_LOG_FIELD
-logging: fn log_value
-logging: fn log_value_with_limit
 mcp: const PROTOCOL_VERSION
 mcp: fn handle
 mcp: fn parse_payload
@@ -467,28 +464,6 @@ pdf_backend::pool: fn pdf_pool_stats
 pdf_backend::pool: fn shutdown_pdf_pool
 pdf_backend::render: fn is_host_allowed
 pdf_backend::render: fn validate_allowed_hosts
-pyops: enum PyOpError
-pyops: enum SortKey
-pyops: fn as_f64
-pyops: fn as_i64
-pyops: fn distinct_key
-pyops: fn parse_py_float
-pyops: fn parse_py_int
-pyops: fn py_cmp
-pyops: fn py_contains
-pyops: fn py_datetime_str
-pyops: fn py_eq
-pyops: fn py_float
-pyops: fn py_float_str
-pyops: fn py_int
-pyops: fn py_membership
-pyops: fn py_repr
-pyops: fn py_str
-pyops: fn py_string_repr
-pyops: fn py_truthy
-pyops: fn sort_key
-pyops: fn truthy
-pyops: type PyOpResult
 rendering: const TEMPLATE_CONTEXT
 rendering: fn inline_css_document
 rendering: fn lint_template
@@ -594,29 +569,6 @@ toon: fn new
 toon: fn parse
 toon: fn parse_toon
 toon: struct ToonParser
-value: enum Value
-value: fn as_array
-value: fn as_array_mut
-value: fn as_bool
-value: fn as_object
-value: fn as_object_mut
-value: fn as_str
-value: fn contains_key
-value: fn from_array
-value: fn from_json
-value: fn from_object
-value: fn get
-value: fn get_mut
-value: fn insert
-value: fn is_array
-value: fn is_null
-value: fn is_number
-value: fn is_object
-value: fn is_string
-value: fn object
-value: fn push
-value: fn to_json
-value: fn to_json_string
 wasm: fn generate_csv
 wasm: fn generate_json
 wasm: fn generate_jsonl

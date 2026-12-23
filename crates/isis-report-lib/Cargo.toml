@@ -117,6 +117,7 @@ pades-timestamp = ["pades", "underskrift/tsp", "dep:cms", "dep:der", "dep:x509-c
 cli = ["dep:clap", "dep:clap_complete", "dep:clap_mangen", "pdf", "xlsx", "email", "sign", "schema", "barcode"]
 
 [dependencies]
+isis-report-core = { version = "2.0.0", path = "../isis-report-core" }
 serde.workspace = true
 serde_json.workspace = true
 indexmap.workspace = true

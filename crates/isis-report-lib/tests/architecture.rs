@@ -26,11 +26,9 @@ const DOMAIN: &[&str] = &[
     "options",
     "payload",
     "pdf",
-    "pyops",
     "tabular",
     "text",
     "toon",
-    "value",
 ];
 
 /// Application services that orchestrate the domain.
@@ -42,7 +40,6 @@ const OUTER: &[&str] = &[
     "cli",
     "export",
     "inputs",
-    "logging",
     "mcp",
     "pades",
     "pdf_attachments",
