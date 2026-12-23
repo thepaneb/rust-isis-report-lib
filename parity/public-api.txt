@@ -543,7 +543,6 @@ service: fn crosstab_value
 service: fn meta_value
 service: fn new
 service: fn prepare
-service: fn prepare_report
 service: fn render_html
 service: fn render_pdf_prepared_with_profile
 service: fn render_prepared_html
@@ -560,6 +559,8 @@ service: fn with_template_name
 service: struct PreparedReport
 service: struct ReportService
 service: type TabularReportService
+service: use prepare::prepare_report
+service::prepare: fn prepare_report
 signing: const HMAC_MIN_KEY_BYTES
 signing: const MARKER
 signing: const SIGNATURE_VERSION
