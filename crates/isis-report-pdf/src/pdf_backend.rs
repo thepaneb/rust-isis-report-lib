@@ -3099,6 +3099,63 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires VERAPDF and UA2_CORPUS_DIR pointing to a folder of PDFs"]
+    fn verapdf_accepts_real_pdf_corpus() {
+        let Some(binary) = std::env::var_os("VERAPDF") else {
+            eprintln!("VERAPDF is not set; install veraPDF and set VERAPDF to its executable to run this test.");
+            return;
+        };
+        let Some(corpus_dir) = std::env::var_os("UA2_CORPUS_DIR") else {
+            eprintln!(
+                "UA2_CORPUS_DIR is not set; point it to a folder of real PDFs to validate (optional UA2_CORPUS_FLAVOUR, default ua2)."
+            );
+            return;
+        };
+        let flavour = std::env::var("UA2_CORPUS_FLAVOUR").unwrap_or_else(|_| "ua2".to_string());
+        let mut pdfs = Vec::new();
+        let mut stack = vec![std::path::PathBuf::from(corpus_dir)];
+        while let Some(dir) = stack.pop() {
+            let entries = std::fs::read_dir(&dir).unwrap_or_else(|error| panic!("cannot read corpus directory {}: {error}", dir.display()));
+            for entry in entries {
+                let entry = entry.unwrap();
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+                {
+                    pdfs.push(path);
+                }
+            }
+        }
+        pdfs.sort();
+        assert!(!pdfs.is_empty(), "no PDF files found under UA2_CORPUS_DIR");
+        let mut failures = Vec::new();
+        for path in &pdfs {
+            let output = std::process::Command::new(&binary)
+                .args(["--flavour", &flavour, "--format", "text"])
+                .arg(path)
+                .output()
+                .unwrap_or_else(|error| panic!("cannot run VERAPDF for {}: {error}", path.display()));
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            if !output.status.success() {
+                failures.push(format!("{}\n{stdout}\n{stderr}", path.display()));
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "veraPDF ({flavour}) rejected {} of {} real corpus PDF(s):\n\n{}",
+            failures.len(),
+            pdfs.len(),
+            failures.join("\n---\n")
+        );
+        eprintln!("veraPDF ({flavour}) accepted {} real corpus PDF(s)", pdfs.len());
+    }
+
+    #[test]
     #[ignore = "requires Chromium and VERAPDF pointing to the veraPDF executable"]
     fn verapdf_accepts_pdfa_output() {
         let Some(binary) = std::env::var_os("VERAPDF") else {
