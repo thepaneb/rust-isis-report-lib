@@ -2825,7 +2825,92 @@ mod tests {
             "data": [{"item": "A", "value": -1.0}, {"item": "B", "value": 2.0}]
         });
 
-        vec![("board", board), ("rtl", rtl), ("long", long), ("media", media), ("notes", notes)]
+        let ptbr = serde_json::json!({
+            "meta": {
+                "title": "Relatório Mensal de Vendas",
+                "sub_title": "Região Sul — resultado consolidado",
+                "company": "ACME Brasil",
+                "locale": "pt-BR",
+                "currency": "BRL",
+                "source_note": "Dados ilustrativos para validação de acessibilidade.",
+                "watermark": "CONFIDENCIAL"
+            },
+            "sections": [
+                {"type": "toc", "title": "Sumário"},
+                {"type": "text", "title": "Destaques", "paragraphs": [
+                    "A receita cresceu 12% no mês, puxada por São Paulo e Curitiba.",
+                    "A inadimplência caiu para 1,8%."
+                ]},
+                {"type": "kpi", "title": "Indicadores", "items": [
+                    {"label": "Receita", "value": 1250000.0, "format_mask": "currency"},
+                    {"label": "Pedidos", "value": 342, "format_mask": "int"},
+                    {"label": "Inadimplência", "value": 0.018, "format_mask": "percent"}
+                ]},
+                {"type": "table", "title": "Vendas por produto", "layout": {
+                    "produto": {"label": "Produto", "format_mask": "str", "alignment": "left"},
+                    "unidades": {"label": "Unidades", "format_mask": "int", "alignment": "right", "aggregate": "sum"},
+                    "receita": {"label": "Receita", "format_mask": "currency", "alignment": "right", "aggregate": "sum"},
+                    "margem": {"label": "Margem", "format_mask": "percent", "alignment": "right", "aggregate": "avg"}
+                }, "data": [
+                    {"produto": "Análise", "unidades": 120, "receita": 450000.0, "margem": 0.31},
+                    {"produto": "Consultoria", "unidades": 80, "receita": 520000.0, "margem": 0.28},
+                    {"produto": "Suporte", "unidades": 142, "receita": 280000.0, "margem": 0.25}
+                ]},
+                {"type": "chart", "title": "Receita por mês", "chart": {
+                    "kind": "bar",
+                    "labels": ["Jan", "Fev", "Mar", "Abr"],
+                    "values": [900000, 980000, 1100000, 1250000],
+                    "color": "#0A2F46"
+                }},
+                {"type": "text", "title": "Observações", "paragraphs": [
+                    "Valores preliminares.",
+                    "Revisar antes da publicação."
+                ]}
+            ]
+        });
+
+        let wide_rows: Vec<serde_json::Value> = (0..40)
+            .map(|index| {
+                serde_json::json!({
+                    "id": index + 1,
+                    "name": format!("Item {}", index + 1),
+                    "c1": index as f64 * 1.1,
+                    "c2": index as f64 * 1.2,
+                    "c3": index as f64 * 1.3,
+                    "c4": index as f64 * 1.4,
+                    "c5": index as f64 * 5.0,
+                    "c6": index as f64 * 4.8,
+                    "c7": 0.04,
+                    "status": if index % 2 == 0 { "ok" } else { "review" }
+                })
+            })
+            .collect();
+        let wide = serde_json::json!({
+            "meta": {"title": "Wide Matrix", "locale": "en-US"},
+            "layout": {
+                "id": {"label": "ID", "format_mask": "int"},
+                "name": {"label": "Name", "format_mask": "str"},
+                "c1": {"label": "Q1", "format_mask": "float", "alignment": "right"},
+                "c2": {"label": "Q2", "format_mask": "float", "alignment": "right"},
+                "c3": {"label": "Q3", "format_mask": "float", "alignment": "right"},
+                "c4": {"label": "Q4", "format_mask": "float", "alignment": "right"},
+                "c5": {"label": "YTD", "format_mask": "float", "alignment": "right"},
+                "c6": {"label": "Budget", "format_mask": "float", "alignment": "right"},
+                "c7": {"label": "Var", "format_mask": "percent", "alignment": "right"},
+                "status": {"label": "Status", "format_mask": "str"}
+            },
+            "data": wide_rows
+        });
+
+        vec![
+            ("board", board),
+            ("rtl", rtl),
+            ("long", long),
+            ("media", media),
+            ("notes", notes),
+            ("ptbr", ptbr),
+            ("wide", wide),
+        ]
     }
 
     #[test]
@@ -2955,6 +3040,7 @@ mod tests {
 <ul><li>Outer<ul><li>Inner one</li><li>Inner two</li></ul></li><li>Second</li></ul>
 <ol><li><p>Paragraph inside item</p></li><li>Plain</li></ol>
 <figure><img alt="Sample chart" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" /><figcaption>Sample chart</figcaption></figure>
+<p>See <a href="https://example.com/report">the source report</a> for details.</p>
 </body></html>"##;
         let html_pdf = futures::executor::block_on(render_html_to_pdf_with_metadata_attachments_and_toc_ua2(
             html,
