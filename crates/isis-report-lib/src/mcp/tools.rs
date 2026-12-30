@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn schema(properties: &[(&str, &str, bool)], required: &[&str]) -> Value {
+pub(crate) fn schema(properties: &[(&str, &str, bool)], required: &[&str]) -> Value {
     let mut fields = IndexMap::new();
     for (name, kind, _) in properties {
         fields.insert(
@@ -18,7 +18,7 @@ pub(super) fn schema(properties: &[(&str, &str, bool)], required: &[&str]) -> Va
     ]))
 }
 
-pub(super) fn tool(name: &str, description: &str, properties: &[(&str, &str, bool)], required: &[&str]) -> Value {
+pub(crate) fn tool(name: &str, description: &str, properties: &[(&str, &str, bool)], required: &[&str]) -> Value {
     Value::Object(IndexMap::from([
         ("name".to_string(), Value::String(name.to_string())),
         ("description".to_string(), Value::String(description.to_string())),
@@ -26,7 +26,7 @@ pub(super) fn tool(name: &str, description: &str, properties: &[(&str, &str, boo
     ]))
 }
 
-pub(super) fn tools() -> Vec<Value> {
+pub(crate) fn tools() -> Vec<Value> {
     let payload = [("payload", "string", true)];
     let mut items = vec![
         tool(
@@ -112,7 +112,7 @@ pub(super) fn tools() -> Vec<Value> {
     items
 }
 
-pub(super) fn call_tool(params: &Value) -> Result<String> {
+pub(crate) fn call_tool(params: &Value) -> Result<String> {
     let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
     let arguments = params.get("arguments").cloned().unwrap_or(Value::Null);
     if name == "payload_schema" {
@@ -218,7 +218,7 @@ pub(super) fn call_tool(params: &Value) -> Result<String> {
     }
 }
 
-pub(super) fn optional_limit_argument(arguments: &Value, name: &str) -> Result<Option<usize>> {
+pub(crate) fn optional_limit_argument(arguments: &Value, name: &str) -> Result<Option<usize>> {
     let Some(value) = arguments.get(name).filter(|value| !value.is_null()) else {
         return Ok(None);
     };
@@ -231,7 +231,7 @@ pub(super) fn optional_limit_argument(arguments: &Value, name: &str) -> Result<O
 }
 
 #[cfg(feature = "barcode")]
-pub(super) fn optional_u32_argument(arguments: &Value, name: &str, default: u32) -> Result<u32> {
+pub(crate) fn optional_u32_argument(arguments: &Value, name: &str, default: u32) -> Result<u32> {
     let Some(value) = arguments.get(name).filter(|value| !value.is_null()) else {
         return Ok(default);
     };

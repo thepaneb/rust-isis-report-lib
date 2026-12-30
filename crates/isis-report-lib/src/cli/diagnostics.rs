@@ -34,12 +34,12 @@ pub(super) fn run_skill(output: Option<&Path>) -> Result<()> {
     Ok(())
 }
 
-fn validation_json(report: &Value) -> Result<String> {
+pub(super) fn validation_json(report: &Value) -> Result<String> {
     serde_json::to_string_pretty(&report.to_json())
         .map_err(|error| Error::option_field("json", format!("Cannot encode the validation report as JSON: {error}")))
 }
 
-fn print_validation_text(summary: &Value) {
+pub(super) fn print_validation_text(summary: &Value) {
     if summary.get("valid").and_then(Value::as_bool).unwrap_or(true) {
         println!("valid");
     } else {

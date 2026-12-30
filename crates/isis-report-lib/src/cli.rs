@@ -1442,7 +1442,7 @@ fn run_render(args: RenderArgs) -> Result<()> {
 }
 
 mod diagnostics;
-use diagnostics::{run_skill, run_structure};
+use diagnostics::{print_validation_text, run_skill, run_structure, validation_json};
 
 #[allow(clippy::too_many_arguments)] // keeps the CLI flags explicit at both dispatch sites
 fn run_validate(
