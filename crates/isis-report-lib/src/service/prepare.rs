@@ -119,12 +119,32 @@ pub(super) fn prepare_sections(sections: &[IndexMap<String, Value>], _meta: &Met
                         ))
                     }
                 };
+                if let Some(group_by) = section.get("group_by") {
+                    crate::payload::validate_group_by_value(group_by, "sections.table.group_by")?;
+                    if !layout_raw.is_empty() {
+                        let names = group_by.as_array().cloned().unwrap_or_default();
+                        for name in names {
+                            let Some(name) = name.as_str() else {
+                                continue;
+                            };
+                            if !layout_raw.contains_key(name) {
+                                return Err(Error::option_field(
+                                    "sections.table.group_by",
+                                    format!("Unknown group_by field {name:?} (not present in layout)"),
+                                ));
+                            }
+                        }
+                    }
+                }
                 let (dataset, layout) = build_report(&data, &layout_raw)?;
                 let mut entry = IndexMap::new();
                 entry.insert("type".to_string(), Value::String("table".to_string()));
                 entry.insert("title".to_string(), section.get("title").cloned().unwrap_or(Value::Null));
                 entry.insert("dataset".to_string(), dataset);
                 entry.insert("layout".to_string(), layout);
+                if let Some(group_by) = section.get("group_by") {
+                    entry.insert("group_by".to_string(), group_by.clone());
+                }
                 if let Some(empty_text) = section.get("empty_text").and_then(Value::as_str) {
                     if !empty_text.is_empty() {
                         entry.insert("empty_text".to_string(), Value::String(empty_text.to_string()));

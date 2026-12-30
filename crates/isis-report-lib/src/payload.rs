@@ -50,6 +50,8 @@ pub struct Payload {
     pub layout: Option<IndexMap<String, Value>>,
     /// Validated data rows.
     pub data: Vec<Value>,
+    /// Optional row-grouping field names for flat table reports.
+    pub group_by: Option<Vec<String>>,
     /// `None` means the key was absent; `Some` means it was present (possibly
     /// null or empty), which switches the pipeline to composed sections.
     pub sections: Option<Vec<IndexMap<String, Value>>>,
@@ -113,6 +115,47 @@ fn is_string_or_null(value: &Value) -> bool {
     matches!(value, Value::String(_) | Value::Null)
 }
 
+pub(crate) fn validate_group_by_value(value: &Value, field: &str) -> Result<()> {
+    let Some(items) = value.as_array() else {
+        return Err(Error::option_field(
+            field,
+            format!("Invalid {field} (must be a list of field names)"),
+        ));
+    };
+    if items.is_empty() {
+        return Err(Error::option_field(field, format!("Invalid {field} (must be a non-empty list)")));
+    }
+    for (index, item) in items.iter().enumerate() {
+        match item.as_str() {
+            Some(name) if !name.is_empty() => {}
+            _ => {
+                return Err(Error::option_field(
+                    format!("{field}.{index}"),
+                    format!("Invalid {field}.{index} (must be a non-empty string)"),
+                ))
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_group_by_shape(value: &Value, field: &str, problems: &mut Problems) {
+    let Some(items) = value.as_array() else {
+        problems.push(field, "Input should be a valid list");
+        return;
+    };
+    if items.is_empty() {
+        problems.push(field, "Input should be a non-empty list");
+        return;
+    }
+    for (index, item) in items.iter().enumerate() {
+        match item.as_str() {
+            Some(name) if !name.is_empty() => {}
+            _ => problems.push(&format!("{field}.{index}"), "Input should be a valid non-empty string"),
+        }
+    }
+}
+
 fn validate_meta(meta: &Value, problems: &mut Problems) {
     if meta.is_null() {
         return;
@@ -172,7 +215,7 @@ pub fn validate_payload_shape(payload: &Value) -> Result<()> {
     };
     let mut problems = Problems::default();
     for key in object.keys() {
-        if !matches!(key.as_str(), "meta" | "layout" | "data" | "sections") {
+        if !matches!(key.as_str(), "meta" | "layout" | "data" | "sections" | "group_by") {
             problems.push(key, "Extra inputs are not permitted");
         }
     }
@@ -202,6 +245,9 @@ pub fn validate_payload_shape(payload: &Value) -> Result<()> {
                 _ => problems.push("sections", "Input should be a valid list"),
             }
         }
+    }
+    if let Some(group_by) = object.get("group_by") {
+        validate_group_by_shape(group_by, "group_by", &mut problems);
     }
     problems.finish()
 }
@@ -404,6 +450,31 @@ pub fn normalize_payload(payload: &Value, operator_limits: Option<Limits>) -> Re
 
     let layout = object.get("layout").and_then(Value::as_object).cloned();
     let data = object.get("data").and_then(Value::as_array).cloned().unwrap_or_default();
+    let group_by = match object.get("group_by") {
+        None => None,
+        Some(value) => {
+            let names: Vec<String> = value
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|item| item.as_str().map(str::to_string))
+                .collect();
+            if let Some(layout) = &layout {
+                if !layout.is_empty() {
+                    for name in &names {
+                        if !layout.contains_key(name) {
+                            return Err(Error::option_field(
+                                "group_by",
+                                format!("Unknown group_by field {name:?} (not present in layout)"),
+                            ));
+                        }
+                    }
+                }
+            }
+            Some(names)
+        }
+    };
     let sections = if object.contains_key("sections") {
         Some(
             object
@@ -423,6 +494,7 @@ pub fn normalize_payload(payload: &Value, operator_limits: Option<Limits>) -> Re
         meta,
         layout,
         data,
+        group_by,
         sections,
         payload_limits,
     })
@@ -662,5 +734,38 @@ mod tests {
         let payload = value(json!({"meta": {"title": "T"}, "data": []}));
         let error = check_quotas(&payload, Limits::new(None, Some(1))).unwrap_err();
         assert!(error.to_string().contains("max_bytes limit"));
+    }
+
+    #[test]
+    fn group_by_shape_and_field_validation() {
+        let payload = normalize_payload(
+            &value(json!({
+                "meta": {"title": "T"},
+                "layout": {"region": {"label": "Region", "format_mask": "str"}, "amount": {"label": "Amount", "format_mask": "float"}},
+                "data": [{"region": "S", "amount": 1.0}],
+                "group_by": ["region"]
+            })),
+            None,
+        )
+        .unwrap();
+        assert_eq!(payload.group_by, Some(vec!["region".to_string()]));
+
+        let bad_shape = normalize_payload(
+            &value(json!({"layout": {"region": {"label": "Region"}}, "data": [], "group_by": "region"})),
+            None,
+        )
+        .unwrap_err();
+        assert!(bad_shape.to_string().contains("group_by"), "{bad_shape}");
+
+        let bad_field = normalize_payload(
+            &value(json!({
+                "layout": {"region": {"label": "Region"}},
+                "data": [],
+                "group_by": ["missing"]
+            })),
+            None,
+        )
+        .unwrap_err();
+        assert!(bad_field.to_string().contains("Unknown group_by field"), "{bad_field}");
     }
 }

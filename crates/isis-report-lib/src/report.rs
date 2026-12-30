@@ -931,4 +931,34 @@ mod tests {
         }
         crate::pdf_backend::shutdown_pdf_pool();
     }
+
+    #[test]
+    fn section_group_by_is_validated() {
+        let payload = json!({
+            "meta": {"title": "T"},
+            "sections": [{
+                "type": "table",
+                "layout": {"region": {"label": "Region", "format_mask": "str"}, "amount": {"label": "Amount", "format_mask": "float"}},
+                "group_by": ["region"],
+                "data": [{"region": "S", "amount": 1.0}]
+            }]
+        });
+        let report = Report::from_value(Value::from_json(payload)).unwrap();
+        let section = report.prepared.dataset.get("sections").and_then(Value::as_array).unwrap()[0]
+            .as_object()
+            .unwrap();
+        assert_eq!(section.get("group_by").and_then(Value::as_array).unwrap().len(), 1);
+
+        let bad = json!({
+            "meta": {"title": "T"},
+            "sections": [{
+                "type": "table",
+                "layout": {"region": {"label": "Region", "format_mask": "str"}},
+                "group_by": ["missing"],
+                "data": [{"region": "S"}]
+            }]
+        });
+        let error = Report::from_value(Value::from_json(bad)).unwrap_err();
+        assert!(error.to_string().contains("Unknown group_by field"), "{error}");
+    }
 }
