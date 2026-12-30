@@ -189,8 +189,8 @@ pub(super) const FULGUR_CAPABILITIES: PdfBackendCapabilities = PdfBackendCapabil
     name: "Fulgur",
     pdf_ua: true,
     pdf_a: true,
-    attachments: false,
-    encryption: false,
+    attachments: true,
+    encryption: true,
     metadata: true,
     page_ranges: false,
     scale: false,
@@ -527,7 +527,8 @@ mod tests {
         )
         .unwrap();
 
-        // Fulgur supports UA/PDF-A post-processing but not attachments/encryption/runtime controls.
+        // Fulgur supports UA/PDF-A post-processing plus attachments/encryption via post-processing,
+        // but not runtime controls.
         let fulgur_options = PdfOptions::default().with_display_header_footer(false);
         validate_pdf_request_for_caps(
             FULGUR_CAPABILITIES,
@@ -538,6 +539,28 @@ mod tests {
             Some(PdfAConformance::A2b),
             no_attachments,
             no_encryption,
+        )
+        .unwrap();
+        validate_pdf_request_for_caps(
+            FULGUR_CAPABILITIES,
+            &fulgur_options,
+            &PdfMetadata::default(),
+            false,
+            false,
+            None,
+            &[PdfAttachment::new("a.txt", "text/plain", b"x".to_vec())],
+            no_encryption,
+        )
+        .unwrap();
+        validate_pdf_request_for_caps(
+            FULGUR_CAPABILITIES,
+            &fulgur_options,
+            &PdfMetadata::default(),
+            false,
+            false,
+            None,
+            no_attachments,
+            Some(&PdfEncryption::new("u", "o")),
         )
         .unwrap();
         let err = validate_pdf_request_for_caps(
@@ -555,30 +578,6 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.to_string().contains("debug_dir"), "{err}");
-        let err = validate_pdf_request_for_caps(
-            FULGUR_CAPABILITIES,
-            &options,
-            &PdfMetadata::default(),
-            false,
-            false,
-            None,
-            &[PdfAttachment::new("a.txt", "text/plain", b"x".to_vec())],
-            no_encryption,
-        )
-        .unwrap_err();
-        assert!(err.to_string().contains("attachments"), "{err}");
-        let err = validate_pdf_request_for_caps(
-            FULGUR_CAPABILITIES,
-            &options,
-            &PdfMetadata::default(),
-            false,
-            false,
-            None,
-            no_attachments,
-            Some(&PdfEncryption::new("u", "o")),
-        )
-        .unwrap_err();
-        assert!(err.to_string().contains("encryption"), "{err}");
 
         // WeasyPrint is most restricted.
         let err = validate_pdf_request_for_caps(

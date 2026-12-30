@@ -1,9 +1,9 @@
 //! Experimental pure-Rust HTML to PDF backend (fulgur + Blitz + Krilla).
 //!
 //! This is the spike described in the book: it covers HTML/CSS rendering and
-//! page setup. PDF/UA-1 metadata/artifact post-processing is applied through the
-//! shared lopdf pipeline; PDF/A, PDF/UA-2, attachments and encryption still
-//! require the Chromium backend.
+//! page setup. PDF/UA/PDF-A metadata, tagging repairs, attachments and
+//! encryption are applied through the shared lopdf post-processing pipeline;
+//! browser-only runtime controls still require the Chromium backend.
 
 use super::*;
 
@@ -106,9 +106,9 @@ fn render_fulgur(request: PdfRenderRequest<'_>) -> Result<Vec<u8>, PdfError> {
         request.pdf_ua,
         request.pdf_ua2,
         request.pdf_a,
-        &[],
+        request.attachments,
         request.toc,
-        None,
+        request.encryption,
     )
 }
 
@@ -274,6 +274,35 @@ mod tests {
     }
 
     #[test]
+    fn attachments_and_encryption_use_shared_post_processing() {
+        let options = PdfOptions::default().with_display_header_footer(false);
+        let metadata = PdfMetadata::new().with_title("Hello").with_language("en-US");
+        let toc = BTreeMap::new();
+        let attachment = PdfAttachment::new("note.txt", "text/plain", b"hello".to_vec());
+        let encryption = PdfEncryption::new("user", "owner");
+        let request = PdfRenderRequest {
+            html: "<h1>Hello</h1><p>World</p>",
+            options: &options,
+            metadata: &metadata,
+            pdf_ua: false,
+            pdf_ua2: false,
+            pdf_a: None,
+            attachments: std::slice::from_ref(&attachment),
+            toc: &toc,
+            encryption: Some(&encryption),
+        };
+        let pdf = render(request).unwrap();
+        let names: Vec<String> = isis_report_lib::list_pdf_attachments_with_password(&pdf, Some("owner"))
+            .unwrap()
+            .into_iter()
+            .map(|attachment| attachment.name)
+            .collect();
+        assert_eq!(names, vec!["note.txt".to_string()]);
+        let security = isis_report_lib::inspect_pdf_security(&pdf, Some("owner")).unwrap();
+        assert!(security.encrypted);
+    }
+
+    #[test]
     fn rejects_unsupported_render_options() {
         #[allow(clippy::too_many_arguments)]
         fn check(
@@ -303,11 +332,8 @@ mod tests {
         let metadata = PdfMetadata::default();
         let toc = BTreeMap::new();
         let base = PdfOptions::default().with_display_header_footer(false);
-        // PDF/UA-2 is now post-processed instead of rejected by the backend.
-        let attachment = PdfAttachment::new("a.txt", "text/plain", b"x".to_vec());
-        check(&base, &metadata, &toc, false, &[attachment], None, "attachments");
-        let encryption = PdfEncryption::new("user", "owner");
-        check(&base, &metadata, &toc, false, &[], Some(&encryption), "encryption");
+        // PDF/UA-2, attachments and encryption are handled by the shared
+        // post-processing layer, not rejected by the renderer.
         let hosts = PdfOptions {
             allowed_hosts: Some(vec!["example.com".to_string()]),
             ..base.clone()

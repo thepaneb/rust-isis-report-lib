@@ -24,7 +24,7 @@ Updated after the `2.1.0` release.
 - Trusted Publishing (OIDC) is active; the long-lived crates.io token secret
   has been removed.
 - Default branch: `main`; releases are tag-driven (`vX.Y.Z`).
-- **614 Rust test entries**, including **11 doctests**; the Python suite has
+- **615 Rust test entries**, including **11 doctests**; the Python suite has
   **38 files / 743 tests** mapped in the [parity audit](parity.md).
 - Line coverage: **95.87%** locally with `--include-ignored` (`pdf_backend` 91.17%, `structure.rs` 94.21%, `inspect.rs` 97.65%, `pool.rs` 91.10%, `render.rs` 88.79%, `weasyprint.rs` 96.27%, `pades.rs` 93.92%, `fulgur_backend.rs` 99.62%, `python.rs` 98.95%; the previous CI reference with the optional veraPDF tests was 96.20%); the CI gate is 90%.
 - Rustdoc: `#![warn(missing_docs)]` with **zero missing docs** under default and
@@ -120,7 +120,7 @@ Updated after the `2.1.0` release.
 
 ### Performance and determinism
 
-- Close the fulgur conformance gap (board pack/RTL/long/media/notes pass veraPDF UA-1, and board pack passes PDF/A-2a/2b/3b and PDF/UA-2 after shared post-processing; fulgur's own UA validator is bypassed because it rejects valid optional headings; attachments and encryption remain unsupported) and adopt it as the official alternative backend.
+- Close the fulgur conformance gap (board pack/RTL/long/media/notes pass veraPDF UA-1, and board pack passes PDF/A-2a/2b/3b and PDF/UA-2 after shared post-processing; fulgur's own UA validator is bypassed because it rejects valid optional headings; attachments and encryption use the shared post-processing) and adopt it as the official alternative backend.
 
 ### Documentation and community
 
