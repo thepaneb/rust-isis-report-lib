@@ -119,32 +119,31 @@ pub(super) fn prepare_sections(sections: &[IndexMap<String, Value>], _meta: &Met
                         ))
                     }
                 };
-                if let Some(group_by) = section.get("group_by") {
+                let (dataset, layout) = if let Some(group_by) = section.get("group_by") {
                     crate::payload::validate_group_by_value(group_by, "sections.table.group_by")?;
-                    if !layout_raw.is_empty() {
-                        let names = group_by.as_array().cloned().unwrap_or_default();
-                        for name in names {
-                            let Some(name) = name.as_str() else {
-                                continue;
-                            };
-                            if !layout_raw.contains_key(name) {
-                                return Err(Error::option_field(
-                                    "sections.table.group_by",
-                                    format!("Unknown group_by field {name:?} (not present in layout)"),
-                                ));
-                            }
-                        }
+                    if layout_raw.is_empty() {
+                        return Err(Error::option_field(
+                            "sections.table.group_by",
+                            "Invalid group_by (requires an explicit layout)",
+                        ));
                     }
-                }
-                let (dataset, layout) = build_report(&data, &layout_raw)?;
+                    let names: Vec<String> = group_by
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter_map(|item| item.as_str().map(str::to_string))
+                        .collect();
+                    let (grouped_data, grouped_layout) = apply_group_by_flat(&data, &layout_raw, &names)?;
+                    build_report(&grouped_data, &grouped_layout)?
+                } else {
+                    build_report(&data, &layout_raw)?
+                };
                 let mut entry = IndexMap::new();
                 entry.insert("type".to_string(), Value::String("table".to_string()));
                 entry.insert("title".to_string(), section.get("title").cloned().unwrap_or(Value::Null));
                 entry.insert("dataset".to_string(), dataset);
                 entry.insert("layout".to_string(), layout);
-                if let Some(group_by) = section.get("group_by") {
-                    entry.insert("group_by".to_string(), group_by.clone());
-                }
                 if let Some(empty_text) = section.get("empty_text").and_then(Value::as_str) {
                     if !empty_text.is_empty() {
                         entry.insert("empty_text".to_string(), Value::String(empty_text.to_string()));
@@ -419,8 +418,16 @@ pub fn prepare_report(payload: &Value, operator_limits: Option<Limits>) -> Resul
 
     let data = &payload.data;
     let layout_raw = payload.layout.as_ref().filter(|layout| !layout.is_empty());
+    let group_by = payload.group_by.as_deref();
     let (mut dataset, mut layout) = if let Some(layout_raw) = layout_raw {
-        build_report(data, layout_raw)?
+        if let Some(group_by) = group_by {
+            let (grouped_data, grouped_layout) = apply_group_by_flat(data, layout_raw, group_by)?;
+            build_report(&grouped_data, &grouped_layout)?
+        } else {
+            build_report(data, layout_raw)?
+        }
+    } else if group_by.is_some() {
+        return Err(Error::option_field("group_by", "Invalid group_by (requires an explicit layout)"));
     } else if is_template_format(data) {
         let layout = template_header_layout(data)?;
         let mut dataset = IndexMap::new();
@@ -463,6 +470,78 @@ pub fn prepare_report(payload: &Value, operator_limits: Option<Limits>) -> Resul
         layout,
         meta: payload.meta,
     })
+}
+
+fn apply_group_by_flat(
+    data: &[Value],
+    layout_raw: &IndexMap<String, Value>,
+    group_by: &[String],
+) -> Result<(Vec<Value>, IndexMap<String, Value>)> {
+    if group_by.len() != 1 {
+        return Err(Error::option_field(
+            "group_by",
+            "Invalid group_by (only a single field is supported in this MVP)",
+        ));
+    }
+    let group_field = &group_by[0];
+    if !layout_raw.contains_key(group_field) {
+        return Err(Error::option_field(
+            "group_by",
+            format!("Unknown group_by field {group_field:?} (not present in layout)"),
+        ));
+    }
+
+    let mut group_layout = IndexMap::new();
+    let mut detail_layout = IndexMap::new();
+    for (key, value) in layout_raw {
+        if key == group_field {
+            group_layout.insert(key.clone(), value.clone());
+        } else if key.starts_with('$') {
+            // keep options at top level
+            group_layout.insert(key.clone(), value.clone());
+        } else {
+            detail_layout.insert(key.clone(), value.clone());
+        }
+    }
+    if detail_layout.is_empty() {
+        return Err(Error::option_field(
+            "group_by",
+            "Invalid group_by (at least one non-group detail field is required)",
+        ));
+    }
+
+    let mut buckets: IndexMap<String, (Value, Vec<Value>)> = IndexMap::new();
+    let mut order: Vec<String> = Vec::new();
+    for row in data {
+        let Some(row_obj) = row.as_object() else {
+            return Err(Error::option_field("data", "Invalid data record (must be an object)"));
+        };
+        let key_value = row_obj.get(group_field).cloned().unwrap_or(Value::Null);
+        let bucket_key = crate::pyops::py_repr(&key_value);
+        if !buckets.contains_key(&bucket_key) {
+            order.push(bucket_key.clone());
+            buckets.insert(bucket_key.clone(), (key_value, Vec::new()));
+        }
+        let mut detail = IndexMap::new();
+        for (key, value) in row_obj {
+            if key != group_field {
+                detail.insert(key.clone(), value.clone());
+            }
+        }
+        buckets.get_mut(&bucket_key).unwrap().1.push(Value::Object(detail));
+    }
+
+    let mut grouped_data = Vec::new();
+    for key in order {
+        let (key_value, details) = buckets.remove(&key).unwrap();
+        let mut row = IndexMap::new();
+        row.insert(group_field.clone(), key_value);
+        row.insert("detail".to_string(), Value::Array(details));
+        grouped_data.push(Value::Object(row));
+    }
+
+    group_layout.insert("detail".to_string(), Value::Object(detail_layout));
+    Ok((grouped_data, group_layout))
 }
 
 fn svg_with_title(svg: &str, title: &str) -> String {

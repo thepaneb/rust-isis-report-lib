@@ -933,6 +933,27 @@ mod tests {
     }
 
     #[test]
+    fn group_by_groups_flat_rows() {
+        let report = Report::from_value(Value::from_json(json!({
+            "meta": {"title": "T"},
+            "layout": {
+                "region": {"label": "Region", "format_mask": "str"},
+                "customer": {"label": "Customer", "format_mask": "str"},
+                "amount": {"label": "Amount", "format_mask": "int"}
+            },
+            "group_by": ["region"],
+            "data": [
+                {"region": "S", "customer": "A", "amount": 1},
+                {"region": "S", "customer": "B", "amount": 2},
+                {"region": "N", "customer": "C", "amount": 3}
+            ]
+        })))
+        .unwrap();
+        let groups = report.prepared.dataset.get("groups").and_then(Value::as_array).unwrap();
+        assert_eq!(groups.len(), 2);
+    }
+
+    #[test]
     fn section_group_by_is_validated() {
         let payload = json!({
             "meta": {"title": "T"},
@@ -940,14 +961,19 @@ mod tests {
                 "type": "table",
                 "layout": {"region": {"label": "Region", "format_mask": "str"}, "amount": {"label": "Amount", "format_mask": "float"}},
                 "group_by": ["region"],
-                "data": [{"region": "S", "amount": 1.0}]
+                "data": [{"region": "S", "amount": 1.0}, {"region": "S", "amount": 2.0}]
             }]
         });
         let report = Report::from_value(Value::from_json(payload)).unwrap();
         let section = report.prepared.dataset.get("sections").and_then(Value::as_array).unwrap()[0]
             .as_object()
             .unwrap();
-        assert_eq!(section.get("group_by").and_then(Value::as_array).unwrap().len(), 1);
+        let groups = section
+            .get("dataset")
+            .and_then(|v| v.get("groups"))
+            .and_then(Value::as_array)
+            .unwrap();
+        assert_eq!(groups.len(), 1);
 
         let bad = json!({
             "meta": {"title": "T"},
