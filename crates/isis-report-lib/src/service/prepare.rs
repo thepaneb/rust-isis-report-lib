@@ -533,7 +533,7 @@ fn apply_group_by_flat(
 
     let mut grouped_data = Vec::new();
     for key in order {
-        let (key_value, details) = buckets.remove(&key).unwrap();
+        let (key_value, details) = buckets.shift_remove(&key).unwrap();
         let mut row = IndexMap::new();
         row.insert(group_field.clone(), key_value);
         row.insert("detail".to_string(), Value::Array(details));
