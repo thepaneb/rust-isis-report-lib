@@ -717,6 +717,7 @@ pub fn payload_schema() -> serde_json::Value {
             "meta": {"anyOf": [{"$ref": "#/$defs/MetaInfo"}, {"type": "null"}]},
             "layout": {"anyOf": [{"type": "object"}, {"type": "null"}]},
             "data": {"type": "array", "items": {}},
+            "group_by": {"anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "null"}]},
             "sections": {"anyOf": [{"type": "array", "items": {"type": "object"}}, {"type": "null"}]}
         },
         "additionalProperties": false,
