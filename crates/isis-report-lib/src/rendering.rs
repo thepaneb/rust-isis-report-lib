@@ -644,9 +644,12 @@ mod tests {
         assert!(html.contains("<colgroup>"), "{html}");
         assert!(html.contains("<col style=\"width: 12ch\"/>"), "{html}");
 
-        let payload = value(json!({"meta": {}, "layout": {"a": {"label": "A", "width": 0}}, "data": [{"a": 1}]}));
-        let error = crate::api::generate_pdf(&payload, None).unwrap_err();
-        assert!(error.to_string().contains("width"), "{error}");
+        #[cfg(feature = "pdf")]
+        {
+            let payload = value(json!({"meta": {}, "layout": {"a": {"label": "A", "width": 0}}, "data": [{"a": 1}]}));
+            let error = crate::api::generate_pdf(&payload, None).unwrap_err();
+            assert!(error.to_string().contains("width"), "{error}");
+        }
     }
 
     #[test]
