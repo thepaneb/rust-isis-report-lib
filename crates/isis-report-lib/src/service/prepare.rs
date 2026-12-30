@@ -477,29 +477,27 @@ fn apply_group_by_flat(
     layout_raw: &IndexMap<String, Value>,
     group_by: &[String],
 ) -> Result<(Vec<Value>, IndexMap<String, Value>)> {
-    if group_by.len() != 1 {
-        return Err(Error::option_field(
-            "group_by",
-            "Invalid group_by (only a single field is supported in this MVP)",
-        ));
+    if group_by.is_empty() {
+        return Err(Error::option_field("group_by", "Invalid group_by (must not be empty)"));
     }
-    let group_field = &group_by[0];
-    if !layout_raw.contains_key(group_field) {
-        return Err(Error::option_field(
-            "group_by",
-            format!("Unknown group_by field {group_field:?} (not present in layout)"),
-        ));
+    let mut seen = std::collections::HashSet::new();
+    for field in group_by {
+        if !layout_raw.contains_key(field) {
+            return Err(Error::option_field(
+                "group_by",
+                format!("Unknown group_by field {field:?} (not present in layout)"),
+            ));
+        }
+        if !seen.insert(field.clone()) {
+            return Err(Error::option_field("group_by", format!("Duplicate group_by field {field:?}")));
+        }
     }
-
-    let mut group_layout = IndexMap::new();
+    let mut options = IndexMap::new();
     let mut detail_layout = IndexMap::new();
     for (key, value) in layout_raw {
-        if key == group_field {
-            group_layout.insert(key.clone(), value.clone());
-        } else if key.starts_with('$') {
-            // keep options at top level
-            group_layout.insert(key.clone(), value.clone());
-        } else {
+        if key.starts_with('$') {
+            options.insert(key.clone(), value.clone());
+        } else if !group_by.iter().any(|f| f == key) {
             detail_layout.insert(key.clone(), value.clone());
         }
     }
@@ -510,38 +508,71 @@ fn apply_group_by_flat(
         ));
     }
 
-    let mut buckets: IndexMap<String, (Value, Vec<Value>)> = IndexMap::new();
-    let mut order: Vec<String> = Vec::new();
-    for row in data {
-        let Some(row_obj) = row.as_object() else {
-            return Err(Error::option_field("data", "Invalid data record (must be an object)"));
-        };
-        let key_value = row_obj.get(group_field).cloned().unwrap_or(Value::Null);
-        let bucket_key = crate::pyops::py_repr(&key_value);
-        if !buckets.contains_key(&bucket_key) {
-            order.push(bucket_key.clone());
-            buckets.insert(bucket_key.clone(), (key_value, Vec::new()));
+    fn group_rows(rows: &[Value], group_by: &[String], level: usize) -> Result<Vec<Value>> {
+        let field = &group_by[level];
+        let mut buckets: IndexMap<String, (Value, Vec<IndexMap<String, Value>>)> = IndexMap::new();
+        let mut order: Vec<String> = Vec::new();
+        for row in rows {
+            let Some(row_obj) = row.as_object() else {
+                return Err(Error::option_field("data", "Invalid data record (must be an object)"));
+            };
+            let key_value = row_obj.get(field).cloned().unwrap_or(Value::Null);
+            let bucket_key = crate::pyops::py_repr(&key_value);
+            if !buckets.contains_key(&bucket_key) {
+                order.push(bucket_key.clone());
+                buckets.insert(bucket_key.clone(), (key_value, Vec::new()));
+            }
+            let mut rest = row_obj.clone();
+            rest.shift_remove(field);
+            buckets.get_mut(&bucket_key).unwrap().1.push(rest);
         }
-        let mut detail = IndexMap::new();
-        for (key, value) in row_obj {
-            if key != group_field {
-                detail.insert(key.clone(), value.clone());
+        let mut out = Vec::new();
+        for key in order {
+            let (key_value, items) = buckets.shift_remove(&key).unwrap();
+            let mut row = IndexMap::new();
+            row.insert(field.clone(), key_value);
+            if level + 1 < group_by.len() {
+                let nested_rows: Vec<Value> = items.into_iter().map(Value::Object).collect();
+                row.insert("detail".to_string(), Value::Array(group_rows(&nested_rows, group_by, level + 1)?));
+            } else {
+                row.insert("detail".to_string(), Value::Array(items.into_iter().map(Value::Object).collect()));
+            }
+            out.push(Value::Object(row));
+        }
+        Ok(out)
+    }
+
+    fn build_group_layout(
+        layout_raw: &IndexMap<String, Value>,
+        group_by: &[String],
+        level: usize,
+        detail_layout: &IndexMap<String, Value>,
+        options: &IndexMap<String, Value>,
+    ) -> IndexMap<String, Value> {
+        let field = &group_by[level];
+        let mut layout = IndexMap::new();
+        if level == 0 {
+            for (k, v) in options {
+                layout.insert(k.clone(), v.clone());
             }
         }
-        buckets.get_mut(&bucket_key).unwrap().1.push(Value::Object(detail));
+        if let Some(def) = layout_raw.get(field) {
+            layout.insert(field.clone(), def.clone());
+        }
+        if level + 1 < group_by.len() {
+            layout.insert(
+                "detail".to_string(),
+                Value::Object(build_group_layout(layout_raw, group_by, level + 1, detail_layout, options)),
+            );
+        } else {
+            layout.insert("detail".to_string(), Value::Object(detail_layout.clone()));
+        }
+        layout
     }
 
-    let mut grouped_data = Vec::new();
-    for key in order {
-        let (key_value, details) = buckets.shift_remove(&key).unwrap();
-        let mut row = IndexMap::new();
-        row.insert(group_field.clone(), key_value);
-        row.insert("detail".to_string(), Value::Array(details));
-        grouped_data.push(Value::Object(row));
-    }
-
-    group_layout.insert("detail".to_string(), Value::Object(detail_layout));
-    Ok((grouped_data, group_layout))
+    let grouped_data = group_rows(data, group_by, 0)?;
+    let grouped_layout = build_group_layout(layout_raw, group_by, 0, &detail_layout, &options);
+    Ok((grouped_data, grouped_layout))
 }
 
 fn svg_with_title(svg: &str, title: &str) -> String {

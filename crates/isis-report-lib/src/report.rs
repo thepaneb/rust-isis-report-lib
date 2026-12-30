@@ -954,6 +954,31 @@ mod tests {
     }
 
     #[test]
+    fn group_by_multi_level() {
+        let report = Report::from_value(Value::from_json(json!({
+            "meta": {"title": "T"},
+            "layout": {
+                "region": {"label": "Region", "format_mask": "str"},
+                "year": {"label": "Year", "format_mask": "int"},
+                "amount": {"label": "Amount", "format_mask": "int"}
+            },
+            "group_by": ["region", "year"],
+            "data": [
+                {"region": "S", "year": 2024, "amount": 1},
+                {"region": "S", "year": 2025, "amount": 2},
+                {"region": "N", "year": 2024, "amount": 3}
+            ]
+        })))
+        .unwrap();
+        let groups = report.prepared.dataset.get("groups").and_then(Value::as_array).unwrap();
+        assert_eq!(groups.len(), 2);
+        let south_years = groups[0].get("groups").and_then(Value::as_array).unwrap();
+        assert_eq!(south_years.len(), 2);
+        let north_years = groups[1].get("groups").and_then(Value::as_array).unwrap();
+        assert_eq!(north_years.len(), 1);
+    }
+
+    #[test]
     fn section_group_by_is_validated() {
         let payload = json!({
             "meta": {"title": "T"},
